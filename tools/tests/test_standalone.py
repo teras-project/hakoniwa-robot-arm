@@ -126,7 +126,8 @@ def test_install_stages_and_retry(workspace, robot, monkeypatch, capsys):
     assert [cmd[2] for cmd in stages if "--headless" in cmd] == ["configure", "build"]
 
 
-def test_runtime_switch_preserves_sibling_and_reuses_isolated_clone(workspace, monkeypatch):
+@pytest.mark.parametrize("pin", [True, False])
+def test_runtime_switch_preserves_sibling_and_reuses_isolated_clone(workspace, monkeypatch, pin):
     # Use local repositories so this also exercises the real, atomic clone path.
     source = workspace.parent / "source"
     subprocess.run(["git", "init", "-q", "-b", "main", source], check=True)
@@ -150,6 +151,28 @@ def test_runtime_switch_preserves_sibling_and_reuses_isolated_clone(workspace, m
     sibling = workspace.parent / cli.RUNTIME
     subprocess.run(["git", "clone", "-q", source, sibling], check=True)
     subprocess.run(["git", "-C", sibling, "switch", "-q", "-c", "development"], check=True)
+    revision = "main"
+    if pin:
+        revision = subprocess.check_output(
+            ["git", "-C", source, "rev-parse", "HEAD"], text=True
+        ).strip()
+        subprocess.run(
+            [
+                "git",
+                "-C",
+                sibling,
+                "-c",
+                "user.name=test",
+                "-c",
+                "user.email=test@example.org",
+                "commit",
+                "-q",
+                "--allow-empty",
+                "-m",
+                "local development",
+            ],
+            check=True,
+        )
     (sibling / "local").write_text("keep")
     args = cli.arguments(["install", "--robot", "fr5"])
     installer = cli.Installer(args)
@@ -157,7 +180,7 @@ def test_runtime_switch_preserves_sibling_and_reuses_isolated_clone(workspace, m
     exporter.parent.mkdir(parents=True)
     recipe = {
         "recipe_local_requirements": {
-            cli.RUNTIME: {"source": {"revision": "main", "url": str(source)}}
+            cli.RUNTIME: {"source": {"revision": revision, "url": str(source)}}
         }
     }
     exporter.write_text("puts '" + json.dumps(recipe) + "'")
@@ -167,6 +190,11 @@ def test_runtime_switch_preserves_sibling_and_reuses_isolated_clone(workspace, m
         path = Path(installer.env["HAKONIWA_ROBOT_RUNTIME_ROOT"])
         assert path.is_relative_to(installer.work)
         assert (path / ".git").is_dir()
+        if pin:
+            assert (
+                subprocess.check_output(["git", "-C", path, "rev-parse", "HEAD"], text=True).strip()
+                == revision
+            )
     assert (sibling / "local").read_text() == "keep"
     assert (
         subprocess.check_output(
