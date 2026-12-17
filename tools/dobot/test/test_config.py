@@ -16,6 +16,14 @@ def test_binding_uses_official_types_and_bounded_rpc(tmp_path):
     assert all(b['max_clients'] == 1 and b['timeout_msec'] == 2000 for b in binding['bindings'])
 
 
+def test_virtual_rpc_can_be_bound_to_loopback(tmp_path, monkeypatch):
+    monkeypatch.setenv('HAKONIWA_ROS2_TCP_BIND', '127.0.0.1')
+    write_binding(tmp_path)
+    endpoints = json.loads((tmp_path / 'transport.json').read_text())['endpoints']
+    assert endpoints['dobot_virtual']['local'] == endpoints['dobot_ros']['remote']
+    assert endpoints['dobot_virtual']['local']['address'] == '127.0.0.1'
+
+
 def test_launcher_adaptation_preserves_manifest_bridge_and_original(tmp_path):
     module_path = Path(__file__).resolve().parents[1] / 'adapt_launcher.py'
     spec = importlib.util.spec_from_file_location('adapt', module_path)

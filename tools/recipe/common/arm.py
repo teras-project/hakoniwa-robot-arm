@@ -386,7 +386,7 @@ def materialize_role_profiles(*, ros2_tcp: bool) -> list[Path]:
     if not ros2_tcp:
         return generated
 
-    common_lines = [*header, *setup]
+    common_lines = [*header, *source_defaults, *setup]
     ros_build_path = profiles_dir / "activate-host-ros-build.bash"
     generated.append(_write_profile(ros_build_path, [
         *common_lines,

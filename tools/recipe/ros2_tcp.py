@@ -203,7 +203,7 @@ def configure(
         "direction": "inout",
         "comm_raw_version": "v1",
         "role": "server",
-        "local": {"address": "0.0.0.0", "port": port},
+        "local": {"address": os.environ.get("HAKONIWA_ROS2_TCP_BIND", "0.0.0.0"), "port": port},
         "options": {"read_timeout_ms": 0, "write_timeout_ms": 0},
     })
     write_json(output / "comm" / "tcp-client.json", {

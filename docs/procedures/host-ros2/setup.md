@@ -1,5 +1,7 @@
 # Host ROS 2連携セットアップ
 
+Ubuntu 24.04 で Nova5 の仮想サービス、FR5・SO-101 の topic 連携をまとめて構築するには、[Jazzy インストーラ](installer.md)を使えます。以下は Nova5 を工程ごとに構築する手順です。
+
 Nova5 Runtime、MuJoCo Viewer、Dobot 公式サービスに接続する ROS 2 Bridge と sample node を同じ Ubuntu Host 上で実行する準備手順です。Ubuntu 24.04／ROS 2 Jazzy を使用します。Ubuntu 22.04／Humble の Dobot 経路は現時点で[対応待ち](../ros2/dobot-build.md)です。ROS launch の既定は箱庭で、実機の `real`／`both` は箱庭確認後の[追加手順](real.md)で扱います。公式 Dobot ソースとメッセージは[ビルド手順](build.md)で取得・生成します。
 
 手順: [一覧](../README.md) → **セットアップ** → [ビルド](build.md) → [起動・動作確認](operation.md)
