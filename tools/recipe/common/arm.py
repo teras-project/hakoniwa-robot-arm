@@ -759,7 +759,6 @@ def build(
         f"-DCMAKE_BUILD_TYPE={BUILD_CONFIGURATION}",
         *foundation_consumer.cmake_consumer_args(workspace),
         f"-DHAKONIWA_FOUNDATION_PREFIX={workspace.install_prefix}",
-        f"-DHAKONIWA_ROBOT_RUNTIME_ROOT={sibling('hakoniwa-robot-runtime', 'HAKONIWA_ROBOT_RUNTIME_ROOT')}",
         f"-DHAKONIWA_MUJOCO_ROBOTS_ROOT={mujoco_root}",
         "-DHAKO_USE_THIRDPARTY_HAKONIWA=OFF",
         f"-DHAKO_ARM_ENABLE_VIEWER={'OFF' if headless else 'ON'}",
@@ -767,6 +766,10 @@ def build(
         f"-DHAKO_ROBOT_ARM_CONTROLLER_PLUGIN={'ON' if controller_plugin else 'OFF'}",
         "-DHAKO_ARM_ENABLE_DOBOT=OFF",
     ]
+    # An ordinary host-hako rebuild must retain the installer's cached Runtime.
+    runtime_root = os.environ.get("HAKONIWA_ROBOT_RUNTIME_ROOT")
+    if runtime_root:
+        configure_command.append(f"-DHAKONIWA_ROBOT_RUNTIME_ROOT={absolute(Path(runtime_root))}")
     if platform.system() == "Windows":
         # FetchContent's MSBuild sub-builds nest about 140 characters below
         # their base directory; keep that base short so Recipe build paths

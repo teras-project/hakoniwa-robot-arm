@@ -17,6 +17,43 @@ from common import arm  # noqa: E402
 
 
 class StandaloneBuildTest(unittest.TestCase):
+    def test_rebuild_keeps_installed_runtime_until_explicitly_changed(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            key = "HAKONIWA_ROBOT_RUNTIME_ROOT"
+            (root / "CMakeLists.txt").write_text(
+                "cmake_minimum_required(VERSION 3.21)\n"
+                "project(runtime_selection NONE)\n"
+                f'set({key} "${{CMAKE_CURRENT_SOURCE_DIR}}/../hakoniwa-robot-runtime" CACHE PATH "Runtime")\n'
+                "add_custom_target(robot-arm-hakoniwa-asset)\n"
+            )
+            (root / "src").mkdir()
+            (root / "src/CMakeLists.txt").touch()
+            workspace = SimpleNamespace(recipe_root=root, install_prefix=root / "foundation")
+            consumer = SimpleNamespace(cmake_consumer_args=lambda _: [])
+            isolated = root / "sources/fr5/hakoniwa-robot-runtime"
+            replacement = root / "other-runtime"
+            with (
+                patch.object(arm, "workspace_and_foundation", return_value=(object(), workspace)),
+                patch.object(arm, "load_foundation_consumer_module", return_value=consumer),
+                patch.object(arm, "arm_root", return_value=root),
+                patch.object(arm, "environment", side_effect=lambda *_: os.environ.copy()),
+                patch.dict(os.environ),
+            ):
+                for override, expected in (
+                    (isolated, isolated),  # Installer selects an isolated revision.
+                    (None, isolated),  # Rebuild in a new host-hako shell.
+                    (replacement, replacement),
+                ):
+                    with self.subTest(override=override):
+                        if override is None:
+                            os.environ.pop(key, None)
+                        else:
+                            os.environ[key] = str(override)
+                        self.assertEqual(arm.build(root, headless=True), 0)
+                        cache = (root / "build/CMakeCache.txt").read_text()
+                        self.assertIn(f"{key}:PATH={expected.as_posix()}\n", cache)
+
     def test_build_ignores_stale_dobot_cache_without_generated_types(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
