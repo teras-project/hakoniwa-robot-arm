@@ -20,7 +20,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 ROBOTS = ("nova5", "fr5", "so101")
 COMPOSER = "hakoniwa-business-pack"
-COMPOSER_URL = "https://github.com/hakoniwalab/hakoniwa-business-pack.git"
 RUNTIME = "hakoniwa-robot-runtime"
 
 
@@ -177,12 +176,14 @@ class Installer:
         # Business Pack resolves all Foundation components beside its own
         # checkout. Move the group together if a sibling is already in use.
         configured = os.environ.get(override)
-        if name == COMPOSER:
-            configured = configured or os.environ.get("HAKONIWA_BUSINESS_PACK_ROOT")
+        if name == COMPOSER and not configured:
+            override = "HAKONIWA_BUSINESS_PACK_ROOT"
+            configured = os.environ.get(override)
         if configured:
             path = Path(configured).expanduser().resolve()
-            if not path.exists():
-                self.mismatch(f"{name} ({override})", expected[name], f"missing checkout at {path}")
+            actual = checkout_revision(path) if path.exists() else "missing checkout"
+            if actual != expected[name]:
+                self.mismatch(name, expected[name], f"{actual} at {override}={path}")
             return path
         isolated = self.work / "sources" / self.args.robot / name
         if isolated.exists():
@@ -218,20 +219,24 @@ class Installer:
         self.stage = "Dependency selection"
         pins = json.loads((ROOT / "versions/standalone.json").read_text())
         model_path = ROOT / "sources/models" / self.args.robot / "source.yaml"
-        (model,) = self.load_yaml(model_path)
+        # Bootstrap from the arm's own Recipe before its exporter is available.
+        model, runtime = self.load_yaml(model_path, self.runtime)
+        composer = runtime["recipe_local_requirements"][COMPOSER]
         self.validate_pin("model", model.get("revision"))
         self.model = {"url": model["repo"], "revision": model["revision"]}
-        # FR5 keeps a user-editable normalized URDF between installations.
-        if self.args.robot == "fr5" and self.report.is_file():
-            retained = json.loads(self.report.read_text()).get("model_source")
-            if retained and retained != self.model:
-                self.mismatch("retained FR5 model", self.model, retained)
+        self.prepare_foundation(pins, composer)
+        self.prepare_recipes({COMPOSER: pins[COMPOSER], **pins["recipe"]})
+        if self.report.is_file():
+            self.check_previous_install()
+
+    def prepare_foundation(self, pins, composer):
         self.foundation = pins["foundation"]
         self.check_receipts(required=self.args.action == "test")
-        group = {COMPOSER: pins[COMPOSER], **pins["foundation"]}
-        self.composer = self.select_root(COMPOSER, "HAKONIWA_COMPOSER", group)
-        self.env["HAKONIWA_COMPOSER"] = str(self.composer)
-        self.checkout(COMPOSER, self.composer, COMPOSER_URL, pins[COMPOSER])
+        group = {COMPOSER: pins[COMPOSER], **self.foundation}
+        override = composer["root"]["override_env"]
+        self.composer = self.select_root(COMPOSER, override, group)
+        self.env[override] = str(self.composer)
+        self.checkout(COMPOSER, self.composer, composer["source"]["url"], pins[COMPOSER])
 
         catalog = json.loads((self.composer / "catalog/foundation-components.json").read_text())
         for name, pin in self.foundation.items():
@@ -241,9 +246,9 @@ class Installer:
                 self.mismatch(name, self.composer.parent / name, path)
             self.checkout(name, path, component["repository"], pin)
 
+    def prepare_recipes(self, shared):
         # The recipes own the URLs, environment variables and per-arm Runtime.
         # The standalone pins replace only floating refs shared by the arms.
-        shared = {COMPOSER: pins[COMPOSER], **pins["recipe"]}
         for recipe in (self.runtime, self.forge):
             data = json.loads(
                 self.run(
@@ -275,6 +280,23 @@ class Installer:
                 path = self.select_root(name, override, {name: pin})
                 self.checkout(name, path, source["url"], pin)
                 self.env[override] = str(path)
+
+    def check_previous_install(self):
+        installed = json.loads(self.report.read_text())
+        # FR5 keeps a user-editable normalized URDF between installations.
+        if self.args.robot == "fr5" and installed.get("model_source") != self.model:
+            self.mismatch("retained FR5 model", self.model, installed.get("model_source"))
+        if self.args.action != "test":
+            return
+        # A different checkout may now match the Recipe while the binary
+        # still belongs to an earlier installation.
+        if installed["robot"] != self.args.robot:
+            self.mismatch("installed robot", self.args.robot, installed["robot"])
+        for name, (_, url, pin) in self.sources.items():
+            expected = {"url": url, "revision": pin}
+            actual = installed["repositories"].get(name)
+            if actual != expected:
+                self.mismatch(f"{name} (installed)", expected, actual)
 
     def load_yaml(self, *paths):
         return json.loads(

@@ -182,7 +182,7 @@ def write_json(path, data):
 
 
 @pytest.fixture
-def pinned_workspace(workspace, monkeypatch):
+def pinned_workspace(workspace):
     # A single small Git repository serves as all the upstream sources. The
     # export tool reads the fixture recipes, which are JSON (a YAML subset).
     upstream = workspace.parent / "upstream"
@@ -200,7 +200,6 @@ def pinned_workspace(workspace, monkeypatch):
     git(upstream, "commit", "-qm", "verified revision")
     pin = git(upstream, "rev-parse", "HEAD")
     git(upstream, "commit", "--allow-empty", "-qm", "upstream keeps moving")
-    monkeypatch.setattr(cli, "COMPOSER_URL", str(upstream))
     installer = cli.Installer(cli.arguments(["install", "--robot", "fr5"]))
     write_json(
         workspace / "sources/models/fr5/source.yaml", {"repo": str(upstream), "revision": pin}
@@ -269,6 +268,12 @@ def test_pins_all_sources_and_records_installed_versions(pinned_workspace, monke
     monkeypatch.setattr(cli.Installer, "clone", lambda *args: pytest.fail("unexpected clone"))
     cli.Installer(installer.args).prepare_sources()
     stale = git(upstream, "rev-parse", "HEAD")
+    smoke = cli.Installer(cli.arguments(["test", "--robot", "fr5", "--smoke"]))
+    smoke.prepare_sources()
+    result["repositories"][cli.RUNTIME]["revision"] = stale
+    write_json(installer.report, result)
+    with pytest.raises(RuntimeError, match=f"fr5: {cli.RUNTIME} .*expected .*{pin}.*got .*{stale}"):
+        cli.Installer(smoke.args).prepare_sources()
     write_json(receipt, {"component": {"id": "core", "source_revision": stale}})
     with pytest.raises(RuntimeError, match=f"fr5: core .*expected {pin}, got {stale}"):
         cli.Installer(installer.args).prepare_sources()
@@ -295,7 +300,10 @@ def test_incompatible_siblings_are_protected(pinned_workspace, name, monkeypatch
     if name == cli.RUNTIME:
         assert git(sibling, "branch", "--show-current") == "development"
         monkeypatch.setenv("HAKONIWA_ROBOT_RUNTIME_ROOT", str(sibling))
-        with pytest.raises(RuntimeError, match=f"fr5: {name}: expected {pin}, got {before}"):
+        with pytest.raises(
+            RuntimeError,
+            match=f"fr5: {name}: expected {pin}, got {before}.*HAKONIWA_ROBOT_RUNTIME_ROOT",
+        ):
             cli.Installer(installer.args).prepare_sources()
 
 
