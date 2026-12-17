@@ -83,12 +83,7 @@ def _forge_paths() -> tuple[Path, Path]:
     return Path(entry), Path(normalized)
 
 
-def _validate_urdf_links(path: Path) -> list[str]:
-    try:
-        root = ET.parse(path).getroot()
-    except (OSError, ET.ParseError) as error:
-        return [f"failed to parse URDF {path}: {error}"]
-
+def _validate_urdf_links(root: ET.Element) -> list[str]:
     links = {
         link.get("name")
         for link in root.findall("link")
@@ -110,11 +105,45 @@ def _validate_urdf_links(path: Path) -> list[str]:
     return invalid
 
 
-def _require_valid_urdf(path: Path, guidance: str) -> None:
-    invalid = _validate_urdf_links(path)
+def _prepare_urdf(source: Path, normalized: Path) -> None:
+    """Keep the original and any user-provided normalization intact."""
+    existing = normalized.is_file()
+    path = normalized if existing else source
+    try:
+        tree = ET.parse(path)
+    except ET.ParseError as error:
+        raise HakoniwaComposerError(f"failed to parse URDF {path}: {error}") from error
+    root = tree.getroot()
+    invalid = _validate_urdf_links(root)
+    # The pinned FR5WM description comments out gripper_Link but leaves
+    # its fixed joint active. Never guess how to repair another defect.
+    repaired = False
+    tools = root.findall("joint[@name='tool']")
+    if (
+        not existing
+        and len(invalid) == 1
+        and len(tools) == 1
+        and tools[0].get("type") == "fixed"
+        and tools[0].find("child[@link='gripper_Link']") is not None
+        and root.find("link[@name='gripper_Link']") is None
+    ):
+        root.remove(tools[0])
+        invalid = _validate_urdf_links(root)
+        repaired = True
     if invalid:
         details = "\n".join(f"  - {message}" for message in invalid)
-        raise HakoniwaComposerError(f"{guidance}\n{details}")
+        raise HakoniwaComposerError(
+            f"Invalid URDF {path}. Check {normalized} and rerun Forge.\n"
+            f"Follow: {SOURCE_YAML.with_name('README.md')}\n{details}"
+        )
+    if not existing:
+        normalized.parent.mkdir(parents=True, exist_ok=True)
+        with normalized.open("xb") as output:
+            if repaired:
+                print("Normalizing FR5: removing dangling fixed tool joint in work copy.")
+                tree.write(output, encoding="utf-8", xml_declaration=True)
+            else:
+                output.write(source.read_bytes())
 
 
 def forge() -> Path:
@@ -157,26 +186,10 @@ def forge() -> Path:
             f"Source URDF not found after fetch: {source_urdf}"
         )
 
-    guidance = f"Follow: {PACK_ROOT / 'sources/models/fr5/README.md'}"
-    if not normalized_urdf.is_file():
-        print("\n=== FR5 Forge: Validate Upstream URDF ===")
-        invalid = _validate_urdf_links(source_urdf)
-        if invalid:
-            details = "\n".join(f"  - {message}" for message in invalid)
-            raise HakoniwaComposerError(
-                "FR5 source normalization is required before conversion.\n"
-                "Keep the fetched original unchanged and create the corrected URDF at:\n"
-                f"  {normalized_urdf}\n{guidance}\n{details}"
-            )
-        _copy_file(source_urdf, normalized_urdf)
-
     print("\n=== FR5 Forge: Validate Normalized URDF ===")
     print(f"  - Original:   {source_urdf}")
     print(f"  - Normalized: {normalized_urdf}")
-    _require_valid_urdf(
-        normalized_urdf,
-        f"Correct the normalized URDF and rerun this Forge command.\n{guidance}",
-    )
+    _prepare_urdf(source_urdf, normalized_urdf)
 
     _copy_tree(source_dir, build_dir)
     _copy_file(normalized_urdf, entry_urdf)

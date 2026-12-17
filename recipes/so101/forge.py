@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import os
 import shutil
 import subprocess
@@ -22,6 +21,8 @@ from _hakoniwa_composer import (  # noqa: E402
     model_install_staging_dir,
     publish_model_install,
 )
+
+from so101_model import checksums  # noqa: E402
 
 ROBOT_ID = "so101"
 RECIPE_DIR = PACK_ROOT / "recipes" / ROBOT_ID
@@ -63,23 +64,6 @@ def _copy_file(source: Path, destination: Path) -> None:
         raise HakoniwaComposerError(f"required file not found: {source}")
     destination.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(source, destination)
-
-
-def _write_checksums(build_dir: Path) -> None:
-    files = [build_dir / "LICENSE", build_dir / "so101.xml"]
-    files.extend(sorted((build_dir / "assets").glob("*.stl")))
-    if len(files) == 2:
-        raise HakoniwaComposerError(
-            f"SO-101 mesh assets not found: {build_dir / 'assets'}"
-        )
-
-    lines = []
-    for path in files:
-        if not path.is_file():
-            raise HakoniwaComposerError(f"checksum input not found: {path}")
-        digest = hashlib.sha256(path.read_bytes()).hexdigest()
-        lines.append(f"{digest}  {path.relative_to(build_dir).as_posix()}")
-    (build_dir / "SHA256SUMS").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 def forge() -> Path:
@@ -145,7 +129,7 @@ def forge() -> Path:
         )
     _run_tool(PACK_ROOT / "tools" / "sync_arm_joint_limits.py", *limit_sync_args)
 
-    _write_checksums(build_dir)
+    (build_dir / "SHA256SUMS").write_text(checksums(build_dir), encoding="utf-8")
 
     _copy_tree(build_dir, staging_dir)
     published = publish_model_install(ROBOT_ID)

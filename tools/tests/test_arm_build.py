@@ -17,6 +17,64 @@ from common import arm  # noqa: E402
 
 
 class StandaloneBuildTest(unittest.TestCase):
+    def test_build_parallelism_defaults_to_two_and_respects_cmake_override(self) -> None:
+        key = "CMAKE_BUILD_PARALLEL_LEVEL"
+        root = Path(__file__).parent
+        workspace = SimpleNamespace(recipe_root=root, install_prefix=root / "foundation")
+        consumer = SimpleNamespace(cmake_consumer_args=lambda _: [])
+        with (
+            patch.object(arm, "workspace_and_foundation", return_value=(object(), workspace)),
+            patch.object(arm, "load_foundation_consumer_module", return_value=consumer),
+            patch.object(arm, "required"),
+            patch.object(arm, "environment") as environment,
+            patch.object(arm, "run", return_value=0) as run,
+        ):
+            for env, expected in (({}, "2"), ({key: "4"}, "4")):
+                with self.subTest(expected=expected):
+                    environment.return_value = env
+                    self.assertEqual(arm.build(root, headless=True), 0)
+                    command = run.call_args.args[0]
+                    self.assertEqual(command[:2], ["cmake", "--build"])
+                    self.assertNotIn("--parallel", command)
+                    self.assertEqual(run.call_args.kwargs["env"][key], expected)
+
+    def test_rebuild_keeps_installed_runtime_until_explicitly_changed(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            key = "HAKONIWA_ROBOT_RUNTIME_ROOT"
+            (root / "CMakeLists.txt").write_text(
+                "cmake_minimum_required(VERSION 3.21)\n"
+                "project(runtime_selection NONE)\n"
+                f'set({key} "${{CMAKE_CURRENT_SOURCE_DIR}}/../hakoniwa-robot-runtime" CACHE PATH "Runtime")\n'
+                "add_custom_target(robot-arm-hakoniwa-asset)\n"
+            )
+            (root / "src").mkdir()
+            (root / "src/CMakeLists.txt").touch()
+            workspace = SimpleNamespace(recipe_root=root, install_prefix=root / "foundation")
+            consumer = SimpleNamespace(cmake_consumer_args=lambda _: [])
+            isolated = root / "sources/fr5/hakoniwa-robot-runtime"
+            replacement = root / "other-runtime"
+            with (
+                patch.object(arm, "workspace_and_foundation", return_value=(object(), workspace)),
+                patch.object(arm, "load_foundation_consumer_module", return_value=consumer),
+                patch.object(arm, "arm_root", return_value=root),
+                patch.object(arm, "environment", side_effect=lambda *_: os.environ.copy()),
+                patch.dict(os.environ),
+            ):
+                for override, expected in (
+                    (isolated, isolated),  # Installer selects an isolated revision.
+                    (None, isolated),  # Rebuild in a new host-hako shell.
+                    (replacement, replacement),
+                ):
+                    with self.subTest(override=override):
+                        if override is None:
+                            os.environ.pop(key, None)
+                        else:
+                            os.environ[key] = str(override)
+                        self.assertEqual(arm.build(root, headless=True), 0)
+                        cache = (root / "build/CMakeCache.txt").read_text()
+                        self.assertIn(f"{key}:PATH={expected.as_posix()}\n", cache)
+
     def test_build_ignores_stale_dobot_cache_without_generated_types(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
