@@ -147,6 +147,19 @@ def dobot_test(executor, node, samples, joints):
     )
 
 
+def joint_state_topic(config):
+    # PDU-ROS resolves output names (e.g. /joint_states -> /pdu/joint_states)
+    # when loading the binding. Use the same resolved topic as the publisher.
+    outputs = [
+        binding.topic
+        for binding in config.bindings
+        if binding.direction == "pdu_to_ros" and binding.pdu_type == "sensor_msgs/JointState"
+    ]
+    if len(outputs) != 1:
+        raise ValueError(f"Expected one JointState output, got {outputs}")
+    return outputs[0]
+
+
 def main(robot):
     check_isolation()
     from collections import deque
@@ -166,7 +179,10 @@ def main(robot):
     joints, points = load_trajectory_file(ROOT / "recipes" / robot / "demo-trajectory.json")
     dobot = robot == "nova5"
     topic = "/joint_states_robot" if dobot else "/joint_states"
-    remaps = ["--ros-args", "-r", f"/pdu/joint_states:={topic}"]
+    config = load_config(recipe / "config/ros2-tcp/ros/binding.json")
+    source = joint_state_topic(config)
+    print(f"ROS JointState mapping: {source} -> {topic}")
+    remaps = ["--ros-args", "-r", f"{source}:={topic}"]
     if dobot:
         from hakoniwa_dobot.interfaces import DEFAULT_API, SERVICES, VIRTUAL_API, service_name
 
@@ -188,7 +204,7 @@ def main(robot):
             executor.add_node(node)
             return node
 
-        add(HakoniwaRosBridgeNode(load_config(recipe / "config/ros2-tcp/ros/binding.json")))
+        add(HakoniwaRosBridgeNode(config))
         if dobot:
             add(dobot_server(work))
         probe = add(rclpy.create_node("arm_motion_probe"))

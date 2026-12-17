@@ -130,6 +130,20 @@ def test_joint_state_is_finite_and_matched_by_name():
             motion.get_positions(sample, ["a", "b"])
 
 
+@pytest.mark.parametrize("topic", ["/pdu/joint_states", "/joint_states", "/robot/states"])
+def test_remap_uses_the_topic_resolved_by_the_bridge(topic):
+    state = SimpleNamespace(direction="pdu_to_ros", pdu_type="sensor_msgs/JointState", topic=topic)
+    command = SimpleNamespace(direction="ros_to_pdu", pdu_type=state.pdu_type, topic="/input")
+    config = SimpleNamespace(bindings=[command])
+    with pytest.raises(ValueError, match="one JointState"):
+        motion.joint_state_topic(config)
+    config.bindings.append(state)
+    assert motion.joint_state_topic(config) == topic
+    config.bindings.append(state)
+    with pytest.raises(ValueError, match="one JointState"):
+        motion.joint_state_topic(config)
+
+
 def test_readiness_timeout_names_missing_signal():
     with pytest.raises(TimeoutError, match="JointState"):
         motion.wait_until(Mock(), lambda: False, 0, "JointState")
