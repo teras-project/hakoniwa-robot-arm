@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
@@ -17,7 +18,13 @@ def workspace(tmp_path, monkeypatch):
     root = tmp_path / "arm checkout"
     root.mkdir()
     monkeypatch.setattr(cli, "ROOT", root)
-    for name in ("HAKONIWA_COMPOSER", "HAKONIWA_BUSINESS_PACK_ROOT", "HAKONIWA_ROBOT_RUNTIME_ROOT"):
+    for name in (
+        "HAKONIWA_COMPOSER",
+        "HAKONIWA_BUSINESS_PACK_ROOT",
+        "HAKONIWA_ROBOT_RUNTIME_ROOT",
+        "HAKONIWA_MUJOCO_ROBOTS_ROOT",
+        "HAKONIWA_MBODY_REGISTRY_ROOT",
+    ):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("HAKONIWA_WORK_DIR", str(tmp_path / "custom work"))
     monkeypatch.chdir(tmp_path)
@@ -47,6 +54,26 @@ def test_robot_inputs(robot):
     assert all(len(p["positions"]) == len(joints) for p in demo["points"])
 
 
+@pytest.mark.parametrize("robot", cli.ROBOTS)
+def test_recipes_cover_the_standalone_pins(robot):
+    installer = cli.Installer(cli.arguments(["install", "--robot", robot]))
+    pins = json.loads((cli.ROOT / "versions/standalone.json").read_text())
+    runtime = yaml.safe_load(installer.runtime.read_text())
+    forge = yaml.safe_load(installer.forge.read_text())
+    requirements = runtime["recipe_local_requirements"] | forge["recipe_local_requirements"]
+    assert set(runtime["foundation_requirements"]) == set(pins["foundation"])
+    assert set(requirements) == {cli.COMPOSER, cli.RUNTIME, *pins["recipe"]}
+    model = yaml.safe_load((cli.ROOT / "sources/models" / robot / "source.yaml").read_text())
+    for name, pin in {
+        cli.COMPOSER: pins[cli.COMPOSER],
+        **pins["foundation"],
+        **pins["recipe"],
+        cli.RUNTIME: requirements[cli.RUNTIME]["source"]["revision"],
+        "model": model["revision"],
+    }.items():
+        installer.validate_pin(name, pin)
+
+
 def test_checks_are_offline_and_invalid_id_is_rejected(workspace, monkeypatch):
     monkeypatch.setattr(cli, "check_host", lambda: None)
     assert cli.main(["install", "--check"]) == 0
@@ -67,33 +94,20 @@ def test_missing_prerequisite_is_actionable(workspace, monkeypatch, capsys):
 def test_install_stages_and_retry(workspace, robot, monkeypatch, capsys):
     monkeypatch.setattr(cli, "check_host", lambda: None)
     commands = []
-    clones = []
+    monkeypatch.setattr(cli.Installer, "prepare_sources", lambda self: None)
+    recorded = []
+    monkeypatch.setattr(
+        cli.Installer, "record_versions", lambda self: recorded.append(self.args.robot)
+    )
 
     def run(self, *cmd, capture=False):
-        if cmd[:2] == ("git", "clone"):
-            clones.append(cmd)
-            tools = cmd[-1] / "tools"
-            tools.mkdir(parents=True)
-            for script in ("workspace.py", "recipe.py"):
-                (tools / script).touch()
-        elif cmd[0] == "ruby":
-            return json.dumps(
-                {
-                    "recipe_local_requirements": {
-                        cli.RUNTIME: {
-                            "source": {"revision": "main", "url": "https://example.invalid/runtime"}
-                        }
-                    }
-                }
-            )
-        else:
-            assert cmd[1:4] == (self.workspace, "run", "--")
-            assert self.env["GIT_TERMINAL_PROMPT"] == "0"
-            assert self.env["PIP_NO_INPUT"] == "1"
-            assert self.work == workspace.parent / "custom work"
-            commands.append(cmd[4:])
-            if len(commands) == 7:
-                raise subprocess.CalledProcessError(2, cmd)
+        assert cmd[1:4] == (self.workspace, "run", "--")
+        assert self.env["GIT_TERMINAL_PROMPT"] == "0"
+        assert self.env["PIP_NO_INPUT"] == "1"
+        assert self.work == workspace.parent / "custom work"
+        commands.append(cmd[4:])
+        if len(commands) == 7:
+            raise subprocess.CalledProcessError(2, cmd)
 
     monkeypatch.setattr(cli.Installer, "run", run)
     args = ["install", "--robot", robot, "--headless", "--non-interactive"]
@@ -102,7 +116,7 @@ def test_install_stages_and_retry(workspace, robot, monkeypatch, capsys):
     assert len(commands) == 7
     assert cli.main(args) == 0
     assert cli.main(args) == 0
-    assert len(clones) == 1
+    assert recorded == [robot, robot]
     assert commands[7:17] == commands[17:]
     stages = commands[7:17]
     install = cli.Installer(cli.arguments(args))
@@ -126,87 +140,6 @@ def test_install_stages_and_retry(workspace, robot, monkeypatch, capsys):
     assert [cmd[2] for cmd in stages if "--headless" in cmd] == ["configure", "build"]
 
 
-@pytest.mark.parametrize("pin", [True, False])
-def test_runtime_switch_preserves_sibling_and_reuses_isolated_clone(workspace, monkeypatch, pin):
-    # Use local repositories so this also exercises the real, atomic clone path.
-    source = workspace.parent / "source"
-    subprocess.run(["git", "init", "-q", "-b", "main", source], check=True)
-    subprocess.run(
-        [
-            "git",
-            "-C",
-            source,
-            "-c",
-            "user.name=test",
-            "-c",
-            "user.email=test@example.org",
-            "commit",
-            "-q",
-            "--allow-empty",
-            "-m",
-            "fixture",
-        ],
-        check=True,
-    )
-    sibling = workspace.parent / cli.RUNTIME
-    subprocess.run(["git", "clone", "-q", source, sibling], check=True)
-    subprocess.run(["git", "-C", sibling, "switch", "-q", "-c", "development"], check=True)
-    revision = "main"
-    if pin:
-        revision = subprocess.check_output(
-            ["git", "-C", source, "rev-parse", "HEAD"], text=True
-        ).strip()
-        subprocess.run(
-            [
-                "git",
-                "-C",
-                sibling,
-                "-c",
-                "user.name=test",
-                "-c",
-                "user.email=test@example.org",
-                "commit",
-                "-q",
-                "--allow-empty",
-                "-m",
-                "local development",
-            ],
-            check=True,
-        )
-    (sibling / "local").write_text("keep")
-    args = cli.arguments(["install", "--robot", "fr5"])
-    installer = cli.Installer(args)
-    exporter = installer.composer / "recipes/tools/export_recipe_json.rb"
-    exporter.parent.mkdir(parents=True)
-    recipe = {
-        "recipe_local_requirements": {
-            cli.RUNTIME: {"source": {"revision": revision, "url": str(source)}}
-        }
-    }
-    exporter.write_text("puts '" + json.dumps(recipe) + "'")
-    for _ in range(2):
-        installer = cli.Installer(args)
-        installer.prepare_runtime()
-        path = Path(installer.env["HAKONIWA_ROBOT_RUNTIME_ROOT"])
-        assert path.is_relative_to(installer.work)
-        assert (path / ".git").is_dir()
-        if pin:
-            assert (
-                subprocess.check_output(["git", "-C", path, "rev-parse", "HEAD"], text=True).strip()
-                == revision
-            )
-    assert (sibling / "local").read_text() == "keep"
-    assert (
-        subprocess.check_output(
-            ["git", "-C", sibling, "branch", "--show-current"], text=True
-        ).strip()
-        == "development"
-    )
-    monkeypatch.setenv("HAKONIWA_ROBOT_RUNTIME_ROOT", str(sibling))
-    with pytest.raises(RuntimeError, match="HAKONIWA_ROBOT_RUNTIME_ROOT"):
-        cli.Installer(args).prepare_runtime()
-
-
 @pytest.mark.parametrize("robot", cli.ROBOTS)
 def test_smoke_checks_installed_arm_before_starting(workspace, robot, monkeypatch, capsys):
     args = ["test", "--robot", robot, "--smoke"]
@@ -215,6 +148,7 @@ def test_smoke_checks_installed_arm_before_starting(workspace, robot, monkeypatc
     assert f"./install.sh --robot {robot}" in capsys.readouterr().err
     installer.python.parent.mkdir(parents=True)
     installer.python.touch()
+    monkeypatch.setattr(cli.Installer, "prepare_sources", lambda self: None)
     commands = []
 
     def run(self, *cmd, capture=False):
@@ -224,3 +158,263 @@ def test_smoke_checks_installed_arm_before_starting(workspace, robot, monkeypatc
     monkeypatch.setattr(cli.Installer, "run", run)
     assert cli.main(args) == 0
     assert commands == [("doctor",), ("smoke", "--verify-motion")]
+
+
+def git(directory, *args):
+    return subprocess.check_output(
+        [
+            "git",
+            "-C",
+            directory,
+            "-c",
+            "user.name=test",
+            "-c",
+            "user.email=test@example.org",
+            *args,
+        ],
+        text=True,
+    ).strip()
+
+
+def write_json(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data))
+
+
+@pytest.fixture
+def pinned_workspace(workspace, request):
+    # A single small Git repository serves as all the upstream sources. The
+    # export tool reads the fixture recipes, which are JSON (a YAML subset).
+    upstream = workspace.parent / "upstream"
+    upstream.mkdir()
+    git(upstream, "init", "-q", "-b", "main")
+    exporter = upstream / "recipes/tools/export_recipe_json.rb"
+    exporter.parent.mkdir(parents=True)
+    exporter.write_text("puts File.read(ARGV.fetch(0))")
+    write_json(
+        upstream / "catalog/foundation-components.json",
+        {"components": {"core": {"source": "../core", "repository": str(upstream)}}},
+    )
+    (upstream / "MUJOCO_VERSION.txt").write_text("3.16.0\n")
+    git(upstream, "add", ".")
+    git(upstream, "commit", "-qm", "verified revision")
+    pin = git(upstream, "rev-parse", "HEAD")
+    git(upstream, "commit", "--allow-empty", "-qm", "upstream keeps moving")
+    robot = getattr(request, "param", "fr5")
+    installer = cli.Installer(cli.arguments(["install", "--robot", robot]))
+    write_json(
+        workspace / "sources/models" / robot / "source.yaml",
+        {"repo": str(upstream), "revision": pin},
+    )
+
+    def spec(override, revision="main"):
+        return {
+            "root": {"override_env": override},
+            "source": {"url": str(upstream), "revision": revision},
+        }
+
+    write_json(
+        workspace / "versions/standalone.json",
+        {
+            cli.COMPOSER: pin,
+            "foundation": {"core": pin},
+            "recipe": {"hakoniwa-mujoco-robots": pin, "hakoniwa-mbody-registry": pin},
+        },
+    )
+    write_json(
+        installer.runtime,
+        {
+            "foundation_requirements": {"core": {}},
+            "recipe_local_requirements": {
+                cli.COMPOSER: spec("HAKONIWA_COMPOSER"),
+                "hakoniwa-mujoco-robots": spec("HAKONIWA_MUJOCO_ROBOTS_ROOT"),
+                cli.RUNTIME: spec("HAKONIWA_ROBOT_RUNTIME_ROOT", pin),
+            },
+        },
+    )
+    write_json(
+        installer.forge,
+        {
+            "recipe_local_requirements": {
+                "hakoniwa-mbody-registry": spec("HAKONIWA_MBODY_REGISTRY_ROOT")
+            }
+        },
+    )
+    (installer.forge.parent / "model-forge-requirements.txt").write_text("PyYAML==6.0.3\n")
+    git(workspace, "init", "-q", "-b", "pr")
+    git(workspace, "add", ".")
+    git(workspace, "commit", "-qm", "arm checkout under test")
+    return installer, upstream, pin
+
+
+def test_pins_all_sources_and_records_installed_versions(pinned_workspace, monkeypatch):
+    installer, upstream, pin = pinned_workspace
+    installer.prepare_sources()
+    assert len(installer.sources) == 5
+    assert git(upstream, "rev-parse", "HEAD") != pin
+    assert all(git(path, "rev-parse", "HEAD") == pin for path, _, _ in installer.sources.values())
+    assert installer.composer == upstream.parent / cli.COMPOSER
+    receipt = installer.work / "foundation/install/share/hakoniwa/receipts/core.yaml"
+    with pytest.raises(RuntimeError, match="missing receipt"):
+        installer.record_versions()
+    write_json(receipt, {"component": {"id": "core", "source_revision": pin}})
+    monkeypatch.setattr(installer, "verify_mujoco", lambda: "3.16.0")
+    installer.record_versions()
+    result = json.loads((installer.work / "standalone-versions.json").read_text())
+    assert result["robot"] == "fr5"
+    assert result["mujoco"] == "3.16.0"
+    assert result["model_source"] == {"revision": pin, "url": str(upstream)}
+    assert result["repositories"][cli.RUNTIME] == {"revision": pin, "url": str(upstream)}
+    assert git(cli.ROOT, "branch", "--show-current") == "pr"
+    assert result["robot_arm"] == git(cli.ROOT, "rev-parse", "HEAD")
+    monkeypatch.setattr(cli.Installer, "clone", lambda *args: pytest.fail("unexpected clone"))
+    cli.Installer(installer.args).prepare_sources()
+    stale = git(upstream, "rev-parse", "HEAD")
+    smoke = cli.Installer(cli.arguments(["test", "--robot", "fr5", "--smoke"]))
+    smoke.prepare_sources()
+    result["repositories"][cli.RUNTIME]["revision"] = stale
+    write_json(installer.report, result)
+    with pytest.raises(RuntimeError, match=f"fr5: {cli.RUNTIME} .*expected .*{pin}.*got .*{stale}"):
+        cli.Installer(smoke.args).prepare_sources()
+    write_json(receipt, {"component": {"id": "core", "source_revision": stale}})
+    with pytest.raises(RuntimeError, match=f"fr5: core .*expected {pin}, got {stale}"):
+        cli.Installer(installer.args).prepare_sources()
+
+
+@pytest.mark.parametrize("name", [cli.COMPOSER, "core", "hakoniwa-mujoco-robots", cli.RUNTIME])
+def test_incompatible_siblings_are_protected(pinned_workspace, name, monkeypatch):
+    installer, upstream, pin = pinned_workspace
+    sibling = upstream.parent / name
+    git(upstream, "clone", "-q", upstream, sibling)
+    git(sibling, "switch", "-q", "-c", "development")
+    if name == "core":
+        git(sibling, "checkout", "-q", "--detach", pin)
+    (sibling / "MUJOCO_VERSION.txt").write_text("local changes")
+    before = git(sibling, "rev-parse", "HEAD")
+    installer.prepare_sources()
+    isolated = installer.sources[name][0]
+    assert isolated.is_relative_to(installer.work)
+    assert git(isolated, "rev-parse", "HEAD") == pin
+    if name in (cli.COMPOSER, "core"):
+        assert installer.sources["core"][0].parent == installer.composer.parent
+    assert git(sibling, "rev-parse", "HEAD") == before
+    assert (sibling / "MUJOCO_VERSION.txt").read_text() == "local changes"
+    if name == cli.RUNTIME:
+        assert git(sibling, "branch", "--show-current") == "development"
+        monkeypatch.setenv("HAKONIWA_ROBOT_RUNTIME_ROOT", str(sibling))
+        with pytest.raises(
+            RuntimeError,
+            match=f"fr5: {name}: expected {pin}, got {before}.*HAKONIWA_ROBOT_RUNTIME_ROOT",
+        ):
+            cli.Installer(installer.args).prepare_sources()
+
+
+def test_invalid_or_missing_override_is_never_created(pinned_workspace, monkeypatch):
+    installer, upstream, pin = pinned_workspace
+    path = upstream.parent / "explicit"
+    monkeypatch.setenv("HAKONIWA_COMPOSER", str(path))
+    with pytest.raises(RuntimeError, match="HAKONIWA_COMPOSER"):
+        installer.prepare_sources()
+    assert not path.exists()
+
+
+def test_smoke_does_not_fetch_missing_sources(pinned_workspace, monkeypatch):
+    installer, _, pin = pinned_workspace
+    write_json(
+        installer.work / "foundation/install/share/hakoniwa/receipts/core.yaml",
+        {"component": {"id": "core", "source_revision": pin}},
+    )
+    installer.args.action = "test"
+    monkeypatch.setattr(installer, "clone", lambda *args: pytest.fail("unexpected download"))
+    with pytest.raises(RuntimeError, match=f"fr5: {cli.COMPOSER}: expected {pin}"):
+        installer.prepare_sources()
+
+
+def test_retained_fr5_model_cannot_silently_change_revision(pinned_workspace):
+    installer, upstream, pin = pinned_workspace
+    stale = git(upstream, "rev-parse", "HEAD")
+    write_json(installer.report, {"model_source": {"url": str(upstream), "revision": stale}})
+    with pytest.raises(RuntimeError, match=f"fr5: model source.*{pin}.*{stale}"):
+        installer.prepare_sources()
+
+
+@pytest.mark.parametrize("pinned_workspace", cli.ROBOTS, indirect=True)
+def test_smoke_checks_model_source_before_starting(pinned_workspace, monkeypatch, capsys):
+    installer, upstream, pin = pinned_workspace
+    robot = installer.args.robot
+    installer.prepare_sources()
+    write_json(
+        installer.work / "foundation/install/share/hakoniwa/receipts/core.yaml",
+        {"component": {"id": "core", "source_revision": pin}},
+    )
+    installer.python.parent.mkdir(parents=True)
+    installer.python.touch()
+    monkeypatch.setattr(installer, "verify_mujoco", lambda: "3.16.0")
+    installer.record_versions()
+    stages = []
+    monkeypatch.setattr(cli.Installer, "inside", lambda self, stage, *args: stages.append(stage))
+    smoke = ["test", "--robot", robot, "--smoke"]
+    assert cli.main(smoke) == 0
+    assert stages == ["Arm doctor", "Motion smoke test"]
+    stages.clear()
+
+    catalog = cli.ROOT / "sources/models" / robot / "source.yaml"
+    new_pin = git(upstream, "rev-parse", "HEAD")
+    for repo, revision in ((str(upstream), new_pin), ("another-repo", pin)):
+        write_json(catalog, {"repo": repo, "revision": revision})
+        assert cli.main(smoke) == 1
+        error = capsys.readouterr().err
+        assert f"{robot}: model source" in error
+        assert repo in error and revision in error and str(upstream) in error and pin in error
+        assert not stages
+
+        if robot != "fr5":
+            # These arms fetch fresh inputs on reinstall and can change pins in place.
+            cli.Installer(installer.args).prepare_sources()
+
+
+def test_smoke_requires_a_successful_install_report(pinned_workspace):
+    installer, _, pin = pinned_workspace
+    installer.prepare_sources()
+    write_json(
+        installer.work / "foundation/install/share/hakoniwa/receipts/core.yaml",
+        {"component": {"id": "core", "source_revision": pin}},
+    )
+    smoke = cli.Installer(cli.arguments(["test", "--robot", "fr5", "--smoke"]))
+    with pytest.raises(RuntimeError, match="install.sh --robot fr5"):
+        smoke.prepare_sources()
+
+
+def test_runtime_must_be_pinned(pinned_workspace):
+    installer, _, _ = pinned_workspace
+    data = json.loads(installer.runtime.read_text())
+    data["recipe_local_requirements"][cli.RUNTIME]["source"]["revision"] = "main"
+    write_json(installer.runtime, data)
+    with pytest.raises(
+        RuntimeError, match=f"fr5: {cli.RUNTIME}: expected a full commit SHA, got main"
+    ):
+        installer.prepare_sources()
+
+
+def test_native_and_python_mujoco_must_match(pinned_workspace, monkeypatch):
+    installer, upstream, pin = pinned_workspace
+    installer.sources["hakoniwa-mujoco-robots"] = (upstream, str(upstream), pin)
+    linked = "3.15.0"
+    installed = "3.15.1"
+
+    def run(*cmd, capture):
+        if cmd[0] == "readelf":
+            return f"Shared library: [libmujoco.so.{linked}]"
+        assert cmd[0] == installer.python
+        return installed
+
+    monkeypatch.setattr(installer, "run", run)
+    with pytest.raises(RuntimeError, match="fr5: linked MuJoCo: expected 3.16.0, got 3.15.0"):
+        installer.verify_mujoco()
+    linked = "3.16.0"
+    assert installer.verify_mujoco() == linked
+    (installer.forge.parent / "model-forge-requirements.txt").write_text("mujoco==3.16.0\n")
+    with pytest.raises(RuntimeError, match="fr5: Python MuJoCo: expected 3.16.0, got 3.15.1"):
+        installer.verify_mujoco()
+    installed = linked
+    assert installer.verify_mujoco() == linked

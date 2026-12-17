@@ -17,6 +17,28 @@ from common import arm  # noqa: E402
 
 
 class StandaloneBuildTest(unittest.TestCase):
+    def test_host_profile_reopens_isolated_sources_and_honors_overrides(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory) / "work with spaces"
+            composer = work / "isolated composer"
+            (composer / "tools").mkdir(parents=True)
+            (composer / "tools/workspace.py").write_text(
+                'import os\nprint(os.environ["HAKONIWA_ROBOT_RUNTIME_ROOT"])\n'
+            )
+            key = "HAKONIWA_ROBOT_RUNTIME_ROOT"
+            runtime = str(work / "runtime checkout")
+            with (
+                patch.object(arm, "workspace_work_dir", return_value=work),
+                patch.dict(os.environ, {"HAKONIWA_COMPOSER": str(composer), key: runtime}),
+            ):
+                profile, = arm.materialize_role_profiles(ros2_tcp=False)
+            for override in ({}, {key: "another path"}):
+                output = subprocess.check_output(
+                    ["bash", "-c", 'source "$1"', "test", profile],
+                    text=True, env={"PATH": os.environ["PATH"], **override},
+                )
+                self.assertEqual(output.strip(), override.get(key, runtime))
+
     def test_build_parallelism_defaults_to_two_and_respects_cmake_override(self) -> None:
         key = "CMAKE_BUILD_PARALLEL_LEVEL"
         root = Path(__file__).parent

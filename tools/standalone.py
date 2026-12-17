@@ -19,7 +19,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 ROBOTS = ("nova5", "fr5", "so101")
-COMPOSER_URL = "https://github.com/hakoniwalab/hakoniwa-business-pack.git"
+COMPOSER = "hakoniwa-business-pack"
 RUNTIME = "hakoniwa-robot-runtime"
 
 
@@ -53,6 +53,7 @@ def check_host():
         ("cc", "build-essential"),
         ("c++", "build-essential"),
         ("make", "build-essential"),
+        ("readelf", "binutils"),
     ):
         if not shutil.which(command):
             missing.add(package)
@@ -89,24 +90,43 @@ def path_from_env(key, default):
     return Path(os.environ.get(key) or default).expanduser().resolve()
 
 
+def checkout_revision(path):
+    """Return a reproducible revision or explain why the checkout cannot be reused."""
+    if not (path / ".git").exists():
+        return "not a Git checkout"
+
+    def git(*args):
+        return subprocess.check_output(["git", "-C", path, *args], text=True).strip()
+
+    try:
+        head = git("rev-parse", "--verify", "--quiet", "HEAD")
+    except subprocess.CalledProcessError:
+        return "no valid HEAD"
+    if git("status", "--porcelain", "--untracked-files=normal", "--ignore-submodules=none"):
+        return f"{head} (local changes)"
+    if (path / ".gitmodules").is_file():
+        status = subprocess.check_output(
+            ["git", "-C", path, "submodule", "status", "--recursive"], text=True
+        )
+        if any(line.startswith(("-", "+", "U")) for line in status.splitlines()):
+            return f"{head} (submodules do not match)"
+    return head
+
+
 class Installer:
     def __init__(self, args):
         self.args = args
-        self.composer = path_from_env(
-            "HAKONIWA_COMPOSER",
-            os.environ.get("HAKONIWA_BUSINESS_PACK_ROOT") or ROOT.parent / "hakoniwa-business-pack",
-        )
+        self.sources = {}
+        self.composer = ROOT.parent / COMPOSER
         self.work = path_from_env("HAKONIWA_WORK_DIR", ROOT.parent / "work-standalone" / args.robot)
         self.python = self.work / "foundation/install/python/bin/python"
-        self.workspace = self.composer / "tools/workspace.py"
-        self.recipe = self.composer / "tools/recipe.py"
+        self.report = self.work / "standalone-versions.json"
         self.cli = ROOT / "tools/recipe" / f"{args.robot}.py"
         directory = ROOT / "recipes" / args.robot
         self.runtime = directory / f"{args.robot}-joint-trajectory-control.yaml"
         self.forge = directory / f"{args.robot}-model-forge.yaml"
         self.env = dict(
             os.environ,
-            HAKONIWA_COMPOSER=str(self.composer),
             HAKONIWA_WORK_DIR=str(self.work),
             PYTHONUNBUFFERED="1",
             HAKO_ARM_CHECK_JOINT_LIMITS="1",
@@ -128,68 +148,237 @@ class Installer:
             stdout=subprocess.PIPE if capture else None,
         ).stdout
 
-    def clone(self, target, url, revision=None):
-        # Only publish a complete checkout. A failed download can be retried in place.
+    @property
+    def workspace(self):
+        return self.composer / "tools/workspace.py"
+
+    @property
+    def recipe(self):
+        return self.composer / "tools/recipe.py"
+
+    def clone(self, target, url, revision):
+        # Publish only a complete checkout. Submodules follow the pinned tree.
         target.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
             checkout = Path(tmp) / "checkout"
-            pinned = revision and re.fullmatch("[0-9a-f]{40}", revision)
-            options = ["--branch", revision] if revision and not pinned else []
-            self.run("git", "clone", *options, "--", url, checkout)
-            if pinned:
-                self.run("git", "-C", checkout, "checkout", "--detach", revision)
-            if revision:
-                self.run("git", "-C", checkout, "submodule", "update", "--init", "--recursive")
+            self.run("git", "clone", "--no-checkout", "--", url, checkout)
+            self.run("git", "-C", checkout, "checkout", "--detach", revision)
+            self.run("git", "-C", checkout, "submodule", "update", "--init", "--recursive")
             checkout.rename(target)
 
-    def prepare_runtime(self):
-        # The Nova5 fork and the other arms' upstream use the same sibling name.
-        # Composer may switch a clean sibling to a pin, or just warn for a branch.
-        # Never move an existing sibling when selecting another arm.
-        source = json.loads(
+    def mismatch(self, name, expected, actual):
+        raise RuntimeError(
+            f"{self.args.robot}: {name}: expected {expected}, got {actual}. "
+            "Check your overrides or use a fresh HAKONIWA_WORK_DIR."
+        )
+
+    def select_root(self, name, override, expected):
+        # Business Pack resolves all Foundation components beside its own
+        # checkout. Move the group together if a sibling is already in use.
+        configured = os.environ.get(override)
+        if name == COMPOSER and not configured:
+            override = "HAKONIWA_BUSINESS_PACK_ROOT"
+            configured = os.environ.get(override)
+        if configured:
+            path = Path(configured).expanduser().resolve()
+            actual = checkout_revision(path) if path.exists() else "missing checkout"
+            if actual != expected[name]:
+                self.mismatch(name, expected[name], f"{actual} at {override}={path}")
+            return path
+        isolated = self.work / "sources" / self.args.robot / name
+        if isolated.exists():
+            return isolated
+        for repo, pin in expected.items():
+            sibling = ROOT.parent / repo
+            if not sibling.exists():
+                continue
+            actual = checkout_revision(sibling)
+            if actual != pin:
+                print(
+                    f"{self.args.robot}: {repo}: expected {pin}, got {actual} at {sibling}. "
+                    f"Keeping it unchanged. Selecting {isolated} for {name}."
+                )
+                return isolated
+        return ROOT.parent / name
+
+    def validate_pin(self, name, pin):
+        if not isinstance(pin, str) or not re.fullmatch("[0-9a-f]{40}", pin):
+            self.mismatch(name, "a full commit SHA", pin)
+
+    def checkout(self, name, path, url, pin):
+        self.validate_pin(name, pin)
+        if not path.exists() and self.args.action == "install":
+            self.clone(path, url, pin)
+        actual = checkout_revision(path)
+        if actual != pin:
+            self.mismatch(name, pin, f"{actual} at {path}")
+        self.sources[name] = (path, url, pin)
+        print(f"[OK] {name} {actual} ({path})")
+
+    def prepare_sources(self):
+        self.stage = "Dependency selection"
+        pins = json.loads((ROOT / "versions/standalone.json").read_text())
+        model_path = ROOT / "sources/models" / self.args.robot / "source.yaml"
+        # Bootstrap from the arm's own Recipe before its exporter is available.
+        model, runtime = self.load_yaml(model_path, self.runtime)
+        composer = runtime["recipe_local_requirements"][COMPOSER]
+        self.validate_pin("model", model.get("revision"))
+        self.model = {"url": model["repo"], "revision": model["revision"]}
+        self.prepare_foundation(pins, composer)
+        self.prepare_recipes({COMPOSER: pins[COMPOSER], **pins["recipe"]})
+        if self.report.is_file():
+            self.check_previous_install()
+        elif self.args.action == "test":
+            raise RuntimeError(
+                f"Missing {self.report}. Run ./install.sh --robot {self.args.robot} --headless first."
+            )
+
+    def prepare_foundation(self, pins, composer):
+        self.foundation = pins["foundation"]
+        self.check_receipts(required=self.args.action == "test")
+        group = {COMPOSER: pins[COMPOSER], **self.foundation}
+        override = composer["root"]["override_env"]
+        self.composer = self.select_root(COMPOSER, override, group)
+        self.env[override] = str(self.composer)
+        self.checkout(COMPOSER, self.composer, composer["source"]["url"], pins[COMPOSER])
+
+        catalog = json.loads((self.composer / "catalog/foundation-components.json").read_text())
+        for name, pin in self.foundation.items():
+            component = catalog["components"][name]
+            path = (self.composer / component["source"]).resolve()
+            if path != self.composer.parent / name:
+                self.mismatch(name, self.composer.parent / name, path)
+            self.checkout(name, path, component["repository"], pin)
+
+    def prepare_recipes(self, shared):
+        # The recipes own the URLs, environment variables and per-arm Runtime.
+        # The standalone pins replace only floating refs shared by the arms.
+        for recipe in (self.runtime, self.forge):
+            data = json.loads(
+                self.run(
+                    "ruby",
+                    self.composer / "recipes/tools/export_recipe_json.rb",
+                    recipe,
+                    capture=True,
+                )
+            )
+            if recipe == self.runtime and set(data["foundation_requirements"]) != set(
+                self.foundation
+            ):
+                self.mismatch(
+                    "Foundation components",
+                    sorted(self.foundation),
+                    sorted(data["foundation_requirements"]),
+                )
+            for name, spec in data["recipe_local_requirements"].items():
+                source = spec["source"]
+                pin = source.get("revision") if name == RUNTIME else shared.get(name)
+                self.validate_pin(name, pin)
+                if source.get("revision") not in (None, "main", pin):
+                    self.mismatch(name, pin, source["revision"])
+                if name in self.sources:
+                    if self.sources[name][1:] != (source["url"], pin):
+                        self.mismatch(name, self.sources[name][1:], (source["url"], pin))
+                    continue
+                override = spec["root"]["override_env"]
+                path = self.select_root(name, override, {name: pin})
+                self.checkout(name, path, source["url"], pin)
+                self.env[override] = str(path)
+
+    def check_previous_install(self):
+        # Only FR5 retains its inputs on reinstall. Smoke never runs Forge.
+        if self.args.action != "test" and self.args.robot != "fr5":
+            return
+        installed = json.loads(self.report.read_text())
+        if installed.get("model_source") != self.model:
+            self.mismatch("model source", self.model, installed.get("model_source"))
+        if self.args.action != "test":
+            return
+        # A different checkout may now match the Recipe while the binary
+        # still belongs to an earlier installation.
+        if installed["robot"] != self.args.robot:
+            self.mismatch("installed robot", self.args.robot, installed["robot"])
+        for name, (_, url, pin) in self.sources.items():
+            expected = {"url": url, "revision": pin}
+            actual = installed["repositories"].get(name)
+            if actual != expected:
+                self.mismatch(f"{name} (installed)", expected, actual)
+
+    def load_yaml(self, *paths):
+        return json.loads(
             self.run(
                 "ruby",
-                self.composer / "recipes/tools/export_recipe_json.rb",
-                self.runtime,
+                "-ryaml",
+                "-rjson",
+                "-rdate",
+                "-e",
+                "puts JSON.generate(ARGV.map { |p| YAML.safe_load_file(p, permitted_classes: [Date]) })",
+                *paths,
                 capture=True,
             )
-        )["recipe_local_requirements"][RUNTIME]["source"]
-        revision = source["revision"]
-        override = "HAKONIWA_ROBOT_RUNTIME_ROOT"
-        path = path_from_env(override, ROOT.parent / RUNTIME)
-        if not path.exists() and not self.env.get(override):
-            return  # Composer can clone the normal sibling.
+        )
 
-        def matches(root):
-            if not (root / ".git").exists():
-                return False
+    def check_receipts(self, *, required):
+        # A previously installed Foundation may satisfy the feature checks
+        # even when its binaries were built from a different commit.
+        directory = self.work / "foundation/install/share/hakoniwa/receipts"
+        paths = {name: directory / f"{name}.yaml" for name in self.foundation}
+        available = [path for path in paths.values() if path.is_file()]
+        if required:
+            for name, path in paths.items():
+                if not path.is_file():
+                    self.mismatch(name, self.foundation[name], f"missing receipt {path}")
+        if not available:
+            return
+        for path, data in zip(available, self.load_yaml(*available), strict=True):
+            receipt = data["component"]
+            name = path.stem
+            if receipt["id"] != name:
+                self.mismatch(path, name, receipt["id"])
+            actual = receipt.get("source_revision")
+            if actual != self.foundation[name]:
+                self.mismatch(f"{name} (installed)", self.foundation[name], actual)
 
-            def git(*args):
-                return self.run("git", "-C", root, *args, capture=True).strip()
+    def verify_mujoco(self):
+        mujoco_root = self.sources["hakoniwa-mujoco-robots"][0]
+        mujoco = (mujoco_root / "MUJOCO_VERSION.txt").read_text().strip()
+        binary = self.work / "recipes" / self.runtime.stem / "build/bin/robot-arm-hakoniwa-asset"
+        dynamic = self.run("readelf", "-d", binary, capture=True)
+        linked = re.search(r"\[libmujoco\.so\.([^\]]+)\]", dynamic)
+        actual = linked.group(1) if linked else "no versioned libmujoco"
+        if actual != mujoco:
+            self.mismatch("linked MuJoCo", mujoco, actual)
+        requirements = (self.forge.parent / "model-forge-requirements.txt").read_text()
+        if re.search(r"^mujoco==", requirements, re.MULTILINE):
+            installed = self.run(
+                self.python,
+                "-c",
+                "from importlib.metadata import version; print(version('mujoco'))",
+                capture=True,
+            ).strip()
+            if installed != mujoco:
+                self.mismatch("Python MuJoCo", mujoco, installed)
+        return mujoco
 
-            if re.fullmatch("[0-9a-f]{40}", revision):
-                return git("rev-parse", "HEAD") == revision
-            remote = git("remote", "get-url", "origin").replace(
-                "git@github.com:", "https://github.com/"
-            )
-            return (
-                remote.removesuffix(".git") == source["url"].removesuffix(".git")
-                and git("branch", "--show-current") == revision
-            )
-
-        if not matches(path):
-            if self.env.get(override):
-                raise RuntimeError(
-                    f"Check {override}: expected {source['url']} at {revision}, got {path}"
-                )
-            path = self.work / "sources" / self.args.robot / RUNTIME
-            if not path.exists():
-                self.clone(path, source["url"], revision)
-            elif not matches(path):
-                raise RuntimeError(
-                    f"Runtime revision mismatch in {path}. Select a fresh HAKONIWA_WORK_DIR."
-                )
-        self.env[override] = str(path)
+    def record_versions(self):
+        self.stage = "Verify installed versions"
+        self.check_receipts(required=True)
+        repositories = {}
+        for name, (path, url, expected) in self.sources.items():
+            actual = checkout_revision(path)
+            if actual != expected:
+                self.mismatch(name, expected, f"{actual} at {path}")
+            repositories[name] = {"url": url, "revision": actual}
+        mujoco = self.verify_mujoco()
+        result = {
+            "robot": self.args.robot,
+            "robot_arm": self.run("git", "-C", ROOT, "rev-parse", "HEAD", capture=True).strip(),
+            "mujoco": mujoco,
+            "model_source": self.model,
+            "repositories": repositories,
+        }
+        self.report.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
+        print(f"[OK] MuJoCo {mujoco}, revisions: {self.report}")
 
     def inside(self, stage, *command, bootstrap=False):
         self.stage = stage
@@ -199,17 +388,6 @@ class Installer:
 
     def install(self):
         print(f"Robot: {self.args.robot}\nComposer: {self.composer}\nWork: {self.work}")
-        self.stage = "Business Pack"
-        if not self.composer.exists():
-            if self.composer != ROOT.parent / "hakoniwa-business-pack":
-                raise RuntimeError("Set HAKONIWA_COMPOSER to an existing Business Pack checkout.")
-            self.clone(self.composer, COMPOSER_URL)
-        if not self.workspace.is_file() or not self.recipe.is_file():
-            raise RuntimeError(
-                f"Invalid Business Pack at {self.composer}. Check HAKONIWA_COMPOSER."
-            )
-        self.stage = "Runtime source selection"
-        self.prepare_runtime()
         for action in ("plan", "configure"):
             self.inside(
                 f"Runtime {action}", self.recipe, action, "--recipe", self.runtime, bootstrap=True
@@ -225,6 +403,7 @@ class Installer:
         )
         self.inside("Build runtime", self.cli, "build", *mode)
         self.inside("Arm doctor", self.cli, "doctor")
+        self.record_versions()
         print(f"[OK] Installed {self.args.robot} in {self.work}")
 
 
@@ -235,13 +414,15 @@ def main(argv=None):
         if args.action == "test":
             if not installer.python.is_file():
                 raise RuntimeError(f"Run ./install.sh --robot {args.robot} --headless first.")
+            installer.prepare_sources()
             installer.inside("Arm doctor", installer.cli, "doctor")
             installer.inside("Motion smoke test", installer.cli, "smoke", "--verify-motion")
         else:
             check_host()
             if not args.check:
+                installer.prepare_sources()
                 installer.install()
-    except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as exc:
+    except (OSError, KeyError, ValueError, RuntimeError, subprocess.CalledProcessError) as exc:
         print(f"error: {installer.stage}: {exc}", file=sys.stderr)
         if not args.check:
             print("Correct the error above and rerun the same command.", file=sys.stderr)
