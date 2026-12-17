@@ -74,7 +74,7 @@ jobs:
             packages+=(ccache)
           fi
           sudo apt-get install -y "${packages[@]}" git ruby python3.12 python3.12-venv python3.12-dev \
-            build-essential cmake libboost-dev libgl1-mesa-dev libglfw3-dev
+            build-essential binutils cmake libboost-dev libgl1-mesa-dev libglfw3-dev
       - name: Restore compiler cache
         if: env.USE_CCACHE == 'true'
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
@@ -98,11 +98,14 @@ jobs:
         run: |
           ./hakoniwa-robot-arm/install.sh --robot "$ROBOT" --headless --non-interactive \
             2>&1 | tee "$LOG_DIR/install.log"
+          cp "$HAKONIWA_WORK_DIR/standalone-versions.json" "$LOG_DIR/"
+          cat "$LOG_DIR/standalone-versions.json"
       - name: Repeat the same installation
         timeout-minutes: 10
         run: |
           ./hakoniwa-robot-arm/install.sh --robot "$ROBOT" --headless --non-interactive \
             2>&1 | tee "$LOG_DIR/reinstall.log"
+          diff -u "$LOG_DIR/standalone-versions.json" "$HAKONIWA_WORK_DIR/standalone-versions.json"
       - name: Verify motion and shutdown
         timeout-minutes: 4
         run: ./hakoniwa-robot-arm/test.sh --robot "$ROBOT" --smoke 2>&1 | tee "$LOG_DIR/smoke.log"
@@ -145,6 +148,7 @@ jobs:
           retention-days: 7
           path: |
             ${{ env.LOG_DIR }}/*.log
+            ${{ env.LOG_DIR }}/standalone-versions.json
             ${{ env.HAKONIWA_WORK_DIR }}/recipes/*/logs/*-plant.out
             ${{ env.HAKONIWA_WORK_DIR }}/recipes/*/logs/*-plant.err
             ${{ env.HAKONIWA_WORK_DIR }}/recipes/*/logs/*-trajectory-sender.out
