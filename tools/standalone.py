@@ -26,9 +26,11 @@ RUNTIME = "hakoniwa-robot-runtime"
 def arguments(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
-    install = commands.add_parser("install", help="install a standalone arm")
-    test = commands.add_parser("test", help="check an installed standalone arm")
-    test.add_argument("--smoke", action="store_true", required=True)
+    install = commands.add_parser("install", prog="./install.sh", help="install a standalone arm")
+    test = commands.add_parser("test", prog="./test.sh", help="check an installed standalone arm")
+    test.add_argument(
+        "--smoke", action="store_true", required=True, help="check headless motion and shutdown"
+    )
     test.set_defaults(non_interactive=True, check=False)
     for command in (install, test):
         command.add_argument("--robot", choices=ROBOTS, default="nova5", help="default: nova5")
