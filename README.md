@@ -51,6 +51,18 @@ robot=fr5  # nova5 / fr5 / so101
 
 The installer records dependency revisions in `standalone-versions.json` in the work directory. The default is `../work-standalone/<robot>`. Set `HAKONIWA_WORK_DIR` to choose a different one. See [installer options and troubleshooting](docs/procedures/host-standalone/installer.md) (Japanese).
 
+### Ubuntu 24.04 with ROS 2 Jazzy
+
+Install the [host prerequisites](docs/procedures/host-ros2/installer.md) and open a fresh shell in this repository. Leave ROS and Python virtual environments inactive.
+
+```bash
+robot=nova5  # nova5 / fr5 / so101
+./install.sh --robot "$robot" --ros2 jazzy --check
+./install.sh --robot "$robot" --ros2 jazzy --headless --non-interactive
+```
+
+Nova5 uses the virtual Dobot service backend. FR5 and SO-101 use the ROS 2 topic bridge. The installer builds in `../work-ros2/<robot>` by default and does not start the simulator or build a hardware driver. See the [Jazzy guide](docs/procedures/host-ros2/installer.md) for startup and diagnostics. The `./test.sh --smoke` command above is for standalone builds.
+
 ### Manual setup and other environments
 
 Follow [Quick start](#quick-start) to clone the following repositories side by side:
