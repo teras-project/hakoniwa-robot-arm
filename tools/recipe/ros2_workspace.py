@@ -13,12 +13,7 @@ import sys
 from pathlib import Path
 
 ARM_ROOT = Path(__file__).resolve().parents[2]
-SOURCES = {
-    "hakoniwa-pdu-endpoint": "main",
-    "hakoniwa-pdu-ros": json.loads((ARM_ROOT / "tools/dobot/versions.json").read_text())["hakoniwa-pdu-ros"],
-    "hakoniwa-pdu-rpc": "main",
-    "hakoniwa-pdu-registry": "main",
-}
+SOURCES = json.loads((ARM_ROOT / "tools/dobot/versions.json").read_text())
 
 
 def run(argv, **kwargs):
@@ -87,14 +82,24 @@ def check_platform(distro):
         raise ValueError("use a ROS terminal outside the Hakoniwa Foundation workspace")
 
 
-def build(root, distro, endpoint, pdu_ros, rpc=None, registry=None):
-    check_platform(distro)
+def check_workspace(root, distro, owner=None):
     identity = {"ros_distro": distro, "architecture": platform.machine(), "system_python": "/usr/bin/python3"}
+    if owner:
+        identity["owner"] = str(owner)
     marker = root / "ros-workspace.json"
     if marker.is_file() and json.loads(marker.read_text())["identity"] != identity:
-        raise ValueError("workspace belongs to another ROS/platform environment; select a fresh --workdir")
-    if not marker.exists() and any((root / name).exists() for name in ("venv", "build", "install", "native")):
-        raise ValueError("unmanaged build artifacts exist; select a fresh ROS workdir")
+        raise ValueError("workspace belongs to another robot or ROS/platform environment; select a fresh --workdir")
+    if not marker.exists() and root.exists():
+        artifacts = ("venv", "build", "install", "native")
+        if (owner and any(root.iterdir())) or any((root / name).exists() for name in artifacts):
+            raise ValueError("unmanaged files exist; select a fresh ROS workdir")
+    return identity
+
+
+def build(root, distro, endpoint, pdu_ros, rpc=None, registry=None, owner=None):
+    check_platform(distro)
+    identity = check_workspace(root, distro, owner)
+    marker = root / "ros-workspace.json"
     ensure_source(endpoint, "hakoniwa-pdu-endpoint")
     ensure_source(pdu_ros, "hakoniwa-pdu-ros")
     root.mkdir(parents=True, exist_ok=True)
@@ -180,6 +185,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=["build", "doctor", "env"])
     parser.add_argument("--workdir", help="default: HAKONIWA_ROS2_WS")
+    parser.add_argument("--owner", help="bind the workspace to an installer recipe directory")
     parser.add_argument("--ros-distro", choices=["humble", "jazzy"], default=os.environ.get("ROS_DISTRO"))
     parser.add_argument("--endpoint-src", default=os.environ.get("HAKONIWA_PDU_ENDPOINT_SRC"))
     parser.add_argument("--with-rpc", action="store_true", help="Also build Service/Action PDU-RPC support")
@@ -195,7 +201,8 @@ def main():
             build(root, args.ros_distro, source_path(args.endpoint_src, "hakoniwa-pdu-endpoint"),
                   source_path(args.pdu_ros_src, "hakoniwa-pdu-ros"),
                   source_path(args.rpc_src, "hakoniwa-pdu-rpc") if args.with_rpc else None,
-                  source_path(args.pdu_registry_src, "hakoniwa-pdu-registry") if args.with_rpc else None)
+                  source_path(args.pdu_registry_src, "hakoniwa-pdu-registry") if args.with_rpc else None,
+                  args.owner)
         elif args.command == "doctor":
             doctor(root)
         else:

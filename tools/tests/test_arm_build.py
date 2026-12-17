@@ -31,7 +31,12 @@ class StandaloneBuildTest(unittest.TestCase):
                 patch.object(arm, "workspace_work_dir", return_value=work),
                 patch.dict(os.environ, {"HAKONIWA_COMPOSER": str(composer), key: runtime}),
             ):
-                profile, = arm.materialize_role_profiles(ros2_tcp=False)
+                profile, ros_build, *_ = arm.materialize_role_profiles(ros2_tcp=True)
+            output = subprocess.check_output(
+                ["bash", "-c", 'source "$1" && echo "$HAKONIWA_COMPOSER"', "test", ros_build],
+                text=True, env={"PATH": os.environ["PATH"]},
+            )
+            self.assertEqual(output.strip(), str(composer))
             for override in ({}, {key: "another path"}):
                 output = subprocess.check_output(
                     ["bash", "-c", 'source "$1"', "test", profile],
