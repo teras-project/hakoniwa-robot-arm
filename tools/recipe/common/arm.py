@@ -819,6 +819,11 @@ def doctor(mujoco_root: Path) -> int:
     for name, ok, detail in checks:
         print(f"[{'OK' if ok else 'NG'}] {name}: {detail}")
         failed = failed or not ok
+    if ROBOT_ID == "so101" and not failed:
+        from so101_model import verify_install
+
+        verify_install(forged_model.parent)
+        print("[OK] SO-101 mesh references and SHA256SUMS")
     return 1 if failed else 0
 
 
