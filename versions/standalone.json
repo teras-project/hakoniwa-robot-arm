@@ -1,0 +1,13 @@
+{
+  "hakoniwa-business-pack": "335781ccfef81b430704112b79564c2931796e80",
+  "foundation": {
+    "hakoniwa-core-pro": "2cedb9e68aef323f65f392c777fee824d13e1122",
+    "hakoniwa-pdu-endpoint": "17b932676ceaaa5686bfa4c80260f3e488847cbe",
+    "hakoniwa-pdu-bridge-core": "e07190258c1790b37c3b3974fef1930340d8fce0",
+    "hakoniwa-pdu-python": "7f160cd274a659986591ccf917afb31778aff334"
+  },
+  "recipe": {
+    "hakoniwa-mujoco-robots": "4fa33d8740a65b7b45468ab5e12b07bdb0515ac4",
+    "hakoniwa-mbody-registry": "c43a36e47477eebd5666be037332ceaa9e6a1d7e"
+  }
+}
