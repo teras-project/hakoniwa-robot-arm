@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import math
 import sys
 import xml.etree.ElementTree as ET
@@ -216,7 +217,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--runtime-limit-overrides", type=Path)
     parser.add_argument("--validate-mjcf", type=Path)
     parser.add_argument("--tolerance", type=float, default=1e-5)
-    parser.add_argument("--check", action="store_true", help="validate without writing")
+    parser.add_argument("--check", action="store_true",
+                        default=os.environ.get("HAKO_ARM_CHECK_JOINT_LIMITS") == "1",
+                        help="validate without writing")
     return parser.parse_args(argv)
 
 

@@ -32,7 +32,25 @@
 
 ## 初めての方へ
 
-最初に、[クイックスタート](#クイックスタート)の「checkout用workspaceを作る」から開始してください。手動でcloneするのは、同じ親ディレクトリに置く次の2リポジトリだけです。
+### Ubuntu 24.04 で箱庭単体を自動構築する
+
+Nova5・FR5・SO-101 は、[前提パッケージ](docs/procedures/host-standalone/installer.md)を準備してから、新しい作業ディレクトリで次の手順を実行できます。Business Pack の取得から選択した機種の起動前検査までを行います。
+
+```bash
+mkdir -p hakoniwa-robot-arm-workspace
+cd hakoniwa-robot-arm-workspace
+git clone https://github.com/teras-project/hakoniwa-robot-arm.git
+cd hakoniwa-robot-arm
+robot=fr5  # nova5 / fr5 / so101
+./install.sh --robot "$robot" --check
+./install.sh --robot "$robot" --headless --non-interactive
+```
+
+生成先は既定で `../work-standalone/<robot>` です。変更方法と再実行の手順は[インストーラの使い方](docs/procedures/host-standalone/installer.md)を参照してください。
+
+### 手動セットアップとその他の環境
+
+[クイックスタート](#クイックスタート)に沿って、次の2リポジトリを同じ親ディレクトリに用意してください。
 
 - `hakoniwa-business-pack` — Composer、Workspace、Foundationを提供します。
 - `hakoniwa-robot-arm` — ロボット固有のRecipe、設定、アプリケーションを提供します。

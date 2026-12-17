@@ -1,0 +1,45 @@
+# Ubuntu 24.04 でロボットアームを自動構築する
+
+Nova5 (`nova5`)、FR5 (`fr5`)、SO-101 (`so101`) から1機種を選び、ROS 2 なしで実行する環境を作ります。手動で工程別に進める場合は[セットアップ](setup.md)を参照してください。
+
+## 1. ホストを準備する
+
+通常のホスト端末で実行します。OS パッケージを導入するのはこの段階だけです。
+
+```bash
+sudo apt update
+sudo apt install -y git ruby python3.12 python3.12-venv python3.12-dev \
+  build-essential cmake libboost-dev libgl1-mesa-dev libglfw3-dev
+```
+
+新しい作業ディレクトリに Robot Arm を clone します。既に clone 済みなら同じリポジトリを使えます。
+
+```bash
+mkdir -p hakoniwa-robot-arm-workspace
+cd hakoniwa-robot-arm-workspace
+git clone https://github.com/teras-project/hakoniwa-robot-arm.git
+cd hakoniwa-robot-arm
+```
+
+## 2. 構築して確認する
+
+```bash
+robot=nova5
+./install.sh --robot "$robot" --check
+./install.sh --robot "$robot" --headless --non-interactive
+```
+
+- `--check` はホストのツールとヘッダを確認して終了します。通信や環境の構築は行いません。
+- `--robot` の既定は `nova5` です。機種ごとの [Recipe とモデル](../../reference/robots.md) を使います。
+- `--headless` は Launcher と CMake の両方で Viewer を無効にします。Viewer が必要なら省略してください。
+- `--non-interactive` は標準入力を閉じ、Git と pip の入力待ちを無効にします。構築には GitHub と Python パッケージへのアクセスが必要です。
+
+不足している Business Pack を隣に取得し、Workspace の `run` で Runtime Recipe の準備、Foundation の検査、Model Forge、Launcher 生成、ビルド、機種別の `doctor` を実行します。最後に `[OK] Installed` と生成先が表示されれば構築完了です。シミュレータは起動しません。
+
+## 生成先と再実行
+
+既定の生成先はリポジトリの隣の `work-standalone/<robot>` です。手動手順の `work-host` とは独立しています。変更する場合は構築前に `export HAKONIWA_WORK_DIR=/absolute/path/to/work` を実行し、以降も同じ端末で操作します。生成先を他機種や ROS 2 と共有しないようにしてください。
+
+既存の Business Pack を指定する場合は `HAKONIWA_COMPOSER` にルートの絶対パスを設定します。隣の Robot Runtime が選択機種の Recipe と異なる場合、生成先の `sources/<robot>/` に対応する Runtime を取得します。明示指定した `HAKONIWA_ROBOT_RUNTIME_ROOT` が不一致なら停止します。
+
+失敗時は `error:` に示す工程と直前のコマンドの出力を確認してください。不足パッケージや接続先を修正したら、同じコマンドを再実行できます。手元の関節制限と上流の定義が異なる場合は、設定を上書きせず停止します。モデル本体や変換結果の扱いは[モデル管理方針](../../license/robot-models.md)を参照してください。

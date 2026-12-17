@@ -34,7 +34,25 @@ Most documents under `docs/` are in Japanese.
 
 ## Getting started
 
-Start from "Create the checkout workspace" in [Quick start](#quick-start). You clone only the following two repositories by hand, side by side in the same parent directory:
+### Ubuntu 24.04 standalone installer
+
+For Nova5, FR5 or SO-101, install the [Ubuntu prerequisites](docs/procedures/host-standalone/installer.md) first. Start in a new directory. The installer fetches Business Pack beside this repository and runs the selected arm's checks without starting a simulation.
+
+```bash
+mkdir -p hakoniwa-robot-arm-workspace
+cd hakoniwa-robot-arm-workspace
+git clone https://github.com/teras-project/hakoniwa-robot-arm.git
+cd hakoniwa-robot-arm
+robot=fr5  # nova5 / fr5 / so101
+./install.sh --robot "$robot" --check
+./install.sh --robot "$robot" --headless --non-interactive
+```
+
+See [installer options and troubleshooting](docs/procedures/host-standalone/installer.md) (Japanese). The default work directory is `../work-standalone/<robot>`. Set `HAKONIWA_WORK_DIR` to choose a different one.
+
+### Manual setup and other environments
+
+Follow [Quick start](#quick-start) to clone the following repositories side by side:
 
 - `hakoniwa-business-pack` — provides the Composer, the Workspace and the Foundation.
 - `hakoniwa-robot-arm` — provides the robot-specific Recipes, settings and applications.

@@ -759,10 +759,11 @@ def build(
         f"-DCMAKE_BUILD_TYPE={BUILD_CONFIGURATION}",
         *foundation_consumer.cmake_consumer_args(workspace),
         f"-DHAKONIWA_FOUNDATION_PREFIX={workspace.install_prefix}",
+        f"-DHAKONIWA_ROBOT_RUNTIME_ROOT={sibling('hakoniwa-robot-runtime', 'HAKONIWA_ROBOT_RUNTIME_ROOT')}",
         f"-DHAKONIWA_MUJOCO_ROBOTS_ROOT={mujoco_root}",
         "-DHAKO_USE_THIRDPARTY_HAKONIWA=OFF",
         f"-DHAKO_ARM_ENABLE_VIEWER={'OFF' if headless else 'ON'}",
-        *(sensor_cmake_args() if sensors else []),
+        *(sensor_cmake_args() if sensors else ["-DHAKO_ROBOT_ARM_ENABLE_SENSOR=OFF"]),
         f"-DHAKO_ROBOT_ARM_CONTROLLER_PLUGIN={'ON' if controller_plugin else 'OFF'}",
         "-DHAKO_ARM_ENABLE_DOBOT=OFF",
     ]
