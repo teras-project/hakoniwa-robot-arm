@@ -13,6 +13,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--confirm-virtual", action="store_true",
                         help="Confirm that this ROS domain has no real Dobot driver")
+    parser.add_argument("--base-axis-only", action="store_true",
+                        help="Keep the shoulder neutral for the gravity-loaded Nova5 model")
     args = parser.parse_args()
     if not args.confirm_virtual:
         parser.error("Pass --confirm-virtual after checking the ROS graph")
@@ -108,8 +110,11 @@ def main():
             raise RuntimeError("SpeedFactor rejected")
         if call("DO", index=1, status=1, time=500).res != 0:
             raise RuntimeError("DO rejected")
-        demo_first = dict(zip("abcdef", [50., -8., 0., 0., 0., 0.]))
-        demo_second = dict(zip("abcdef", [0., -8., 0., 0., 0., 0.]))
+        # The full Nova5 has no gravity compensation. A loaded shoulder can
+        # settle outside the arrival tolerance and block the second queued move.
+        shoulder = 0. if args.base_axis_only else -8.
+        demo_first = dict(zip("abcdef", [50., shoulder, 0., 0., 0., 0.]))
+        demo_second = dict(zip("abcdef", [0., shoulder, 0., 0., 0., 0.]))
         for motion in (demo_first, demo_second):
             if call("MovJ", mode=True, **motion).res != 0:
                 raise RuntimeError(f"MovJ rejected: {motion}")
@@ -119,11 +124,11 @@ def main():
             raise RuntimeError(f"First queued MovJ did not move: {demo_mid}")
         time.sleep(18.)
         demo_final = angles()
-        if abs(demo_final[0]) >= .2 or abs(demo_final[1] + 8.) >= .2:
+        if abs(demo_final[0]) >= .2 or abs(demo_final[1] - shoulder) >= .2:
             raise RuntimeError(f"Queued MovJ commands did not finish in order: {demo_final}")
         if call("MovL", mode=False).res == 0:
             raise RuntimeError("Unsupported Cartesian MovL was accepted")
-        if call("MovL", mode=True, a=3., b=-8.).res != 0:
+        if call("MovL", mode=True, a=3., b=shoulder).res != 0:
             raise RuntimeError("Joint-target MovL rejected")
         time.sleep(2.)
         if abs(angles()[0] - 3.) >= .2:
