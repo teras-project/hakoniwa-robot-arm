@@ -47,7 +47,7 @@ robot=fr5  # nova5 / fr5 / so101
 ./test.sh --robot "$robot" --smoke
 ```
 
-生成先は既定で `../work-standalone/<robot>` です。変更方法と再実行の手順は[インストーラの使い方](docs/procedures/host-standalone/installer.md)を参照してください。
+生成先は既定で `../work-standalone/<robot>` です。構築に使った依存バージョンを生成先の `standalone-versions.json` に記録します。変更方法と再実行の手順は[インストーラの使い方](docs/procedures/host-standalone/installer.md)を参照してください。
 
 ### 手動セットアップとその他の環境
 

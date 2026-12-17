@@ -49,7 +49,7 @@ robot=fr5  # nova5 / fr5 / so101
 ./test.sh --robot "$robot" --smoke
 ```
 
-See [installer options and troubleshooting](docs/procedures/host-standalone/installer.md) (Japanese). The default work directory is `../work-standalone/<robot>`. Set `HAKONIWA_WORK_DIR` to choose a different one.
+The installer records dependency revisions in `standalone-versions.json` in the work directory. The default is `../work-standalone/<robot>`. Set `HAKONIWA_WORK_DIR` to choose a different one. See [installer options and troubleshooting](docs/procedures/host-standalone/installer.md) (Japanese).
 
 ### Manual setup and other environments
 
