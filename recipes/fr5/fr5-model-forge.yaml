@@ -110,13 +110,13 @@ components:
     purpose: Fetch and convert the FR5 robot description.
   - id: hakoniwa-robot-arm
     roles: [private_recipe, product_tuning]
-    purpose: Own FR5 source selection, normalization instructions, actuator tuning, and contact exclusions.
+    purpose: Own FR5 source selection, URDF normalization, actuator tuning, and contact exclusions.
 
 connections:
   - from: hakoniwa-robot-arm
     to: hakoniwa-mbody-registry
     interface: command-line forge tools
-    data: [source manifest, normalization instructions, actuator configuration, contact exclusions]
+    data: [source manifest, normalized URDF, actuator configuration, contact exclusions]
     contract:
       status: verified
       requires: [sibling checkout at the declared revision]
@@ -128,10 +128,10 @@ data_flow:
       to: hakoniwa-mbody-registry
       data: [URDF, DAE meshes]
       description: Materialize the selected source closure without modifying the fetched original.
-    - from: user-normalization
-      to: hakoniwa-robot-arm
+    - from: hakoniwa-robot-arm
+      to: hakoniwa-mbody-registry
       data: [work-owned normalized URDF]
-      description: Remove the invalid tool joint after Forge reports its unresolved gripper_Link reference.
+      description: On first use remove only the known dangling fixed tool joint from the work copy. Revalidate and preserve an existing user copy.
     - from: hakoniwa-mbody-registry
       to: hakoniwa-robot-arm
       data: [FR5WM.contact.xml, converted meshes]
@@ -170,11 +170,11 @@ demo:
     - order: 1
       component: hakoniwa-robot-arm
       action: Run the FR5 forge against the sibling MBody checkout.
-      command: recipes/fr5/forge-fr5.sh
+      command: python tools/recipe/fr5.py forge
   success_signals:
     - FR5WM.contact.xml is generated without missing meshes.
   failure_signals:
-    - Missing sibling checkout, upstream artifact, normalized URDF, or conversion dependency.
+    - Missing sibling checkout, upstream artifact, or conversion dependency.
     - A joint parent or child references a link not defined by the normalized URDF.
 
 expected_result:

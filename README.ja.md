@@ -23,9 +23,9 @@
 
 | Robot | 状況 |
 | --- | --- |
-| DOBOT Nova5 | Ubuntu 24.04 native host-ros2、Windows 11 native host-standalone／host+Docker（Jazzy）、macOS host+docker（Jazzy）、Linux arm64 docker-only（Humble／Jazzy）の従来経路で動作確認済み。Dobot 仮想サービス経路の検証状況は[こちら](ros2_packages/hakoniwa_dobot/README.md#検証済みと未検証)。 |
-| FAIRINO FR5 | ソースとツールを公開。動作確認中。 |
-| SO-101 follower | ソースとツールを公開。動作確認中。 |
+| DOBOT Nova5 | Ubuntu 24.04 の standalone で構築と画面なしの動作確認を実施済み。Ubuntu 24.04 native host-ros2、Windows 11 native host-standalone／host+Docker（Jazzy）、macOS host+docker（Jazzy）、Linux arm64 docker-only（Humble／Jazzy）の従来経路で動作確認済み。Dobot 仮想サービス経路の検証状況は[こちら](ros2_packages/hakoniwa_dobot/README.md#検証済みと未検証)。 |
+| FAIRINO FR5 | Ubuntu 24.04 の standalone で構築と画面なしの動作確認を実施済み。 |
+| SO-101 follower | Ubuntu 24.04 の standalone で構築と画面なしの動作確認を実施済み。 |
 | MathScavator9000 Excavator | macOS host、WSL2 Ubuntu 24.04、Windows 11 native（いずれもheadless）で走行を動作確認済み。Viewer表示とその他の環境は未確認、掘削は実験的。詳細は[Recipe](recipes/excavator/README.md)。 |
 
 ロボットの種類毎の設定や実行手順は[対応ロボット](docs/reference/robots.md)を参照してください。
