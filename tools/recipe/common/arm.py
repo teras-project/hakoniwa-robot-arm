@@ -780,11 +780,12 @@ def build(
     env = environment(foundation, workspace)
     if run(configure_command, cwd=arm_root(), env=env) != 0:
         return 1
+    env.setdefault("CMAKE_BUILD_PARALLEL_LEVEL", "2")
     return run(
         [
             "cmake", "--build", str(build_dir),
             "--config", BUILD_CONFIGURATION,
-            "--target", runtime_target(), "--parallel", "2",
+            "--target", runtime_target(),
         ],
         cwd=arm_root(), env=env,
     )

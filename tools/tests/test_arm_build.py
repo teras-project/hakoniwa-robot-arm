@@ -17,6 +17,27 @@ from common import arm  # noqa: E402
 
 
 class StandaloneBuildTest(unittest.TestCase):
+    def test_build_parallelism_defaults_to_two_and_respects_cmake_override(self) -> None:
+        key = "CMAKE_BUILD_PARALLEL_LEVEL"
+        root = Path(__file__).parent
+        workspace = SimpleNamespace(recipe_root=root, install_prefix=root / "foundation")
+        consumer = SimpleNamespace(cmake_consumer_args=lambda _: [])
+        with (
+            patch.object(arm, "workspace_and_foundation", return_value=(object(), workspace)),
+            patch.object(arm, "load_foundation_consumer_module", return_value=consumer),
+            patch.object(arm, "required"),
+            patch.object(arm, "environment") as environment,
+            patch.object(arm, "run", return_value=0) as run,
+        ):
+            for env, expected in (({}, "2"), ({key: "4"}, "4")):
+                with self.subTest(expected=expected):
+                    environment.return_value = env
+                    self.assertEqual(arm.build(root, headless=True), 0)
+                    command = run.call_args.args[0]
+                    self.assertEqual(command[:2], ["cmake", "--build"])
+                    self.assertNotIn("--parallel", command)
+                    self.assertEqual(run.call_args.kwargs["env"][key], expected)
+
     def test_rebuild_keeps_installed_runtime_until_explicitly_changed(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

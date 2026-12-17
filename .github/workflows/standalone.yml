@@ -39,7 +39,9 @@ jobs:
     env:
       ROBOT: ${{ matrix.robot }}
       HAKONIWA_WORK_DIR: ${{ github.workspace }}/work-standalone/${{ matrix.robot }}
-      CMAKE_BUILD_PARALLEL_LEVEL: "2"
+      # Core invokes make directly. The other builds go through cmake --build.
+      MAKEFLAGS: "-j4"
+      CMAKE_BUILD_PARALLEL_LEVEL: "4"
       LOG_DIR: ${{ github.workspace }}/diagnostics-${{ matrix.robot }}
     defaults:
       run:
@@ -91,6 +93,7 @@ jobs:
           mkdir -p "$LOG_DIR"
           {
             uname -srmo
+            echo "CPUs=$(nproc) MAKEFLAGS=$MAKEFLAGS CMAKE_BUILD_PARALLEL_LEVEL=$CMAKE_BUILD_PARALLEL_LEVEL"
             python3.12 --version
             ruby --version
             cmake --version
