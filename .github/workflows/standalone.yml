@@ -27,3 +27,90 @@ jobs:
           sudo apt-get install -y git ruby cmake python3.12 python3-pytest python3-yaml
       - name: Run arm, installer and offline ROS 2 tests
         run: ./tools/tests/run_lightweight.sh
+
+  standalone:
+    name: Clean install and smoke (${{ matrix.robot }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        robot: [nova5, fr5, so101]
+    env:
+      ROBOT: ${{ matrix.robot }}
+      HAKONIWA_WORK_DIR: ${{ github.workspace }}/work-standalone/${{ matrix.robot }}
+      CMAKE_BUILD_PARALLEL_LEVEL: "2"
+      LOG_DIR: ${{ github.workspace }}/diagnostics-${{ matrix.robot }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          path: hakoniwa-robot-arm
+          persist-credentials: false
+      - name: Prepare clean workspace
+        run: |
+          mkdir -p "$LOG_DIR"
+          test ! -e "$HAKONIWA_WORK_DIR"
+          test ! -e /usr/local/hakoniwa
+          for dir in hakoniwa-*/; do
+            test "$dir" = hakoniwa-robot-arm/
+          done
+          sudo apt-get update
+          sudo apt-get install -y git ruby python3.12 python3.12-venv python3.12-dev \
+            build-essential cmake libboost-dev libgl1-mesa-dev libglfw3-dev
+      - name: Check host tools
+        run: ./hakoniwa-robot-arm/install.sh --robot "$ROBOT" --check 2>&1 | tee "$LOG_DIR/check.log"
+      - name: Install from scratch
+        timeout-minutes: 40
+        run: |
+          ./hakoniwa-robot-arm/install.sh --robot "$ROBOT" --headless --non-interactive \
+            2>&1 | tee "$LOG_DIR/install.log"
+      - name: Repeat the same installation
+        timeout-minutes: 10
+        run: |
+          ./hakoniwa-robot-arm/install.sh --robot "$ROBOT" --headless --non-interactive \
+            2>&1 | tee "$LOG_DIR/reinstall.log"
+      - name: Verify motion and shutdown
+        timeout-minutes: 4
+        run: ./hakoniwa-robot-arm/test.sh --robot "$ROBOT" --smoke 2>&1 | tee "$LOG_DIR/smoke.log"
+      - name: Stop any remaining test session
+        if: failure() || cancelled()
+        timeout-minutes: 1
+        run: |
+          session="$HAKONIWA_WORK_DIR/recipes/$ROBOT-joint-trajectory-control/runtime/launcher-session.json"
+          if [[ -f "$session" ]]; then
+            python3.12 hakoniwa-business-pack/tools/workspace.py run -- \
+              "$HAKONIWA_WORK_DIR/foundation/install/python/bin/python" \
+              "$PWD/hakoniwa-robot-arm/tools/recipe/$ROBOT.py" stop
+          fi
+      - name: Record host tools and resolved revisions
+        if: always()
+        run: |
+          mkdir -p "$LOG_DIR"
+          {
+            uname -srmo
+            python3.12 --version
+            ruby --version
+            cmake --version
+            c++ --version
+            for dir in hakoniwa-*/ "$HAKONIWA_WORK_DIR"/sources/*/hakoniwa-*/; do
+              if [[ -e "$dir/.git" ]]; then
+                printf '%s ' "$dir"
+                git -C "$dir" rev-parse HEAD
+              fi
+            done
+          } | tee "$LOG_DIR/versions.log"
+      - name: Upload failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: standalone-${{ matrix.robot }}-diagnostics
+          retention-days: 7
+          path: |
+            ${{ env.LOG_DIR }}/*.log
+            ${{ env.HAKONIWA_WORK_DIR }}/recipes/*/logs/*-plant.out
+            ${{ env.HAKONIWA_WORK_DIR }}/recipes/*/logs/*-plant.err
+            ${{ env.HAKONIWA_WORK_DIR }}/recipes/*/logs/*-trajectory-sender.out
+            ${{ env.HAKONIWA_WORK_DIR }}/recipes/*/logs/*-trajectory-sender.err
