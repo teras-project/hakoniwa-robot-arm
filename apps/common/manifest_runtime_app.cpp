@@ -11,9 +11,28 @@
 #include <exception>
 #include <iostream>
 #include <memory>
+#include <mutex>
 
 namespace hakoniwa::robot_arm::apps::common {
 namespace {
+
+struct ViewerState {
+    mjData* data;
+    std::mutex& mutex;
+};
+
+template<class Runner>
+ViewerState viewer_state(Runner& runner)
+{
+    // Camera-capable runners expose a separate snapshot so the rendering
+    // thread never waits for a physics step that needs it to draw a frame.
+    if constexpr (requires { runner.view_data(); runner.view_mutex(); }) {
+        return {runner.view_data(), runner.view_mutex()};
+    } else {
+        // The Nova5 Dobot revision predates the camera and snapshot APIs.
+        return {runner.data(), runner.model_mutex()};
+    }
+}
 
 void print_viewer_help()
 {
@@ -63,13 +82,12 @@ int run_manifest_runtime_app(
     if (config.viewer_enabled) {
         print_viewer_help();
         try {
-            // The viewer draws the Runner's copy of the world under its own lock:
-            // it never waits for a step, which may wait for this thread to render.
+            const auto view = viewer_state(*runtime_runner);
             run_mujoco_viewer(
                 runtime_runner->model(),
-                runtime_runner->view_data(),
+                view.data,
                 runtime_runner->running(),
-                runtime_runner->view_mutex(),
+                view.mutex,
                 {
                     [&runtime_runner]() { runtime_runner->request_stop(); },
                     [&runtime_runner]() { runtime_runner->toggle_pause(); },
