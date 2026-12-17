@@ -63,3 +63,14 @@ robot=nova5
 既存の Business Pack を指定する場合は `HAKONIWA_COMPOSER` にルートの絶対パスを設定します。隣の Robot Runtime が選択機種の Recipe と異なる場合、生成先の `sources/<robot>/` に対応する Runtime を取得します。明示指定した `HAKONIWA_ROBOT_RUNTIME_ROOT` が不一致なら停止します。
 
 失敗時は `error:` に示す工程と直前のコマンドの出力を確認してください。不足パッケージや接続先を修正したら、同じコマンドを再実行できます。手元の関節制限と上流の定義が異なる場合は、設定を上書きせず停止します。モデル本体や変換結果の扱いは[モデル管理方針](../../license/robot-models.md)を参照してください。
+
+## 開発時の軽量テスト
+
+Ubuntu 24.04 で次を実行すると、[GitHub Actions](../../../.github/workflows/standalone.yml) の `lightweight` ジョブと同じテストを再現できます。
+
+```bash
+sudo apt install -y git ruby cmake python3.12 python3-pytest python3-yaml
+./tools/tests/run_lightweight.sh
+```
+
+対象はインストーラ、3機種の Recipe と関節設定、FR5 の正規化、SO-101 のモデル検査、動作と停止の判定、CMake 設定、ROS 2 と Dobot のオフラインテストです。対象ファイルは [実行スクリプト](../../../tools/tests/run_lightweight.sh) に列挙し、スキップ時は理由を表示します。Foundation、取得済みモデル、ROS 2 の実行環境、実機は不要です。
