@@ -177,3 +177,22 @@ def test_runtime_switch_preserves_sibling_and_reuses_isolated_clone(workspace, m
     monkeypatch.setenv("HAKONIWA_ROBOT_RUNTIME_ROOT", str(sibling))
     with pytest.raises(RuntimeError, match="HAKONIWA_ROBOT_RUNTIME_ROOT"):
         cli.Installer(args).prepare_runtime()
+
+
+@pytest.mark.parametrize("robot", cli.ROBOTS)
+def test_smoke_checks_installed_arm_before_starting(workspace, robot, monkeypatch, capsys):
+    args = ["test", "--robot", robot, "--smoke"]
+    installer = cli.Installer(cli.arguments(args))
+    assert cli.main(args) == 1
+    assert f"./install.sh --robot {robot}" in capsys.readouterr().err
+    installer.python.parent.mkdir(parents=True)
+    installer.python.touch()
+    commands = []
+
+    def run(self, *cmd, capture=False):
+        assert cmd[1:6] == (self.workspace, "run", "--", installer.python, installer.cli)
+        commands.append(cmd[6:])
+
+    monkeypatch.setattr(cli.Installer, "run", run)
+    assert cli.main(args) == 0
+    assert commands == [("doctor",), ("smoke", "--verify-motion")]

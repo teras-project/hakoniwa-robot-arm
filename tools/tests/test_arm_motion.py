@@ -1,0 +1,135 @@
+"""Exercise the standalone motion check without a running simulator or Foundation."""
+
+import json
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools/recipe"))
+from common import arm
+from tools.control import check_motion as motion
+
+
+def demo(robot):
+    return json.loads((ROOT / "recipes" / robot / "demo-trajectory.json").read_text())
+
+
+@pytest.mark.parametrize("robot", ["nova5", "fr5", "so101"])
+def test_return_to_start_demo_requires_all_intermediate_excursions(robot):
+    trajectory = demo(robot)
+    check = motion.MotionCheck(trajectory)
+    points = trajectory["points"]
+    assert points[0]["positions"] == points[-1]["positions"]
+    assert len(check.targets) == 6
+    for point in (points[0], points[-1]):
+        assert not check.observe(check.names, point["positions"])
+    for point in points:
+        # JointState values must be mapped by name even when reordered.
+        check.observe(check.names[::-1], point["positions"][::-1])
+    assert not check.pending
+
+
+def test_stationary_gripper_is_a_failure_even_if_arm_moves():
+    trajectory = demo("so101")
+    check = motion.MotionCheck(trajectory)
+    for point in trajectory["points"]:
+        point["positions"][check.names.index("gripper")] = 0.0
+        assert not check.observe(check.names, point["positions"])
+    assert check.pending == {"gripper"}
+    with pytest.raises(ValueError, match="stationary.*gripper"):
+        motion.MotionCheck(trajectory)
+
+
+def test_check_needs_direction_and_range():
+    check = motion.MotionCheck(
+        {
+            "joint_names": ["j"],
+            "points": [
+                {"time_from_start": 0, "positions": [1]},
+                {"time_from_start": 1, "positions": [-1]},
+            ],
+        }
+    )
+    assert not check.observe(["j"], [0.6])  # already at 20%, no other sample
+    assert not check.observe(["j"], [0.59])  # jitter is below 10% of excursion
+    assert check.observe(["j"], [0.35])
+    reverse = motion.MotionCheck(demo("fr5"))
+    assert not reverse.observe(reverse.names, [0] * 6)
+    assert not reverse.observe(reverse.names, [-d for _, d in reverse.targets.values()])
+    assert reverse.pending == set(reverse.names)
+
+
+def test_bad_joint_state():
+    check = motion.MotionCheck(demo("nova5"))
+    for names in (demo("fr5")["joint_names"], check.names[:5], ["joint1"] * 6):
+        with pytest.raises(ValueError, match="names"):
+            check.observe(names, [0] * 6)
+    for value in (float("inf"), float("nan")):
+        with pytest.raises(ValueError, match="non-finite"):
+            check.observe(check.names, [value] + [0] * 5)
+
+
+@pytest.mark.parametrize(
+    "raw, reason", [(b"\x00", "no JointState"), (b"sample", "no expected motion")]
+)
+def test_timeout_without_data_or_motion(monkeypatch, raw, reason):
+    check = motion.MotionCheck(demo("fr5"))
+    manager = Mock()
+    manager.read_pdu_raw_data.return_value = raw
+    monkeypatch.setattr(motion.time, "monotonic", Mock(side_effect=[0, 0, 1, check.timeout]))
+    monkeypatch.setattr(motion.time, "sleep", lambda _: None)
+    decode = Mock(return_value=SimpleNamespace(name=check.names, position=[0] * 6))
+    with pytest.raises(RuntimeError, match=reason):
+        motion.wait_for_motion(manager, "FR5", "state", decode, check)
+    assert manager.run_nowait.call_count == 2
+    assert decode.call_count == (2 if any(raw) else 0)
+
+
+@pytest.fixture
+def session(tmp_path, monkeypatch):
+    workspace = SimpleNamespace(recipe_logs=tmp_path, recipe_root=tmp_path)
+    monkeypatch.setattr(arm, "ROBOT_ID", "fr5")
+    monkeypatch.setattr(arm, "workspace_and_foundation", lambda: (None, workspace))
+    monkeypatch.setattr(arm, "environment", lambda *_: {})
+    monkeypatch.setattr(arm, "motion_probe", lambda *_: ["observe"])
+    monkeypatch.setattr(arm, "launcher_command", lambda f, w, operation: [operation])
+    monkeypatch.setattr(arm, "launch", Mock(return_value=0))
+    monkeypatch.setattr(arm, "wait_for_demo", Mock(return_value=0))
+    monkeypatch.setattr(arm.time, "sleep", lambda _: None)
+    monkeypatch.setattr(arm, "run", Mock(return_value=0))
+    monkeypatch.setattr(arm, "state", Mock(side_effect=["RUNNING", "TERMINATED"]))
+    (tmp_path / "fr5-plant.out").write_text("ready")
+    (tmp_path / "fr5-trajectory-sender.out").write_text("Successfully sent")
+    (tmp_path / "launcher.json").write_text('{"assets":[]}')
+    workspace.recipe_config = tmp_path
+    return workspace
+
+
+def test_terminate_only_our_session(session):
+    arm.launch.return_value = 2  # Launcher rejects a session already in use.
+    assert arm.smoke(True) == 1
+    arm.run.assert_not_called()
+    arm.launch.return_value = 0
+    assert arm.smoke(True) == 0
+    assert [call.args[0] for call in arm.run.call_args_list] == [["observe"], ["terminate"]]
+
+
+@pytest.mark.parametrize("unready", [True, False])
+def test_terminate_on_failed_startup_or_observation(session, unready):
+    arm.wait_for_demo.return_value = int(unready)
+    arm.run.side_effect = lambda cmd, **kwargs: int(cmd == ["observe"])
+    arm.state.side_effect = ["TERMINATED"]
+    assert arm.smoke(True) == 1
+    assert arm.run.call_args.args[0] == ["terminate"]
+
+
+@pytest.mark.parametrize("code, state", [(0, "RUNNING"), (1, "TERMINATED")])
+def test_cleanup_failure_is_fatal(session, code, state):
+    arm.run.side_effect = [0, code]
+    arm.state.side_effect = ["RUNNING"] + [state] * 20
+    with pytest.raises(arm.RecipeError, match="terminate"):
+        arm.smoke(True)

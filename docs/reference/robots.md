@@ -12,7 +12,7 @@
 | SO-101 follower | `so101` | `tools/recipe/so101.py` | `so101.xml` | ソースとツールを公開。動作確認中。 |
 | MathScavator9000 Excavator | `excavator` | `tools/recipe/excavator.py` | `excavator.mobile.xml` | macOS host、WSL2 Ubuntu 24.04、Windows 11 native（いずれもheadless）で走行を動作確認済み。Viewer表示は未確認、掘削は実験的。[実行手順](../procedures/excavator/host-standalone/setup.md)。 |
 
-FR5とSO-101についても、基本的な実行手順は[Nova5の環境別手順](../README.md)と共通です。ただしFR5では、初回Model Forge時に機種固有のURDF正規化が必要です。詳細は[FR5 source normalization](../../sources/models/fr5/README.md)を参照してください。
+FR5とSO-101についても、基本的な実行手順は[Nova5の環境別手順](../README.md)と共通です。FR5では初回のModel Forgeが作業コピー内で既知のURDF参照不整合を自動で補正します。詳細は[FR5 source normalization](../../sources/models/fr5/README.md)を参照してください。
 
 ## ロボット名を置き換えるポイント
 

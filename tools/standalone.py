@@ -27,7 +27,11 @@ def arguments(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
     install = commands.add_parser("install", help="install a standalone arm")
-    install.add_argument("--robot", choices=ROBOTS, default="nova5", help="default: nova5")
+    test = commands.add_parser("test", help="check an installed standalone arm")
+    test.add_argument("--smoke", action="store_true", required=True)
+    test.set_defaults(non_interactive=True, check=False)
+    for command in (install, test):
+        command.add_argument("--robot", choices=ROBOTS, default="nova5", help="default: nova5")
     install.add_argument("--check", action="store_true", help="check host tools only (offline)")
     install.add_argument("--headless", action="store_true", help="disable the MuJoCo viewer")
     install.add_argument(
@@ -226,9 +230,15 @@ def main(argv=None):
     args = arguments(argv)
     installer = Installer(args)
     try:
-        check_host()
-        if not args.check:
-            installer.install()
+        if args.action == "test":
+            if not installer.python.is_file():
+                raise RuntimeError(f"Run ./install.sh --robot {args.robot} --headless first.")
+            installer.inside("Arm doctor", installer.cli, "doctor")
+            installer.inside("Motion smoke test", installer.cli, "smoke", "--verify-motion")
+        else:
+            check_host()
+            if not args.check:
+                installer.install()
     except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as exc:
         print(f"error: {installer.stage}: {exc}", file=sys.stderr)
         if not args.check:

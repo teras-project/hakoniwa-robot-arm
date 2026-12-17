@@ -886,14 +886,22 @@ def excavator_ground_motion_is_stable(log_content: str) -> bool:
     )
 
 
-def start() -> int:
-    foundation, workspace = workspace_and_foundation()
+def launch(foundation, workspace, env) -> int:
     required(binary(workspace), "Arm runtime")
     required(workspace.recipe_config / "launcher.json", "generated Launcher")
     session_file(workspace).parent.mkdir(parents=True, exist_ok=True)
+    return run(launcher_command(foundation, workspace, "start"), env=env)
+
+
+def start() -> int:
+    foundation, workspace = workspace_and_foundation()
     env = environment(foundation, workspace)
-    if run(launcher_command(foundation, workspace, "start"), env=env) != 0:
+    if launch(foundation, workspace, env) != 0:
         return 1
+    return wait_for_demo(foundation, workspace, env)
+
+
+def wait_for_demo(foundation, workspace, env) -> int:
     status_command = launcher_command(foundation, workspace, "status")
     plant_log = workspace.recipe_logs / f"{ROBOT_ID}-plant.out"
     sender_log = workspace.recipe_logs / f"{ROBOT_ID}-trajectory-sender.out"
@@ -951,10 +959,44 @@ def control(operation: str) -> int:
     return run(launcher_command(foundation, workspace, operation), env=environment(foundation, workspace))
 
 
-def smoke() -> int:
+def motion_probe(foundation, workspace) -> list[str]:
+    launcher = json.loads((workspace.recipe_config / "launcher.json").read_text(encoding="utf-8"))
+    assets = {item["name"]: item for item in launcher["assets"]}
+    plant = assets.get(f"{ROBOT_ID}-plant", {})
+    sender = assets.get(f"{ROBOT_ID}-trajectory-sender", {})
+    args = plant.get("args", [])
+    manifest = str(workspace.recipe_config / "asset-manifest.json")
+    trajectory = str(arm_root() / "recipes" / ROBOT_ID / "demo-trajectory.json")
+    if (
+        set(assets) != {f"{ROBOT_ID}-plant", f"{ROBOT_ID}-trajectory-sender"}
+        or plant.get("command") != str(binary(workspace))
+        or manifest not in args
+        or "--no-viewer" not in args
+        or "--realtime-sync-cycle-msec" not in args
+        or trajectory not in sender.get("args", [])
+    ):
+        raise RecipeError(
+            f"Motion verification needs the paced headless demo. Run ./install.sh --robot {ROBOT_ID} --headless."
+        )
+    return [
+        str(foundation_python(foundation, workspace)),
+        str(arm_root() / "tools/control/check_motion.py"),
+        manifest,
+        trajectory,
+    ]
+
+
+def smoke(verify_motion: bool = False) -> int:
     foundation, workspace = workspace_and_foundation()
+    env = environment(foundation, workspace)
+    status = launcher_command(foundation, workspace, "status")
+    probe = motion_probe(foundation, workspace) if verify_motion else None
+    # Launcher reserves the session atomically and rejects a live owner. Only
+    # enter the cleanup block after successfully starting our own session.
+    if launch(foundation, workspace, env) != 0:
+        return 1
     try:
-        if start() != 0:
+        if wait_for_demo(foundation, workspace, env) != 0:
             return 1
         plant_log = workspace.recipe_logs / f"{ROBOT_ID}-plant.out"
         plant_error_log = workspace.recipe_logs / f"{ROBOT_ID}-plant.err"
@@ -996,6 +1038,11 @@ def smoke() -> int:
                             file=sys.stderr,
                         )
                         return 1
+                elif probe:
+                    if run(probe, env=env) != 0:
+                        return 1
+                    if state(status, env) != "RUNNING":
+                        raise RecipeError("Launcher exited during motion verification")
                 else:
                     time.sleep(1.0)
                 content = plant_log.read_text(encoding="utf-8", errors="replace")
@@ -1046,7 +1093,17 @@ def smoke() -> int:
         print(f"[NG] command evidence was not observed: {evidence_log}", file=sys.stderr)
         return 1
     finally:
-        run(launcher_command(foundation, workspace, "terminate"), env=environment(foundation, workspace))
+        stopped = run(launcher_command(foundation, workspace, "terminate"), env=env)
+        if verify_motion:
+            for _ in range(20):
+                if state(status, env) == "TERMINATED":
+                    break
+                time.sleep(0.25)
+            else:
+                raise RecipeError(f"Launcher did not terminate: {session_file(workspace)}")
+            if stopped:
+                raise RecipeError(f"Launcher terminate failed with exit code {stopped}")
+            print(f"[OK] {ROBOT_LABEL} Launcher TERMINATED")
 
 
 def parser() -> argparse.ArgumentParser:
@@ -1055,6 +1112,7 @@ def parser() -> argparse.ArgumentParser:
     if ROBOT_ID == "excavator":
         commands.append("bucket-proxy")
     result.add_argument("command", choices=commands)
+    result.add_argument("--verify-motion", action="store_true", help="check JointState during the standalone smoke test")
     result.add_argument("--headless", action="store_true")
     result.add_argument("--ros2-tcp", action="store_true", help="launch the host SHM/TCP bridge instead of the demo sender")
     result.add_argument(
@@ -1126,7 +1184,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "start":
             return start()
         if args.command == "smoke":
-            return smoke()
+            return smoke(args.verify_motion)
         return control("status" if args.command == "status" else "terminate")
     except (HakoniwaComposerError, RecipeError, OSError, RuntimeError, ValueError) as error:
         print(f"error: {error}", file=sys.stderr)

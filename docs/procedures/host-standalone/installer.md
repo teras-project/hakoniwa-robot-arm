@@ -36,6 +36,26 @@ robot=nova5
 
 不足している Business Pack を隣に取得し、Workspace の `run` で Runtime Recipe の準備、Foundation の検査、Model Forge、Launcher 生成、ビルド、機種別の `doctor` を実行します。最後に `[OK] Installed` と生成先が表示されれば構築完了です。シミュレータは起動しません。
 
+## 3. シミュレータで動きを確認する
+
+構築時と同じ機種と生成先を使います。実行中のデモは先に停止し、同一ホストでは1機種ずつ実行してください。
+
+```bash
+./test.sh --robot "$robot" --smoke
+```
+
+`doctor` の後、画面なしで標準デモを起動します。`observed motion` に6関節が並び、最後に `Launcher TERMINATED` が表示されて終了コードが 0 なら成功です。Viewer 付きで構築していた場合は `--headless` を付けて再構築してください。
+
+| 機種 | 固有の確認内容 |
+| --- | --- |
+| Nova5 | Forge 用の MuJoCo と Runtime が指定するバージョンが一致し、6軸が動く |
+| FR5 | [既知の URDF 参照不整合](../../../sources/models/fr5/README.md)を初回に作業コピーで補正し、6軸が動く |
+| SO-101 | MJCF の参照メッシュと `SHA256SUMS` を検査し、アーム5軸とグリッパーが動く |
+
+デモは始点に戻るため、実行中に共有メモリの JointState を約20ミリ秒間隔で読みます。各関節で始点から最も離れた指令を基準に、その方向に20%以上進み、観測値の最大と最小の差が指令変位の10%以上になることを確認します。これは静止や微小な揺れを除くための判定です。軌道追従精度の評価には使えません。
+
+観測時間の上限はデモの長さに5秒を加えた値です。未受信や動かなかった関節はエラーに表示されます。起動や送信の失敗、MuJoCo の数値異常は生成先の `recipes/<robot>-joint-trajectory-control/logs/` にある `*-plant.out`、`*-plant.err`、`*-trajectory-sender.out`、`*-trajectory-sender.err` を確認してください。停止に失敗した場合は、同じ生成先で[操作手順](operation.md)の状態確認と停止を行います。
+
 ## 生成先と再実行
 
 既定の生成先はリポジトリの隣の `work-standalone/<robot>` です。手動手順の `work-host` とは独立しています。変更する場合は構築前に `export HAKONIWA_WORK_DIR=/absolute/path/to/work` を実行し、以降も同じ端末で操作します。生成先を他機種や ROS 2 と共有しないようにしてください。

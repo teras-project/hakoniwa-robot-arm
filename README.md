@@ -36,7 +36,7 @@ Most documents under `docs/` are in Japanese.
 
 ### Ubuntu 24.04 standalone installer
 
-For Nova5, FR5 or SO-101, install the [Ubuntu prerequisites](docs/procedures/host-standalone/installer.md) first. Start in a new directory. The installer fetches Business Pack beside this repository and runs the selected arm's checks without starting a simulation.
+For Nova5, FR5 or SO-101, install the [Ubuntu prerequisites](docs/procedures/host-standalone/installer.md) first. Start in a new directory. The installer fetches Business Pack beside this repository and builds the selected arm. The smoke test runs a headless demo, checks the motion of all six joints and stops the simulator.
 
 ```bash
 mkdir -p hakoniwa-robot-arm-workspace
@@ -46,6 +46,7 @@ cd hakoniwa-robot-arm
 robot=fr5  # nova5 / fr5 / so101
 ./install.sh --robot "$robot" --check
 ./install.sh --robot "$robot" --headless --non-interactive
+./test.sh --robot "$robot" --smoke
 ```
 
 See [installer options and troubleshooting](docs/procedures/host-standalone/installer.md) (Japanese). The default work directory is `../work-standalone/<robot>`. Set `HAKONIWA_WORK_DIR` to choose a different one.

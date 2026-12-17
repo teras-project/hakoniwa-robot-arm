@@ -34,7 +34,7 @@
 
 ### Ubuntu 24.04 で箱庭単体を自動構築する
 
-Nova5・FR5・SO-101 は、[前提パッケージ](docs/procedures/host-standalone/installer.md)を準備してから、新しい作業ディレクトリで次の手順を実行できます。Business Pack の取得から選択した機種の起動前検査までを行います。
+Nova5・FR5・SO-101 は、[前提パッケージ](docs/procedures/host-standalone/installer.md)を準備してから、新しい作業ディレクトリで次の手順を実行できます。インストーラが Business Pack を取得し、選択した機種を構築します。スモークテストは画面なしでデモを実行し、6関節の動きを確認してシミュレータを停止します。
 
 ```bash
 mkdir -p hakoniwa-robot-arm-workspace
@@ -44,6 +44,7 @@ cd hakoniwa-robot-arm
 robot=fr5  # nova5 / fr5 / so101
 ./install.sh --robot "$robot" --check
 ./install.sh --robot "$robot" --headless --non-interactive
+./test.sh --robot "$robot" --smoke
 ```
 
 生成先は既定で `../work-standalone/<robot>` です。変更方法と再実行の手順は[インストーラの使い方](docs/procedures/host-standalone/installer.md)を参照してください。
