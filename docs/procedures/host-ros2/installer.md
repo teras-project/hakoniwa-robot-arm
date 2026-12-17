@@ -53,6 +53,8 @@ Jazzy の試験ではインストール済みの Bridge と仮想サービスの
 
 [ROS 2 Jazzy arms](../../../.github/workflows/ros2.yml) は PR、main への push、週1回の定期実行、手動実行に対応します。各機種を別々の Ubuntu 24.04 runner で構築し、同じコマンドで試験します。Actions の `jazzy-<robot>-diagnostics` にはチェック結果、依存の記録と試験ログが、失敗時の `jazzy-<robot>-build` にはビルドログが7日間保存されます。
 
+Ubuntu 24.04 で `bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted` と表示された場合は、[Ubuntu のユーザー名前空間に関する制限](https://documentation.ubuntu.com/release-notes/24.04/#unprivileged-user-namespace-restrictions)とホストの AppArmor 設定を確認してください。Actions はビルド前に分離を試し、必要な場合だけ一時 runner の `/usr/bin/bwrap` に `userns` を許可します。ローカルのスクリプトはホストの権限設定を変更しません。
+
 ## 生成先と再実行
 
 - 既定の作業先は `../work-ros2/<robot>`、ROS workspace はその下の `ros2/` です。変更する場合は実行前に `HAKONIWA_WORK_DIR` と、必要に応じて `HAKONIWA_ROS2_WS` を指定します。専用の空ディレクトリか同じ機種・作業先で作成したものを使ってください。
