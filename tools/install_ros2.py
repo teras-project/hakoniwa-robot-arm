@@ -1,0 +1,252 @@
+"""Host Jazzy provisioning. Source ROS overlays only in child shells."""
+
+import os
+import shlex
+import subprocess
+from pathlib import Path
+
+from recipe import ros2_workspace
+
+JAZZY = Path("/opt/ros/jazzy")
+PYTHON = Path("/usr/bin/python3")
+DOBOT = "DOBOT_6Axis_ROS2_V4"
+
+
+class Jazzy:
+    def __init__(self, installer, root, workspace):
+        self.installer = installer
+        self.root = root
+        self.work = installer.work
+        self.workspace = workspace
+        self.robot = installer.args.robot
+        self.dobot = self.robot == "nova5"
+        self.recipe = self.work / "recipes" / installer.runtime.stem
+        self.sources = self.work / "sources" / self.robot / "ros2"
+        installer.env.update(
+            HAKONIWA_ROS2_WS=str(workspace),
+            HAKONIWA_ROS2_TCP_HOST="127.0.0.1",
+            HAKONIWA_ROS2_TCP_BIND="127.0.0.1",
+        )
+
+    def check_host(self):
+        self.installer.stage = "ROS 2 Jazzy prerequisites"
+        if os.environ.get("HAKONIWA_WORKSPACE_ACTIVE") == "1" or any(
+            os.environ.get(key) for key in ("ROS_DISTRO", "AMENT_PREFIX_PATH", "VIRTUAL_ENV")
+        ):
+            raise RuntimeError("Use a fresh shell without ROS, Foundation or a Python venv active.")
+        packages = ["rclpy", "ros2cli", "ros2pkg", "ros2run"]
+        packages.extend(["sensor_msgs", "trajectory_msgs", "geometry_msgs", "std_msgs"])
+        if self.dobot:
+            packages.extend(["ament_cmake", "rclcpp", "ros2launch", "launch_ros"])
+            packages.extend(["rosidl_default_generators", "rosidl_default_runtime"])
+        missing = [
+            "ros-jazzy-" + name.replace("_", "-")
+            for name in packages
+            if not (JAZZY / "share" / name / "package.xml").is_file()
+        ]
+        if not (JAZZY / "setup.bash").is_file() or missing:
+            raise RuntimeError(
+                "Install ROS 2 Jazzy (ros-jazzy-ros-base). Missing: "
+                + ", ".join(missing or [str(JAZZY / "setup.bash")])
+            )
+        probe = subprocess.run(
+            [
+                PYTHON,
+                "-I",
+                "-B",
+                "-c",
+                "import sys, colcon_core, colcon_ros, ensurepip; "
+                "sys.exit(sys.version_info[:2] != (3, 12))",
+            ],
+            capture_output=True,
+        )
+        if probe.returncode:
+            raise RuntimeError(
+                "Install python3-colcon-common-extensions and python3.12-venv for /usr/bin/python3.12."
+            )
+        ws = ros2_workspace.resolve_workdir(self.workspace)
+        # Never let colcon or the ROS venv write into native builds or source checkouts.
+        reserved = ["foundation", "recipes", "sources", "profiles"]
+        reserved.extend(["dobot-ros", "dobot-apps", "dobot-types", "dobot-services"])
+        reserved.extend(["dobot-rpc-build", "dobot-rpc-native"])
+        if self.work.is_relative_to(ws) or any(ws.is_relative_to(self.work / d) for d in reserved):
+            raise ValueError("Select a separate generated directory for HAKONIWA_ROS2_WS.")
+        ros2_workspace.check_workspace(ws, "jazzy", self.recipe)
+        print(f"[OK] ROS 2 Jazzy ({self.robot}), workspace: {ws}")
+
+    def prepare_sources(self):
+        # ROS uses its own core-free Endpoint, separate from the Foundation pin.
+        names = ["hakoniwa-pdu-endpoint", "hakoniwa-pdu-ros"]
+        if self.dobot:
+            names.extend([DOBOT, "hakoniwa-pdu-rpc", "hakoniwa-pdu-registry"])
+        for name in names:
+            org = "Dobot-Arm" if name == DOBOT else "hakoniwalab"
+            self.installer.checkout(
+                f"ros2/{name}",
+                self.sources / name,
+                f"https://github.com/{org}/{name}.git",
+                ros2_workspace.SOURCES[name],
+            )
+
+    def ros_command(self, overlays, *command):
+        setup = "".join(f"source {shlex.quote(str(path))} || exit $?\n" for path in overlays)
+        self.installer.run("bash", "-c", setup + 'exec "$@"', "ros-build", *command, cwd=self.work)
+
+    def colcon(self, overlays, output, base, packages):
+        self.ros_command(
+            overlays,
+            PYTHON,
+            "-m",
+            "colcon",
+            "--log-base",
+            output / "log",
+            "build",
+            "--base-paths",
+            *(base / name for name in packages),
+            "--build-base",
+            output / "build",
+            "--install-base",
+            output / "install",
+            "--packages-select",
+            *packages,
+        )
+
+    def build(self):
+        self.installer.inside(
+            "ROS TCP doctor",
+            self.root / "tools/recipe/ros2_tcp.py",
+            "doctor",
+            "--robot",
+            self.robot,
+        )
+        overlays = [JAZZY / "setup.bash"]
+        args = []
+        if self.dobot:
+            self.installer.stage = "Dobot ROS interfaces and demo"
+            self.colcon(
+                overlays,
+                self.work / "dobot-ros",
+                self.sources / DOBOT,
+                ["dobot_msgs_v4", "dobot_demo"],
+            )
+            overlays.append(self.work / "dobot-ros/install/setup.bash")
+            args = [
+                "--with-rpc",
+                "--rpc-src",
+                self.sources / "hakoniwa-pdu-rpc",
+                "--pdu-registry-src",
+                self.sources / "hakoniwa-pdu-registry",
+            ]
+        self.installer.stage = "ROS workspace build and doctor"
+        self.ros_command(
+            overlays,
+            PYTHON,
+            self.root / "tools/recipe/ros2_workspace.py",
+            "build",
+            "--workdir",
+            self.workspace,
+            "--ros-distro",
+            "jazzy",
+            "--owner",
+            self.recipe,
+            "--endpoint-src",
+            self.sources / "hakoniwa-pdu-endpoint",
+            "--pdu-ros-src",
+            self.sources / "hakoniwa-pdu-ros",
+            *args,
+        )
+        if self.dobot:
+            self.build_dobot()
+
+    def build_dobot(self):
+        self.installer.stage = "Dobot PDU types and virtual services"
+        types = self.work / "dobot-types"
+        services = self.work / "dobot-services"
+        apps = self.work / "dobot-apps"
+        registry = self.sources / "hakoniwa-pdu-registry"
+        overlays = [self.workspace / "activate.bash", self.work / "dobot-ros/install/setup.bash"]
+        self.ros_command(
+            overlays,
+            "python",
+            self.root / "tools/dobot/generate_types.py",
+            "--dobot-src",
+            self.sources / DOBOT,
+            "--registry",
+            registry,
+            "--output",
+            types,
+        )
+        overlays.append(types / "activate.bash")
+        self.colcon(
+            overlays, apps, self.root / "ros2_packages", ["hakoniwa_dobot", "hakoniwa_arm_samples"]
+        )
+        overlays.append(apps / "install/setup.bash")
+        for base, package, command in (
+            (self.workspace, "hakoniwa_pdu_ros", "service-server"),
+            (self.work / "dobot-ros", "dobot_demo", "demo"),
+            (apps, "hakoniwa_arm_samples", "control"),
+            (apps, "hakoniwa_dobot", "configure"),
+        ):
+            executable = base / "install" / package / "lib" / package / command
+            if not os.access(executable, os.X_OK):
+                raise RuntimeError(f"Missing ROS executable: {executable}")
+        self.ros_command(
+            overlays,
+            "ros2",
+            "run",
+            "hakoniwa_dobot",
+            "configure",
+            "--output",
+            services,
+            "--offset-dir",
+            types / "pdu/offset",
+            "--address",
+            "127.0.0.1",
+        )
+
+        self.build_native(types, services, registry)
+
+    def build_native(self, types, services, registry):
+        self.installer.stage = "Native RPC and virtual Dobot asset"
+        run = self.installer.run
+        build = self.work / "dobot-rpc-build"
+        prefix = self.work / "dobot-rpc-native"
+        run(
+            "cmake",
+            "-S",
+            self.sources / "hakoniwa-pdu-rpc",
+            "-B",
+            build,
+            f"-DHAKO_PDU_ENDPOINT_PREFIX={self.work / 'foundation/install'}",
+            f"-DHAKONIWA_PDU_REGISTRY_DIR={registry}",
+            f"-DCMAKE_INSTALL_PREFIX={prefix}",
+            "-DCMAKE_INSTALL_LIBDIR=lib",
+            "-DHAKO_PDU_RPC_BUILD_TESTS=OFF",
+            "-DHAKO_PDU_RPC_BUILD_EXAMPLES=OFF",
+        )
+        run("cmake", "--build", build, "--parallel", "2")
+        run("cmake", "--install", build)
+        asset = self.recipe / "build"
+        run(
+            "cmake",
+            "-S",
+            self.root,
+            "-B",
+            asset,
+            "-DHAKO_ARM_ENABLE_DOBOT=ON",
+            f"-DHAKO_DOBOT_PDU_DIR={types}",
+            f"-Dhakoniwa_pdu_rpc_DIR={prefix / 'lib/cmake/hakoniwa_pdu_rpc'}",
+        )
+        run("cmake", "--build", asset, "--target", "robot-arm-dobot-asset", "--parallel", "2")
+        run(
+            PYTHON,
+            self.root / "tools/dobot/adapt_launcher.py",
+            "--launcher",
+            self.recipe / "config/launcher.json",
+            "--binary",
+            asset / "bin/robot-arm-dobot-asset",
+            "--services",
+            services / "rpc/rpc-server-services.json",
+            "--endpoint",
+            services / "rpc/endpoints/dobot_virtual.json",
+        )

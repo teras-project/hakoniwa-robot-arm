@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Provision a standalone arm using the Business Pack Workspace and Recipes."""
+"""Provision a robot arm using the Business Pack Workspace and Recipes."""
 
 from __future__ import annotations
 
@@ -26,15 +26,16 @@ RUNTIME = "hakoniwa-robot-runtime"
 def arguments(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
-    install = commands.add_parser("install", prog="./install.sh", help="install a standalone arm")
+    install = commands.add_parser("install", prog="./install.sh", help="install a robot arm")
     test = commands.add_parser("test", prog="./test.sh", help="check an installed standalone arm")
     test.add_argument(
         "--smoke", action="store_true", required=True, help="check headless motion and shutdown"
     )
-    test.set_defaults(non_interactive=True, check=False)
+    test.set_defaults(non_interactive=True, check=False, ros2=None)
     for command in (install, test):
         command.add_argument("--robot", choices=ROBOTS, default="nova5", help="default: nova5")
     install.add_argument("--check", action="store_true", help="check host tools only (offline)")
+    install.add_argument("--ros2", choices=["jazzy"], help="build the host ROS 2 integration")
     install.add_argument("--headless", action="store_true", help="disable the MuJoCo viewer")
     install.add_argument(
         "--non-interactive", action="store_true", help="disable input and Git/pip prompts"
@@ -118,7 +119,8 @@ class Installer:
         self.args = args
         self.sources = {}
         self.composer = ROOT.parent / COMPOSER
-        self.work = path_from_env("HAKONIWA_WORK_DIR", ROOT.parent / "work-standalone" / args.robot)
+        base = "work-ros2" if args.ros2 else "work-standalone"
+        self.work = path_from_env("HAKONIWA_WORK_DIR", ROOT.parent / base / args.robot)
         self.python = self.work / "foundation/install/python/bin/python"
         self.report = self.work / "standalone-versions.json"
         self.cli = ROOT / "tools/recipe" / f"{args.robot}.py"
@@ -136,14 +138,20 @@ class Installer:
         if args.non_interactive:
             self.env.update(GIT_TERMINAL_PROMPT="0", PIP_NO_INPUT="1")
         self.stage = "setup"
+        self.ros = None
+        if args.ros2:
+            from install_ros2 import Jazzy
 
-    def run(self, *cmd, capture=False):
+            self.ros = Jazzy(self, ROOT, path_from_env("HAKONIWA_ROS2_WS", self.work / "ros2"))
+
+    def run(self, *cmd, capture=False, cwd=None):
         print("+", shlex.join(map(str, cmd)), flush=True)
         return subprocess.run(
             cmd,
             check=True,
             text=True,
             env=self.env,
+            cwd=cwd,
             stdin=subprocess.DEVNULL if self.args.non_interactive else None,
             stdout=subprocess.PIPE if capture else None,
         ).stdout
@@ -226,6 +234,8 @@ class Installer:
         self.model = {"url": model["repo"], "revision": model["revision"]}
         self.prepare_foundation(pins, composer)
         self.prepare_recipes({COMPOSER: pins[COMPOSER], **pins["recipe"]})
+        if self.ros:
+            self.ros.prepare_sources()
         if self.report.is_file():
             self.check_previous_install()
         elif self.args.action == "test":
@@ -294,6 +304,8 @@ class Installer:
             self.mismatch("model source", self.model, installed.get("model_source"))
         if self.args.action != "test":
             return
+        if installed.get("ros2"):
+            raise RuntimeError("Run ./test.sh against a standalone HAKONIWA_WORK_DIR.")
         # A different checkout may now match the Recipe while the binary
         # still belongs to an earlier installation.
         if installed["robot"] != self.args.robot:
@@ -342,7 +354,10 @@ class Installer:
     def verify_mujoco(self):
         mujoco_root = self.sources["hakoniwa-mujoco-robots"][0]
         mujoco = (mujoco_root / "MUJOCO_VERSION.txt").read_text().strip()
-        binary = self.work / "recipes" / self.runtime.stem / "build/bin/robot-arm-hakoniwa-asset"
+        target = (
+            "robot-arm-dobot-asset" if self.ros and self.ros.dobot else "robot-arm-hakoniwa-asset"
+        )
+        binary = self.work / "recipes" / self.runtime.stem / "build/bin" / target
         dynamic = self.run("readelf", "-d", binary, capture=True)
         linked = re.search(r"\[libmujoco\.so\.([^\]]+)\]", dynamic)
         actual = linked.group(1) if linked else "no versioned libmujoco"
@@ -377,6 +392,8 @@ class Installer:
             "model_source": self.model,
             "repositories": repositories,
         }
+        if self.ros:
+            result["ros2"] = self.args.ros2
         self.report.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
         print(f"[OK] MuJoCo {mujoco}, revisions: {self.report}")
 
@@ -399,9 +416,17 @@ class Installer:
         self.inside("Forge model", self.cli, "forge")
         mode = ["--headless"] if self.args.headless else []
         self.inside(
-            "Configure launcher", self.cli, "configure", *mode, "--realtime-sync-cycle-msec", "50"
+            "Configure launcher",
+            self.cli,
+            "configure",
+            *mode,
+            *(["--ros2-tcp"] if self.ros else []),
+            "--realtime-sync-cycle-msec",
+            "50",
         )
         self.inside("Build runtime", self.cli, "build", *mode)
+        if self.ros:
+            self.ros.build()
         self.inside("Arm doctor", self.cli, "doctor")
         self.record_versions()
         print(f"[OK] Installed {self.args.robot} in {self.work}")
@@ -409,8 +434,9 @@ class Installer:
 
 def main(argv=None):
     args = arguments(argv)
-    installer = Installer(args)
+    installer = None
     try:
+        installer = Installer(args)
         if args.action == "test":
             if not installer.python.is_file():
                 raise RuntimeError(f"Run ./install.sh --robot {args.robot} --headless first.")
@@ -419,11 +445,14 @@ def main(argv=None):
             installer.inside("Motion smoke test", installer.cli, "smoke", "--verify-motion")
         else:
             check_host()
+            if installer.ros:
+                installer.ros.check_host()
             if not args.check:
                 installer.prepare_sources()
                 installer.install()
     except (OSError, KeyError, ValueError, RuntimeError, subprocess.CalledProcessError) as exc:
-        print(f"error: {installer.stage}: {exc}", file=sys.stderr)
+        stage = installer.stage if installer else "setup"
+        print(f"error: {stage}: {exc}", file=sys.stderr)
         if not args.check:
             print("Correct the error above and rerun the same command.", file=sys.stderr)
         return 1
@@ -431,4 +460,6 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    # The entry points use isolated Python (-I). Only trust our own tools.
+    sys.path.insert(0, str(ROOT / "tools"))
     raise SystemExit(main())
