@@ -228,6 +228,10 @@ class Installer:
         self.prepare_recipes({COMPOSER: pins[COMPOSER], **pins["recipe"]})
         if self.report.is_file():
             self.check_previous_install()
+        elif self.args.action == "test":
+            raise RuntimeError(
+                f"Missing {self.report}. Run ./install.sh --robot {self.args.robot} --headless first."
+            )
 
     def prepare_foundation(self, pins, composer):
         self.foundation = pins["foundation"]
@@ -282,10 +286,12 @@ class Installer:
                 self.env[override] = str(path)
 
     def check_previous_install(self):
+        # Only FR5 retains its inputs on reinstall. Smoke never runs Forge.
+        if self.args.action != "test" and self.args.robot != "fr5":
+            return
         installed = json.loads(self.report.read_text())
-        # FR5 keeps a user-editable normalized URDF between installations.
-        if self.args.robot == "fr5" and installed.get("model_source") != self.model:
-            self.mismatch("retained FR5 model", self.model, installed.get("model_source"))
+        if installed.get("model_source") != self.model:
+            self.mismatch("model source", self.model, installed.get("model_source"))
         if self.args.action != "test":
             return
         # A different checkout may now match the Recipe while the binary

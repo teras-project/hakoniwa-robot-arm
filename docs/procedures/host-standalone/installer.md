@@ -65,7 +65,7 @@ robot=nova5
 - 通常は Robot Arm の隣に取得します。既存の checkout は SHA が一致し、未コミットの変更や未追跡ファイルがなく、サブモジュールも揃っている場合に再利用します。
 - 既存のものが異なる場合はそのまま残し、生成先の `sources/<robot>/` に取得します。Business Pack は隣の Foundation を参照するため、どれか1つが異なる場合はこの一式を別途取得します。分離して取得したものは再実行時にも優先されます。
 - `HAKONIWA_COMPOSER`（旧名 `HAKONIWA_BUSINESS_PACK_ROOT`）、`HAKONIWA_ROBOT_RUNTIME_ROOT`、`HAKONIWA_MUJOCO_ROBOTS_ROOT`、`HAKONIWA_MBODY_REGISTRY_ROOT` には既存の checkout の絶対パスを指定できます。明示した取得先や分離先の SHA が違う場合、または Foundation のインストール記録が古い場合は停止します。エラーの機種名、対象、期待値、実際の値を確認し、環境変数を見直すか新しい `HAKONIWA_WORK_DIR` を指定してください。
-- `test.sh` は依存リポジトリを取得しません。構築記録があれば機種と依存リポジトリを照合します。必要な checkout がない場合や以前の構築記録と異なる場合は、同じ引数で `install.sh` を再実行してください。
+- `test.sh` は起動前に3機種とも `standalone-versions.json` の機種、依存リポジトリ、モデルの取得元と SHA を現在の指定と照合します。依存の取得やモデルの再生成は行いません。構築記録がない場合や指定が異なる場合は `install.sh` を再実行してください。モデルの指定を変えた場合、Nova5 と SO-101 は同じ生成先で再構築でき、FR5 は手動調整を保護するため新しい生成先が必要です。
 
 失敗時は `error:` に示す工程と直前のコマンドの出力を確認してください。不足パッケージや接続先を修正したら、同じコマンドを再実行できます。手元の関節制限と上流の定義が異なる場合は、設定を上書きせず停止します。モデル本体や変換結果の扱いは[モデル管理方針](../../license/robot-models.md)を参照してください。
 

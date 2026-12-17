@@ -182,7 +182,7 @@ def write_json(path, data):
 
 
 @pytest.fixture
-def pinned_workspace(workspace):
+def pinned_workspace(workspace, request):
     # A single small Git repository serves as all the upstream sources. The
     # export tool reads the fixture recipes, which are JSON (a YAML subset).
     upstream = workspace.parent / "upstream"
@@ -200,9 +200,11 @@ def pinned_workspace(workspace):
     git(upstream, "commit", "-qm", "verified revision")
     pin = git(upstream, "rev-parse", "HEAD")
     git(upstream, "commit", "--allow-empty", "-qm", "upstream keeps moving")
-    installer = cli.Installer(cli.arguments(["install", "--robot", "fr5"]))
+    robot = getattr(request, "param", "fr5")
+    installer = cli.Installer(cli.arguments(["install", "--robot", robot]))
     write_json(
-        workspace / "sources/models/fr5/source.yaml", {"repo": str(upstream), "revision": pin}
+        workspace / "sources/models" / robot / "source.yaml",
+        {"repo": str(upstream), "revision": pin},
     )
 
     def spec(override, revision="main"):
@@ -332,8 +334,55 @@ def test_retained_fr5_model_cannot_silently_change_revision(pinned_workspace):
     installer, upstream, pin = pinned_workspace
     stale = git(upstream, "rev-parse", "HEAD")
     write_json(installer.report, {"model_source": {"url": str(upstream), "revision": stale}})
-    with pytest.raises(RuntimeError, match=f"fr5: retained FR5 model.*{pin}.*{stale}"):
+    with pytest.raises(RuntimeError, match=f"fr5: model source.*{pin}.*{stale}"):
         installer.prepare_sources()
+
+
+@pytest.mark.parametrize("pinned_workspace", cli.ROBOTS, indirect=True)
+def test_smoke_checks_model_source_before_starting(pinned_workspace, monkeypatch, capsys):
+    installer, upstream, pin = pinned_workspace
+    robot = installer.args.robot
+    installer.prepare_sources()
+    write_json(
+        installer.work / "foundation/install/share/hakoniwa/receipts/core.yaml",
+        {"component": {"id": "core", "source_revision": pin}},
+    )
+    installer.python.parent.mkdir(parents=True)
+    installer.python.touch()
+    monkeypatch.setattr(installer, "verify_mujoco", lambda: "3.16.0")
+    installer.record_versions()
+    stages = []
+    monkeypatch.setattr(cli.Installer, "inside", lambda self, stage, *args: stages.append(stage))
+    smoke = ["test", "--robot", robot, "--smoke"]
+    assert cli.main(smoke) == 0
+    assert stages == ["Arm doctor", "Motion smoke test"]
+    stages.clear()
+
+    catalog = cli.ROOT / "sources/models" / robot / "source.yaml"
+    new_pin = git(upstream, "rev-parse", "HEAD")
+    for repo, revision in ((str(upstream), new_pin), ("another-repo", pin)):
+        write_json(catalog, {"repo": repo, "revision": revision})
+        assert cli.main(smoke) == 1
+        error = capsys.readouterr().err
+        assert f"{robot}: model source" in error
+        assert repo in error and revision in error and str(upstream) in error and pin in error
+        assert not stages
+
+        if robot != "fr5":
+            # These arms fetch fresh inputs on reinstall and can change pins in place.
+            cli.Installer(installer.args).prepare_sources()
+
+
+def test_smoke_requires_a_successful_install_report(pinned_workspace):
+    installer, _, pin = pinned_workspace
+    installer.prepare_sources()
+    write_json(
+        installer.work / "foundation/install/share/hakoniwa/receipts/core.yaml",
+        {"component": {"id": "core", "source_revision": pin}},
+    )
+    smoke = cli.Installer(cli.arguments(["test", "--robot", "fr5", "--smoke"]))
+    with pytest.raises(RuntimeError, match="install.sh --robot fr5"):
+        smoke.prepare_sources()
 
 
 def test_runtime_must_be_pinned(pinned_workspace):
