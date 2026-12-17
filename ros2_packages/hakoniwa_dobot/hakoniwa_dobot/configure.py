@@ -1,6 +1,7 @@
 """Generate Service Bridge/RPC config from this package's explicit Dobot API subset."""
 import argparse
 import json
+import os
 from pathlib import Path
 from .interfaces import SERVICES, VIRTUAL_API, service_name
 
@@ -8,10 +9,11 @@ from .interfaces import SERVICES, VIRTUAL_API, service_name
 def write_binding(output, prefix=VIRTUAL_API, address='127.0.0.1', port=54020):
     output = Path(output).resolve()
     output.mkdir(parents=True, exist_ok=True)
+    bind = os.environ.get('HAKONIWA_ROS2_TCP_BIND', '0.0.0.0')
     transport = {'protocol': 'tcp', 'packetVersion': 'v2', 'queueDepth': 16, 'endpoints': {
         'dobot_ros': {'role': 'client', 'remote': {'address': address, 'port': port},
                       'options': {'connect_timeout_ms': 2000, 'read_timeout_ms': 0, 'write_timeout_ms': 1000}},
-        'dobot_virtual': {'role': 'server', 'local': {'address': '0.0.0.0', 'port': port},
+        'dobot_virtual': {'role': 'server', 'local': {'address': bind, 'port': port},
                       'options': {'read_timeout_ms': 0, 'write_timeout_ms': 1000}},
     }}
     (output / 'transport.json').write_text(json.dumps(transport, indent=2) + '\n')
