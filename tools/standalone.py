@@ -27,15 +27,15 @@ def arguments(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
     install = commands.add_parser("install", prog="./install.sh", help="install a robot arm")
-    test = commands.add_parser("test", prog="./test.sh", help="check an installed standalone arm")
+    test = commands.add_parser("test", prog="./test.sh", help="check an installed arm")
     test.add_argument(
         "--smoke", action="store_true", required=True, help="check headless motion and shutdown"
     )
-    test.set_defaults(non_interactive=True, check=False, ros2=None)
+    test.set_defaults(non_interactive=True, check=False)
     for command in (install, test):
         command.add_argument("--robot", choices=ROBOTS, default="nova5", help="default: nova5")
+        command.add_argument("--ros2", choices=["jazzy"], help="use the host ROS 2 integration")
     install.add_argument("--check", action="store_true", help="check host tools only (offline)")
-    install.add_argument("--ros2", choices=["jazzy"], help="build the host ROS 2 integration")
     install.add_argument("--headless", action="store_true", help="disable the MuJoCo viewer")
     install.add_argument(
         "--non-interactive", action="store_true", help="disable input and Git/pip prompts"
@@ -304,8 +304,10 @@ class Installer:
             self.mismatch("model source", self.model, installed.get("model_source"))
         if self.args.action != "test":
             return
-        if installed.get("ros2"):
+        if installed.get("ros2") and not self.ros:
             raise RuntimeError("Run ./test.sh against a standalone HAKONIWA_WORK_DIR.")
+        if installed.get("ros2") != self.args.ros2:
+            self.mismatch("ROS 2", self.args.ros2, installed.get("ros2"))
         # A different checkout may now match the Recipe while the binary
         # still belongs to an earlier installation.
         if installed["robot"] != self.args.robot:
@@ -439,10 +441,19 @@ def main(argv=None):
         installer = Installer(args)
         if args.action == "test":
             if not installer.python.is_file():
-                raise RuntimeError(f"Run ./install.sh --robot {args.robot} --headless first.")
+                ros = f" --ros2 {args.ros2}" if args.ros2 else ""
+                raise RuntimeError(f"Run ./install.sh --robot {args.robot}{ros} --headless first.")
+            if installer.ros:
+                installer.ros.check_host()
             installer.prepare_sources()
             installer.inside("Arm doctor", installer.cli, "doctor")
-            installer.inside("Motion smoke test", installer.cli, "smoke", "--verify-motion")
+            if installer.ros:
+                from recipe.ros2_smoke import smoke
+
+                installer.stage = "Isolated ROS 2 smoke test"
+                smoke(installer.ros)
+            else:
+                installer.inside("Motion smoke test", installer.cli, "smoke", "--verify-motion")
         else:
             check_host()
             if installer.ros:
