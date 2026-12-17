@@ -5,6 +5,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      use_ccache:
+        description: Restore and save compiler results with ccache
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -42,6 +47,10 @@ jobs:
       # Core invokes make directly. The other builds go through cmake --build.
       MAKEFLAGS: "-j4"
       CMAKE_BUILD_PARALLEL_LEVEL: "4"
+      USE_CCACHE: ${{ github.event_name != 'workflow_dispatch' || inputs.use_ccache }}
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_COMPILERCHECK: content
+      CCACHE_MAXSIZE: 256M
       LOG_DIR: ${{ github.workspace }}/diagnostics-${{ matrix.robot }}
     defaults:
       run:
@@ -60,8 +69,28 @@ jobs:
             test "$dir" = hakoniwa-robot-arm/
           done
           sudo apt-get update
-          sudo apt-get install -y git ruby python3.12 python3.12-venv python3.12-dev \
+          packages=()
+          if [[ "$USE_CCACHE" == true ]]; then
+            packages+=(ccache)
+          fi
+          sudo apt-get install -y "${packages[@]}" git ruby python3.12 python3.12-venv python3.12-dev \
             build-essential cmake libboost-dev libgl1-mesa-dev libglfw3-dev
+      - name: Restore compiler cache
+        if: env.USE_CCACHE == 'true'
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: arm-ccache-v1-ubuntu-24.04-${{ runner.arch }}-${{ matrix.robot }}-${{ github.sha }}
+          restore-keys: |
+            arm-ccache-v1-ubuntu-24.04-${{ runner.arch }}-${{ matrix.robot }}-
+      - name: Enable ccache for C and C++
+        id: enable_ccache
+        if: env.USE_CCACHE == 'true'
+        run: |
+          ccache --version
+          ccache --zero-stats
+          echo "CMAKE_C_COMPILER_LAUNCHER=ccache" >> "$GITHUB_ENV"
+          echo "CMAKE_CXX_COMPILER_LAUNCHER=ccache" >> "$GITHUB_ENV"
       - name: Check host tools
         run: ./hakoniwa-robot-arm/install.sh --robot "$ROBOT" --check 2>&1 | tee "$LOG_DIR/check.log"
       - name: Install from scratch
@@ -87,6 +116,9 @@ jobs:
               "$HAKONIWA_WORK_DIR/foundation/install/python/bin/python" \
               "$PWD/hakoniwa-robot-arm/tools/recipe/$ROBOT.py" stop
           fi
+      - name: Report ccache statistics
+        if: always() && steps.enable_ccache.outcome == 'success'
+        run: ccache --show-stats | tee "$LOG_DIR/ccache.log"
       - name: Record host tools and resolved revisions
         if: always()
         run: |

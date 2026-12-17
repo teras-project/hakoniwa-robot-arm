@@ -77,7 +77,11 @@ sudo apt install -y git ruby cmake python3.12 python3-pytest python3-yaml
 
 ## 機種別の GitHub Actions と失敗時の調査
 
-PR、`main` への push、手動実行で、軽量テストと3機種のジョブがそれぞれ動きます。各機種に専用の Ubuntu 24.04 runner を割り当て、ビルドキャッシュを復元せずに開始します。1機種が失敗しても他機種の試験を続けます。3機種の各ジョブが成功したことを個別に確認してください。
+PR、`main` への push、手動実行で、軽量テストと3機種のジョブがそれぞれ動きます。各機種に専用の Ubuntu 24.04 runner を割り当て、空の作業領域から4並列でビルドします。1機種が失敗しても他機種の試験を続けます。3機種の各ジョブが成功したことを個別に確認してください。
+
+PR と `main` では C/C++ のコンパイル結果を機種ごとに ccache で再利用します。兄弟リポジトリ、Foundation のインストール先、モデル、CMake のビルドディレクトリは毎回作り直します。GitHub Actions の `Restore compiler cache` で復元の成否を、`Report ccache statistics` の `Hits` と `Misses` で今回のコンパイル結果の再利用状況を確認できます。
+
+キャッシュを使わずに検証する場合は、Actions → Standalone arms → Run workflow で `use_ccache` をオフのまま実行します。オンにすると PR と同じ設定になります。
 
 同じ試験をローカルで行うには、機種ごとに新しい親ディレクトリを用意して手順1から始め、手順2のインストールを同じ引数で2回実行してから手順3に進みます。
 
@@ -86,6 +90,7 @@ PR、`main` への push、手動実行で、軽量テストと3機種のジョ�
 | ファイル | 調べる内容 |
 | --- | --- |
 | `versions.log` | ホストのツールと取得したリポジトリのコミット |
+| `ccache.log` | ccache を有効にしたジョブのヒット数とミス数 |
 | `check.log`、`install.log`、`reinstall.log` | ホストの不足パッケージ、取得、Forge、ビルド、再実行時のエラー |
 | `smoke.log`、Plant と送信プロセスの標準出力・標準エラー | 起動状態、軌道送信、JointState と終了確認 |
 
