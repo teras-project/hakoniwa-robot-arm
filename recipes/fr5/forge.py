@@ -3,10 +3,13 @@
 
 from __future__ import annotations
 
+import json
 import os
+import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -67,8 +70,7 @@ def _copy_file(source: Path, destination: Path) -> None:
     shutil.copy2(source, destination)
 
 
-def _forge_paths() -> tuple[Path, Path]:
-    config = yaml.safe_load(SOURCE_YAML.read_text(encoding="utf-8"))
+def _forge_paths(config: dict) -> tuple[Path, Path]:
     forge_config = config.get("forge", {}) if isinstance(config, dict) else {}
     entry = forge_config.get("entry_urdf", "")
     normalized = forge_config.get("normalized_urdf", "")
@@ -81,6 +83,43 @@ def _forge_paths() -> tuple[Path, Path]:
             f"forge.normalized_urdf is not defined in {SOURCE_YAML}"
         )
     return Path(entry), Path(normalized)
+
+
+def _prepare_source(fetch_tool: Path, root: Path, entry: Path, config: dict) -> None:
+    """Bind retained FR5 inputs to the fetch, even if a later build fails."""
+    source = root / "source"
+    normalized = root / "normalized"
+    receipt = root / "source.json"
+    expected = {key: config.get(key) for key in ("repo", "revision", "files")}
+    revision = expected["revision"]
+    if not isinstance(revision, str) or not re.fullmatch(r"[0-9a-f]{40}", revision):
+        raise HakoniwaComposerError(f"Expected a pinned FR5 revision in {SOURCE_YAML}")
+
+    retained = any(path.is_dir() and any(path.iterdir()) for path in (source, normalized))
+    if retained or receipt.exists():
+        try:
+            recorded = json.loads(receipt.read_text(encoding="utf-8"))
+        except (FileNotFoundError, ValueError):
+            recorded = "missing or invalid source.json"
+        if recorded != expected or not (source / entry).is_file():
+            raise HakoniwaComposerError(
+                f"Cannot reuse FR5 inputs in {root}: expected {expected} and {source / entry}, "
+                f"got {recorded}. Use a fresh HAKONIWA_WORK_DIR."
+            )
+        print(f"Using retained FR5 source: {source / entry}")
+        return
+
+    # A failed fetch must not leave partial inputs for the next attempt.
+    root.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=root) as tmp:
+        fetched = Path(tmp) / "source"
+        _run_tool(fetch_tool, SOURCE_YAML, "--output-dir", fetched)
+        if not (fetched / entry).is_file():
+            raise HakoniwaComposerError(f"Source URDF not found after fetch: {fetched / entry}")
+        staged = Path(tmp) / receipt.name
+        staged.write_text(json.dumps(expected, indent=2) + "\n", encoding="utf-8")
+        fetched.rename(source)
+        staged.rename(receipt)
 
 
 def _validate_urdf_links(root: ET.Element) -> list[str]:
@@ -155,18 +194,14 @@ def forge() -> Path:
             f"{mbody_root}"
         )
 
-    entry_rel, normalized_rel = _forge_paths()
+    config = yaml.safe_load(SOURCE_YAML.read_text(encoding="utf-8"))
+    entry_rel, normalized_rel = _forge_paths(config)
     forge_root = model_forge_root(ROBOT_ID)
     source_dir = forge_root / "source"
     normalized_dir = forge_root / "normalized"
     build_dir = forge_root / "build"
     staging_dir = model_install_staging_dir(ROBOT_ID)
     output_dir = model_install_dir(ROBOT_ID)
-
-    source_dir.mkdir(parents=True, exist_ok=True)
-    normalized_dir.mkdir(parents=True, exist_ok=True)
-    _reset_directory(build_dir)
-    _reset_directory(staging_dir)
 
     source_urdf = source_dir / entry_rel
     normalized_urdf = normalized_dir / normalized_rel
@@ -176,21 +211,15 @@ def forge() -> Path:
     print(f"  - Pack root:   {PACK_ROOT}")
     print(f"  - Source YAML: {SOURCE_YAML}")
     print(f"  - Output dir:  {output_dir}")
-    if not source_urdf.is_file():
-        _run_tool(fetch_tool, SOURCE_YAML, "--output-dir", source_dir)
-    else:
-        print("Using retained FR5 source:")
-        print(f"  {source_urdf}")
-    if not source_urdf.is_file():
-        raise HakoniwaComposerError(
-            f"Source URDF not found after fetch: {source_urdf}"
-        )
+    _prepare_source(fetch_tool, forge_root, entry_rel, config)
 
     print("\n=== FR5 Forge: Validate Normalized URDF ===")
     print(f"  - Original:   {source_urdf}")
     print(f"  - Normalized: {normalized_urdf}")
     _prepare_urdf(source_urdf, normalized_urdf)
 
+    _reset_directory(build_dir)
+    _reset_directory(staging_dir)
     _copy_tree(source_dir, build_dir)
     _copy_file(normalized_urdf, entry_urdf)
     print("FR5 normalized URDF is ready for conversion.")

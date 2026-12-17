@@ -77,7 +77,7 @@ robot=nova5
 | --- | --- |
 | 3機種共通の Business Pack、Foundation 4部品、MuJoCo Robots、MBody Registry | [versions/standalone.json](../../../versions/standalone.json) に SHA を集約。Foundation の取得元は固定した Business Pack の `catalog/foundation-components.json`、その他の Recipe 依存の取得元は各 Recipe を参照 |
 | Robot Runtime | [Nova5](../../../recipes/nova5/nova5-joint-trajectory-control.yaml) は `teras-project`、[FR5](../../../recipes/fr5/fr5-joint-trajectory-control.yaml) と [SO-101](../../../recipes/so101/so101-joint-trajectory-control.yaml) は `hakoniwalab` の URL と SHA を機種別に指定 |
-| モデル | [sources/models](../../../sources/models) の各機種の `source.yaml`。FR5 は手動調整した URDF を保持するので、取得定義を変更するときは[新しい生成先を使用](../../../sources/models/fr5/README.md) |
+| モデル | [sources/models](../../../sources/models) の各機種の `source.yaml`。FR5 は取得時に `model-forge/fr5/source.json` を保存。取得定義の変更時や、記録のない旧環境に原本・調整済み URDF が残っている場合は[新しい生成先を使用](../../../sources/models/fr5/README.md) |
 | MuJoCo | 固定した MuJoCo Robots の `MUJOCO_VERSION.txt`。実行ファイルのリンク先を `readelf` で検査し、Nova5 と FR5 では `recipes/<robot>/model-forge-requirements.txt` で導入した Python 版も照合 |
 
 `install.sh` が Recipe の実行前に固定した checkout を用意するため、手動操作と共用の Recipe や Business Pack の `plan` には `main` や `unpinned` が残ります。構築後は各 checkout と Foundation のインストール記録（`source_revision`）を検査します。OS パッケージや Python の推移的依存までは固定しません。[tools/dobot/versions.json](../../../tools/dobot/versions.json) は ROS 2 の Dobot サービス用で、Nova5 のモデル取得には使いません。

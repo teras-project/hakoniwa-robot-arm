@@ -22,6 +22,7 @@ python "$ARM_PACK/tools/recipe/fr5.py" forge
 `$HAKONIWA_WORK_DIR/model-forge/fr5/` 配下に次のファイルを保持します。
 
 - `source/fairino_description/urdf/FR5WM.urdf` は取得した原本です。
+- `source.json` は原本の取得に成功した時点のリポジトリ、revision、取得対象ファイルの記録です。後続のビルドが失敗しても残ります。
 - `normalized/fairino_description/urdf/FR5WM.urdf` は変換に使用するコピーです。原本のリンクがすべて有効なら同一の内容になります。
 - `install/FR5WM.contact.xml` は実行用モデルです。
 
@@ -31,5 +32,6 @@ python "$ARM_PACK/tools/recipe/fr5.py" forge
 
 `source.yaml`の取得元repository、固定revision、取得対象ファイルを変更する場合は、
 新しい`HAKONIWA_WORK_DIR`を選び、原本の取得と正規化を最初から行ってください。
-既存workの`source/`と`normalized/`は自動更新されません。これは、取得定義だけが新しく、
-実際の変換入力は以前のrevisionという混在や、手編集した正規化結果の意図しない削除を防ぐためです。
+再実行時には `source.json` と現在の取得定義を照合します。記録が一致すれば原本と手動調整した URDF を再利用できます。
+記録のない旧環境や取得定義が一致しない場合は、既存の `source/` と `normalized/` をそのまま残して停止します。
+手動調整がある場合は新しい作業ディレクトリで生成した URDF と比較し、必要な変更だけを反映してください。
