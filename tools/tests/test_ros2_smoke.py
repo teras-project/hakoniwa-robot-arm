@@ -90,6 +90,20 @@ def test_non_loopback_refused_before_launcher(nova, rpc, monkeypatch):
     start.assert_not_called()
 
 
+def test_docker_parent_alone_cannot_disable_host_isolation(nova, monkeypatch):
+    mmap = nova.work / "foundation/runtime/mmap"
+    write(
+        nova.work / "foundation/config/cpp_core_config.json",
+        {"shm_type": "mmap", "core_mmap_path": str(mmap)},
+    )
+    monkeypatch.setenv("HAKO_DOCKER_PARENT_NETNS", "net:[123]")
+    start = Mock()
+    monkeypatch.setattr(smoke.subprocess, "run", start)
+    with pytest.raises(RuntimeError, match="Docker isolation"):
+        smoke.smoke(nova)
+    start.assert_not_called()
+
+
 def test_host_network_and_external_interfaces_are_refused(monkeypatch):
     monkeypatch.setenv("HAKO_PARENT_NETNS", os.readlink("/proc/self/ns/net"))
     monkeypatch.setenv("ROS_AUTOMATIC_DISCOVERY_RANGE", "LOCALHOST")
