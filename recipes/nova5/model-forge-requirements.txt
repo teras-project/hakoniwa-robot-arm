@@ -1,3 +1,3 @@
-PyYAML==6.0.3
+PyYAML==6.0.5
 # Keep this pin synchronized with the pinned hakoniwa-mujoco-robots/MUJOCO_VERSION.txt.
 mujoco==3.16.0
