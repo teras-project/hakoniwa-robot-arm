@@ -14,6 +14,10 @@ from pathlib import Path
 
 ARM_ROOT = Path(__file__).resolve().parents[2]
 SOURCES = json.loads((ARM_ROOT / "tools/dobot/versions.json").read_text())
+# Use the same source revision, with a separate Core-free build for the ROS bridge.
+SOURCES["hakoniwa-pdu-endpoint"] = json.loads(
+    (ARM_ROOT / "versions/standalone.json").read_text()
+)["foundation"]["hakoniwa-pdu-endpoint"]
 
 
 def run(argv, **kwargs):

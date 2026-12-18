@@ -98,7 +98,7 @@ Ubuntu 24.04 で `bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted` 
 - 既定の作業先はページ冒頭の表を参照してください。ROS workspace はその下の `ros2/` です。変更する場合は実行前に `HAKONIWA_WORK_DIR` と、必要に応じて `HAKONIWA_ROS2_WS` を指定します。機種と ROS ディストリビューションごとに作業先を分けます。
 - 構築の開始時に作業先の `ros-install.json` に機種と ROS ディストリビューションを記録します。途中で失敗した場合は、同じ機種・構成で再実行できます。以前の構築で作られたファイルから構成を確認できない場合は、新しい作業先で構築してください。
 - Foundation は利用できる CPython 3.12 以上から `foundation/install/python` を構築します。ROS 用 venv は別に、選んだ Ubuntu の `/usr/bin/python3` から作成します。各ビルドに必要な setup は子プロセス内で読み込みます。
-- [共通依存の選択と再実行](standalone.md#生成先と再実行)に加え、[ROS 用の固定版](../../tools/dobot/versions.json)を作業先の `sources/<robot>/ros2/` に取得します。ROS 用 Endpoint は Foundation と別にビルドします。成功時の `standalone-versions.json` には `ros2` と `repositories` 内の `ros2/` 付きの依存が追加されます。
+- [共通依存の選択と再実行](standalone.md#生成先と再実行)に加え、[ROS 用の固定版](../../tools/dobot/versions.json)を作業先の `sources/<robot>/ros2/` に取得します。ROS 用 Endpoint は [Foundation と同じ SHA](../../versions/standalone.json) を使い、Core なしで別にビルドします。成功時の `standalone-versions.json` には `ros2` と `repositories` 内の `ros2/` 付きの依存が追加されます。
 - 再構築前にシミュレータを停止してください。生成した Launcher と binding は毎回作り直します。手動設定は別の場所に保管してください。依存の SHA 不一致やローカル変更で停止した場合は、既存のソースを残して新しい作業先・ROS workspace を選べます。
 
 構築後は [3つの端末で起動し、仮想アームに指令を送る手順](../operation/ros2.md)へ進みます。[エラーの調査](../operation/ros2.md#エラーの調査)には工程ごとのログをまとめています。
