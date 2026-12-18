@@ -6,9 +6,9 @@ Simulate robot arms with Hakoniwa and MuJoCo. Watch a joint trajectory, inspect 
 
 <table>
   <tr>
-    <td align="center"><img src="docs/media/nova5.gif" width="270" alt="DOBOT Nova5 following a joint trajectory"></td>
-    <td align="center"><img src="docs/media/so101-pick-and-place.gif" width="270" alt="SO-101 picking up a cube and placing it to the side"></td>
-    <td align="center"><img src="docs/media/excavator.gif" width="270" alt="MathScavator9000 excavator digging"></td>
+    <td align="center"><a href="docs/operation/standalone.md"><img src="docs/media/nova5.gif" width="270" alt="DOBOT Nova5 following a joint trajectory"></a></td>
+    <td align="center"><a href="docs/examples/so101-grasp.md"><img src="docs/media/so101-pick-and-place.gif" width="270" alt="SO-101 picking up a cube and placing it to the side"></a></td>
+    <td align="center"><a href="docs/advanced/excavator/README.md"><img src="docs/media/excavator.gif" width="270" alt="MathScavator9000 excavator digging"></a></td>
   </tr>
   <tr>
     <td align="center">DOBOT Nova5 joint trajectory</td>
@@ -17,9 +17,24 @@ Simulate robot arms with Hakoniwa and MuJoCo. Watch a joint trajectory, inspect 
   </tr>
 </table>
 
+## Robot models
+
+- **DOBOT Nova5** (`--robot nova5`) — Six-axis arm with virtual Dobot services for ROS 2.
+- **FAIRINO FR5** (`--robot fr5`) — Six-axis arm with trajectory control over ROS 2 topics.
+- **SO-101 follower** (`--robot so101`) — Five arm joints and a gripper. The [pick-and-place demo](docs/examples/so101-grasp.md) uses a separate setup.
+- **MathScavator9000 Excavator** ([manual setup](docs/advanced/excavator/README.md)) — Six-wheel base and a four-joint arm. Digging is experimental.
+
+## Platforms
+
+The [installer](docs/installation/README.md) supports these configurations for [Nova5, FR5 and SO-101](docs/reference/robots.md). Most guides are in Japanese.
+
+- Standalone — [Ubuntu 24.04](docs/installation/standalone.md#ubuntu-2404), [macOS on Apple Silicon](docs/installation/standalone.md#macosapple-silicon) or [Windows 11 x64](docs/installation/windows.md)
+- ROS 2 — [Ubuntu 24.04 with Jazzy](docs/installation/ros2.md)
+- Headless container tests — [Linux with a local Docker Engine](docs/installation/docker.md)
+
 ## Quick start
 
-Run the Nova5 demo in **MuJoCo Viewer** on Ubuntu 24.04 or macOS (Apple Silicon). Use a machine with a display and install the [prerequisites for your OS](docs/procedures/host-standalone/installer.md#1-ホストを準備する). This demo runs without ROS 2 or Docker. The installer downloads the Business Pack and model, then builds the selected arm.
+Run the Nova5 demo in **MuJoCo Viewer** on Ubuntu 24.04 or macOS (Apple Silicon). Use a machine with a display and install the [prerequisites for your OS](docs/installation/standalone.md#1-ホストを準備する). This demo runs without ROS 2 or Docker. The installer downloads the Business Pack and model, then builds the selected arm.
 
 ```bash
 mkdir -p hakoniwa-robot-arm-workspace
@@ -38,28 +53,21 @@ The arm follows a preset trajectory. When you finish watching, stop the simulato
 ./run.sh --robot "$robot" status
 ```
 
-Next time, run `./run.sh --robot nova5 start` from the repository root. To try another arm, set `robot=fr5` or `robot=so101` and repeat the install and start commands. See [Simulator controls](docs/procedures/run.md).
+Next time, run `./run.sh --robot nova5 start` from the repository root. To try another arm, set `robot=fr5` or `robot=so101` and repeat the install and start commands. See [Simulator controls](docs/operation/README.md).
 
-## Installer support
+## Automated tests and ROS 2
 
-All four guides cover DOBOT Nova5, FAIRINO FR5 and SO-101 follower. Most detailed guides are in Japanese.
+**For an automated motion check**, build with `--headless`. For example, run `./install.sh --robot fr5 --headless` followed by `./test.sh --robot fr5 --smoke`. The test checks motion and shuts down the simulator. See [CI coverage](docs/development/ci.md).
 
-| Goal | Environment | Commands |
-| --- | --- | --- |
-| [Run a standalone demo](docs/procedures/host-standalone/installer.md) | Ubuntu 24.04 or macOS (Apple Silicon) | `install.sh`, `run.sh` |
-| [Run on Windows](docs/procedures/windows-host-standalone/installer.md) | Windows x64, PowerShell | `install.ps1`, `run.ps1` |
-| [Control an arm from ROS 2](docs/procedures/host-ros2/installer.md) | Ubuntu 24.04 with Jazzy | Add `--ros2 jazzy` to `install.sh` and `run.sh` |
-| [Test inside a container](docs/procedures/docker-only/installer.md) | Linux with a local Docker Engine | `docker/arm.bash` (headless) |
-
-**For an automated motion check**, build with `--headless`. For example, run `./install.sh --robot fr5 --headless` followed by `./test.sh --robot fr5 --smoke`. The test checks motion and shuts down the simulator. See [CI coverage](docs/ci.md).
-
-With ROS 2 Jazzy on Ubuntu, Nova5 uses virtual Dobot services. FR5 and SO-101 use topics. Start the ROS bridge in a separate terminal after starting the simulator on the host.
+To [control the arm with ROS 2 Jazzy](docs/operation/ros2.md) on Ubuntu, add `--ros2 jazzy` to `install.sh` and `run.sh`, then start the ROS bridge in a separate terminal.
 
 ## Explore further
 
-- [User guide](docs/README.md) · [Robots and joint names](docs/reference/robots.md) · [SO-101 pick and place](docs/procedures/so101-grasp-demo.md)
-- [Architecture](docs/design/architecture.en.md) · [Model conversion](docs/reference/model-forge.md) · [Configuration changes](docs/design/configuration-workflow.md)
-- We track configurations outside the installer in [macOS host + Docker](https://github.com/teras-project/hakoniwa-robot-arm/issues/44), [Windows host + Docker](https://github.com/teras-project/hakoniwa-robot-arm/issues/45), [ROS 2 Humble](https://github.com/teras-project/hakoniwa-robot-arm/issues/46) and [Excavator](https://github.com/teras-project/hakoniwa-robot-arm/issues/47).
+- [User guide](docs/README.md) — Installation, simulator controls and troubleshooting.
+- [Examples](docs/examples/README.md) — Gamepad control, SO-101 pick and place and custom ROS 2 nodes.
+- [Advanced setups](docs/advanced/README.md) — Real robot integration, host + Docker and Excavator.
+- [Architecture](docs/design/architecture.en.md) — How Hakoniwa and MuJoCo work together.
+- [Development](docs/development/README.md) — Building from source, configuration and testing.
 
 ## License and model sources
 

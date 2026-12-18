@@ -39,7 +39,7 @@ On the simulator side, MuJoCo and the Hakoniwa Robot Runtime simulate the physic
 
 ### ROS 2 side
 
-By default, `dobot.launch.py` starts the Hakoniwa Service Bridge and topic Bridge together. Control uses `dobot_msgs_v4/srv/GetAngle`, `MovJ`, `ServoJ` and others; observation uses `sensor_msgs/msg/JointState`. The joint mode of the virtual `MovL` is an approximation in joint space, not a Cartesian straight line, and the virtual `DO` provides only the state / pulses of outputs 1 to 24, with no physical gripper. See [Supported APIs and safety notes](../procedures/ros2/arm-operations.md).
+By default, `dobot.launch.py` starts the Hakoniwa Service Bridge and topic Bridge together. Control uses `dobot_msgs_v4/srv/GetAngle`, `MovJ`, `ServoJ` and others; observation uses `sensor_msgs/msg/JointState`. The joint mode of the virtual `MovL` is an approximation in joint space, not a Cartesian straight line, and the virtual `DO` provides only the state / pulses of outputs 1 to 24, with no physical gripper. See [Supported APIs and safety notes](../reference/dobot-services.md).
 
 ### Hakoniwa Robot Runtime
 
@@ -68,7 +68,7 @@ As a concrete example, Nova5 uses the following files. FR5 / SO-101 / MathScavat
 | PDU Definition / Types | [`recipes/nova5/config/pdu/`](../../recipes/nova5/config/pdu) | The PDU robot, channels and message types Nova5 uses |
 | Endpoint | [`recipes/nova5/config/endpoint/nova5_endpoint.json`](../../recipes/nova5/config/endpoint/nova5_endpoint.json) | The PDU definition and the choice of communication backend |
 
-Do not edit by hand the `launcher.json` that `nova5.py configure` generates in the work directory, or the MJCF that Forge generates. The Dobot configuration switches the launcher with a [dedicated conversion tool](../procedures/ros2/dobot-build.md); apply it again after each configure. For which changes need Forge, configure or build, where things are generated and how to check a change, see [Configuration workflow](configuration-workflow.md).
+Do not edit by hand the `launcher.json` that `nova5.py configure` generates in the work directory, or the MJCF that Forge generates. The Dobot configuration switches the launcher with a [dedicated conversion tool](../development/dobot-build.md); apply it again after each configure. For which changes need Forge, configure or build, where things are generated and how to check a change, see [Configuration workflow](configuration-workflow.md).
 
 ## Relation to the Hakoniwa Business Pack
 

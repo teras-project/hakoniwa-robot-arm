@@ -175,4 +175,4 @@ test -f "$HAKONIWA_WORK_DIR/recipes/nova5-joint-trajectory-control/config/ros2-t
 test -f "$HAKONIWA_WORK_DIR/recipes/nova5-joint-trajectory-control/config/ros2-tcp/metadata.json"
 ```
 
-最後は[利用構成別の動作確認手順](../procedures/operation.md)に従い、軌道指令、JointState、ログを確認します。ファイル生成の成功だけでは、制御応答やHost／Docker間の接続まで保証しないためです。
+最後は[利用構成別の動作確認手順](../development/README.md#手動構築)に従い、軌道指令、JointState、ログを確認します。ファイル生成の成功だけでは、制御応答やHost／Docker間の接続まで保証しないためです。

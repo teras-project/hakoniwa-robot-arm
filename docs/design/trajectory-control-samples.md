@@ -1,6 +1,6 @@
 # 箱庭単体 JointTrajectory と ROS 2 Dobot サンプル
 
-箱庭単体の JointTrajectory PDU と、Nova5 の ROS 2 Dobot サービス操作は別の経路です。環境のsetup、build、起動順序は[実行手順](../procedures/README.md)を使用してください。
+箱庭単体の JointTrajectory PDU と、Nova5 の ROS 2 Dobot サービス操作は別の経路です。環境のsetup、build、起動順序は[利用ガイド](../README.md)を使用してください。
 
 ## 1. 2つの操作経路
 
@@ -152,8 +152,8 @@ ros2 run hakoniwa_arm_samples monitor
 
 `monitor` の既定topicは `/joint_states_robot`、表示間隔は1秒です。
 実機を含む `real`／`both` で `--execute` を使う前に安全確認が必要です。
-同じ公式サービスを使う独自nodeの作成方法は[独自ROS 2 node](../procedures/ros2/custom-nodes.md)、
-利用構成と安全上の注意は[ROS 2によるアーム操作](../procedures/ros2/arm-operations.md)を参照してください。
+同じ公式サービスを使う独自nodeの作成方法は[独自ROS 2 node](../examples/custom-ros2-nodes.md)、
+利用構成と安全上の注意は[ROS 2によるアーム操作](../reference/dobot-services.md)を参照してください。
 
 ## 4. 変更内容と必要な反映操作
 

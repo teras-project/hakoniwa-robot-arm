@@ -4,9 +4,9 @@ Nova5 の公式 `dobot_msgs_v4/srv/*` を変更せずに使用します。`virtu
 
 ## 利用手順
 
-Ubuntu 24.04 では [Jazzy インストーラの手順](../../docs/procedures/host-ros2/installer.md)で Nova5 を選び、仮想サービスと関節状態を確認します。[手動構築](../../docs/procedures/manual.md)で [Dobot 共通ビルド手順](../../docs/procedures/ros2/dobot-build.md)を使う場合は、各環境の端末と作業先を先に準備してください。実機 driver は[Ubuntu host-ros2 の追加手順](../../docs/procedures/host-ros2/real.md)でのみビルドします。
+Ubuntu 24.04 では [Jazzy インストーラの手順](../../docs/installation/ros2.md)で Nova5 を選び、仮想サービスと関節状態を確認します。[手動構築](../../docs/development/README.md)で [Dobot 共通ビルド手順](../../docs/development/dobot-build.md)を使う場合は、各環境の端末と作業先を先に準備してください。実機 driver は[Ubuntu host-ros2 の追加手順](../../docs/advanced/real-robot.md)でのみビルドします。
 
-`hakoniwa_arm_samples control` と公式デモは同じ公開サービスを呼び、箱庭専用の宛先には固定されていません。同じ ROS domain に実機の同名サービスがある場合の競合や、実機での安全確認は[操作手順](../../docs/procedures/ros2/arm-operations.md)を参照してください。**公式デモの 50° 絶対移動は実機・`both` に送らないでください。**
+`hakoniwa_arm_samples control` と公式デモは同じ公開サービスを呼び、箱庭専用の宛先には固定されていません。同じ ROS domain に実機の同名サービスがある場合の競合や、実機での安全確認は[操作手順](../../docs/reference/dobot-services.md)を参照してください。**公式デモの 50° 絶対移動は実機・`both` に送らないでください。**
 
 ## 仮想サービスの対応範囲
 
@@ -38,7 +38,7 @@ Ubuntu 24.04 では [Jazzy インストーラの手順](../../docs/procedures/ho
 
 `both` では `GetAngle`／`RobotMode`／`GetErrorID` を実機だけに問い合わせ、その他の10サービスを両方へ非同期で送ります。両サービスが準備できていることは送信前に確認しますが、受理の原子性や開始時刻の一致は保証しません。応答は通常実機の内容を使い、どちらかが失敗した場合は失敗を返します。結果は `dobot_twin/status` に出力します。timeout 時は結果が不明なため自動再送せず、両者を確認してください。`Stop` は非常停止の代わりにはなりません。
 
-既定 launch は `virtual` です。`real`／`both` を使う場合は[実機追加手順](../../docs/procedures/host-ros2/real.md)に従い、初期姿勢と安全手段を確認してください。仮想 `MovL` や論理 `DO` の性質を実機の安全性・等価性とみなさないでください。MoveIt および13サービス以外の公式 API は検証対象外です。
+既定 launch は `virtual` です。`real`／`both` を使う場合は[実機追加手順](../../docs/advanced/real-robot.md)に従い、初期姿勢と安全手段を確認してください。仮想 `MovL` や論理 `DO` の性質を実機の安全性・等価性とみなさないでください。MoveIt および13サービス以外の公式 API は検証対象外です。
 
 Runtime 拡張 API は[上流 PR #29](https://github.com/hakoniwalab/hakoniwa-robot-runtime/pull/29)で未マージのため、Nova5 Recipe が[対応リビジョン](../../tools/dobot/versions.json)の fork commit を固定します。公式 Dobot ソースは変更しません。
 
@@ -62,7 +62,7 @@ Python の設定・配送の試験:
 PYTHONPATH=ros2_packages/hakoniwa_dobot python3 -m pytest -q tools/dobot/test
 ```
 
-Ubuntu 24.04 の headless 構築では、[Jazzy の自動確認](../../docs/procedures/host-ros2/installer.md#ros-2-経由で動きを自動確認する)を使えます。`./test.sh --robot nova5 --ros2 jazzy --smoke` が仮想環境を分離し、肩を中立に保つ `--base-axis-only` で試験します。
+Ubuntu 24.04 の headless 構築では、[Jazzy の自動確認](../../docs/installation/ros2.md#ros-2-経由で動きを自動確認する)を使えます。`./test.sh --robot nova5 --ros2 jazzy --smoke` が仮想環境を分離し、肩を中立に保つ `--base-axis-only` で試験します。
 
 手動試験では ROS 2 Jazzy の仮想 Service Bridge と Native Asset を起動した後、**同じ ROS domain に実機の同名サービスがないことを確認**してから結合試験を実行します。`real`／`both` では実行しません。以下の既定シナリオは肩を −8° に動かすため、重力補償のないモデルでは MovJ が到達待ちになることがあります。
 
@@ -70,4 +70,4 @@ Ubuntu 24.04 の headless 構築では、[Jazzy の自動確認](../../docs/proc
 python3 tools/dobot/virtual_ros_roundtrip.py --confirm-virtual
 ```
 
-Native の単体試験は [`tools/dobot/`](../../tools/dobot/) の `native_smoke.cpp` と `test/native_roundtrip.py` を使用します。
+Native の単体試験は [`tools/dobot/`](../../tools/dobot) の `native_smoke.cpp` と `test/native_roundtrip.py` を使用します。

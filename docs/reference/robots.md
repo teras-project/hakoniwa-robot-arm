@@ -2,7 +2,7 @@
 
 ## 対応状況
 
-[インストーラ](../procedures/README.md)と [run コマンド](../procedures/run.md)では次の3機種を選択できます。Ubuntu・macOS・Windows の箱庭単体、Ubuntu の ROS 2 Jazzy、Linux の Docker-only で画面なしの試験を行います。Docker-only は専用の `docker/arm.bash` を使います。[CI の検証範囲](../ci.md)も参照してください。
+[インストーラ](../installation/README.md)と [run コマンド](../operation/README.md)では次の3機種を選択できます。Ubuntu・macOS・Windows の箱庭単体、Ubuntu の ROS 2 Jazzy、Linux の Docker-only で画面なしの試験を行います。Docker-only は専用の `docker/arm.bash` を使います。[CI の検証範囲](../development/ci.md)も参照してください。
 
 | 機種 | `--robot` | モデル | ROS 2 の指令と関節状態 |
 | --- | --- | --- | --- |
@@ -10,13 +10,13 @@
 | FAIRINO FR5 | `fr5` | `FR5WM.contact.xml` | `/joint_trajectory`・`/joint_states` |
 | SO-101 follower | `so101` | `so101.xml` | `/joint_trajectory`・`/joint_states`（アーム5軸とグリッパー） |
 
-FR5 は [URDF の既知の不整合](../../sources/models/fr5/README.md)を初回に作業コピーで補正します。SO-101 の[キューブ把持](../procedures/so101-grasp-demo.md)は専用のデモです。
+FR5 は [URDF の既知の不整合](../../sources/models/fr5/README.md)を初回に作業コピーで補正します。SO-101 の[キューブ把持](../examples/so101-grasp.md)は専用のデモです。
 
 走行台車と4関節のアームを持つ MathScavator9000 Excavator は [専用 Recipe](../../recipes/excavator/README.md) を使います。`--robot excavator` は未対応です。
 
 ## ロボット名を置き換えるポイント
 
-以下は[開発用の手動構築](../procedures/manual.md)で使うファイル名の読み替えです。Recipe の `<robot>` には、`nova5`、`fr5`、`so101`、`excavator` を指定できます。
+以下は[開発用の手動構築](../development/README.md)で使うファイル名の読み替えです。Recipe の `<robot>` には、`nova5`、`fr5`、`so101`、`excavator` を指定できます。
 
 | Nova5手順中の項目 | 共通表現 |
 | --- | --- |
@@ -64,7 +64,7 @@ python "$ARM_PACK/tools/recipe/$ROBOT.py" doctor
 
 ## アームの ROS 2 接続
 
-インストーラで構築した場合は、[仮想アームの操作例](../procedures/host-ros2/installer.md#仮想アームに指令を送る)を使います。Nova5 の対応 API は[公式サービスの手順](../procedures/ros2/arm-operations.md)を参照してください。
+インストーラで構築した場合は、[仮想アームの操作例](../operation/ros2.md#仮想アームに指令を送る)を使います。Nova5 の対応 API は[公式サービスの手順](dobot-services.md)を参照してください。
 
 ROS 2 TCP設定の生成先も、次のようにロボット名で切り替わります。
 

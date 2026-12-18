@@ -10,8 +10,8 @@ macOS Host、WSL2 Ubuntu 24.04、Windows 11 nativeで、mobile excavatorのheadl
 
 fresh checkoutからのFoundation、Runtime Recipe、Model Forge、headless build、smoke、停止は公開手順を正本とします。
 
-- [macOS／Ubuntu 24.04 native／WSL2 Ubuntu 24.04](../../docs/procedures/excavator/host-standalone/setup.md)
-- [Windows native PowerShell](../../docs/procedures/excavator/windows-host-standalone/setup.md)
+- [macOS／Ubuntu 24.04 native／WSL2 Ubuntu 24.04](../../docs/advanced/excavator/standalone.md#準備)
+- [Windows native PowerShell](../../docs/advanced/excavator/windows.md#準備)
 
 WSL2 Ubuntu 24.04、Windows 11 native：headlessで確認済み。Viewer実行：未確認。
 
