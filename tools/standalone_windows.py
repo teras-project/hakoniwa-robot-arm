@@ -14,6 +14,15 @@ import sysconfig
 from pathlib import Path
 
 
+def toolchain() -> tuple[str, tuple[int, int]]:
+    version = os.environ.get("VisualStudioVersion")
+    if version == "18.0":
+        return "Visual Studio 18 2026", (4, 2)
+    if version == "17.0":
+        return "Visual Studio 17 2022", (3, 27)
+    raise RuntimeError("Start x64 Developer PowerShell for Visual Studio 2022 or 2026.")
+
+
 def check_host(work: Path) -> Path:
     if (
         sys.implementation.name != "cpython"
@@ -27,15 +36,19 @@ def check_host(work: Path) -> Path:
         shutil.which(tool) for tool in ("cl.exe", "dumpbin.exe", "rc.exe")
     ):
         raise RuntimeError(
-            "Install Visual Studio 2022 Desktop development with C++ and the Windows SDK. "
+            "Install Visual Studio 2022 or 2026 Desktop development with C++ and the Windows SDK. "
             "Run from Developer PowerShell with -Arch amd64 -HostArch amd64."
         )
     for tool in ("git.exe", "ruby.exe", "cmake.exe"):
         if not shutil.which(tool):
             raise RuntimeError(f"Install {tool} and add it to PATH.")
     version = subprocess.check_output(["cmake", "--version"], text=True).split()[2]
-    if tuple(map(int, version.split(".")[:2])) < (3, 27):
-        raise RuntimeError(f"CMake >= 3.27 required (found {version}).")
+    generator, minimum = toolchain()
+    if tuple(map(int, version.split(".")[:2])) < minimum:
+        raise RuntimeError(
+            f"{generator} requires CMake >= {minimum[0]}.{minimum[1]} (found {version})."
+        )
+    print(f"[OK] {generator}, CMake {version}")
     # Warn without blocking machines with long paths enabled.
     if len(str(work)) > 90:
         print("MSBuild may exceed MAX_PATH. Use a short HAKONIWA_WORK_DIR.", file=sys.stderr)

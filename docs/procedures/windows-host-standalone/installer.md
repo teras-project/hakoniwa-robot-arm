@@ -4,12 +4,12 @@ Windows 11 x64 の PowerShell から Nova5、FR5、SO-101 のいずれかを選�
 
 ## 1. 開発環境を準備する
 
-- Git for Windows、CPython 3.12 x64（pip、venv、開発用ヘッダを含む）、Ruby 3.3、CMake 3.27 以上を PATH に登録します。
-- Visual Studio 2022 の「C++ によるデスクトップ開発」と Windows SDK を導入します。
+- Git for Windows、CPython 3.12 x64（pip、venv、開発用ヘッダを含む）、Ruby 3.3 を PATH に登録します。
+- Visual Studio 2022 または 2026 の「C++ によるデスクトップ開発」と Windows SDK を導入します。CMake は VS 2022 で 3.27 以上、[VS 2026 で 4.2 以上](https://cmake.org/cmake/help/latest/generator/Visual%20Studio%2018%202026.html) を PATH に登録します。
 - PowerShell で次を実行して x64 の開発環境に入ります。作業先は MSBuild のパス長制限を考慮して短い場所を選びます。
 
 ```powershell
-$vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products '*' -version '[17.0,18.0)' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+$vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products '*' -version '[17.0,19.0)' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
 Import-Module "$vs\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
 Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments '-arch=amd64 -host_arch=amd64'
 ```

@@ -53,8 +53,16 @@ jobs:
           ruby --version
           cmake --version
           & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" version
+      - name: Check PowerShell error propagation before installation
+        run: |
+          .\install.ps1 --robot invalid --check
+          if ($LASTEXITCODE -ne 2) { throw 'Expected the invalid robot argument to fail' }
+          .\test.ps1 --robot $env:ROBOT --smoke
+          if ($LASTEXITCODE -ne 1) { throw 'Expected a missing installation to fail' }
+          exit 0
       - name: Restore vcpkg binary cache
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        id: vcpkg-cache
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
           key: arms-windows-2025-x64-vcpkg-v1-${{ github.sha }}
@@ -63,14 +71,21 @@ jobs:
       - name: Prepare Boost and GLFW
         run: |
           & "$env:VCPKG_ROOT\vcpkg.exe" install boost-asio:x64-windows boost-beast:x64-windows glfw3:x64-windows
+      - name: Save shared vcpkg binaries
+        if: matrix.robot == 'nova5' && steps.vcpkg-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+          key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
       - name: Check MSVC, install from scratch and repeat
         timeout-minutes: 40
         run: |
-          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products '*' -version '[17.0,18.0)' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-          if (!$vs) { throw 'Visual Studio 2022 not found' }
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products '*' -version '[17.0,19.0)' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (!$vs) { throw 'Install Visual Studio 2022 or 2026 with C++' }
           Import-Module "$vs\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
           Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments '-arch=amd64 -host_arch=amd64'
           $env:VCPKG_ROOT = $env:VCPKG_INSTALLATION_ROOT
+          Write-Output "Visual Studio $env:VisualStudioVersion target $env:VSCMD_ARG_TGT_ARCH"
           (Get-Command cl.exe).FileVersionInfo.FileVersion
           .\install.ps1 --robot $env:ROBOT --check
           if ($LASTEXITCODE) { exit $LASTEXITCODE }

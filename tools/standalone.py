@@ -146,7 +146,7 @@ class Installer:
         for name in ("PYTHONHOME", "PYTHONPATH", "VIRTUAL_ENV"):
             self.env.pop(name, None)
         if self.windows:
-            self.env.update(PYTHONUTF8="1", CMAKE_GENERATOR="Visual Studio 17 2022")
+            self.env["PYTHONUTF8"] = "1"
         if args.non_interactive:
             self.env.update(GIT_TERMINAL_PROMPT="0", PIP_NO_INPUT="1")
         self.stage = "setup"
@@ -429,6 +429,9 @@ class Installer:
     def install(self):
         print(f"Robot: {self.args.robot}\nComposer: {self.composer}\nWork: {self.work}")
         if self.vcpkg:
+            import standalone_windows
+
+            self.env["CMAKE_GENERATOR"] = standalone_windows.toolchain()[0]
             self.stage = "Register Windows Foundation toolchain"
             self.run(
                 sys.executable,
