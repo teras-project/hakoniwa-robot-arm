@@ -32,3 +32,26 @@ git ls-remote --exit-code https://github.com/hakoniwalab/hakoniwa-business-pack.
 [#36 の更新前の比較基準と候補 SHA](upstream-36.md)
 
 [Dobot 仮想サービスの移行試験と上流プラグインの使い方](dobot-service-plugin.md)
+
+## 週次の更新 PR
+
+通常のインストールは引き続き固定 SHA を使います。対象は Nova5、FR5、SO-101 です。
+
+- [Dependabot](../../.github/dependabot.yml) が火曜に GitHub Actions と Forge の Python パッケージを別グループで調べます。手動確認は Insights → Dependency graph → Dependabot で対象の Check for updates を実行します。個別の保留は `ignore` に追加します。
+- [Propose asset updates](../../.github/workflows/update-assets.yml) が火曜 03:23 UTC に箱庭やモデルを調べます。Actions → Propose asset updates → Run workflow で main を選びます。既定では概要の表示だけです。Only show candidates を外すと差分のあるグループごとに PR を作成または更新します。
+- 独自の JSON と YAML には Git SHA のほかに同期条件があります。Renovate の Custom Manager で SHA を抽出しても、候補コミットの MUJOCO_VERSION.txt を読んで別のパッケージの版を決める処理が必要なので、ここは[専用スクリプト](../../tools/ci/update_assets.py)で管理します。
+
+| グループ | 追跡対象 |
+| --- | --- |
+| foundation、runtime、simulation | それぞれ Business Pack と Foundation、Robot Runtime、MuJoCo Robots と MBody Registry の main。simulation で Nova5 と FR5 の Python MuJoCo も同期 |
+| ros、dobot | PDU 関連は main、Dobot のメッセージとデモは jazzy |
+| model-機種名 | source.yaml の branch を追跡し LICENSE_INFO.yaml も更新。[FR5WM の保留理由](upstream-36.md)を参照 |
+
+ローカルではリポジトリ直下で GitHub CLI にログイン済みの状態から `python3 -I tools/ci/update_assets.py simulation` で比較できます。`--write /tmp/body.md` を付けると差分がある場合に作業ツリーを書き換え、PR 本文を出力します。上流のコードはこの工程では実行しません。
+
+### 権限とレビュー
+
+- 標準の GITHUB_TOKEN では Settings → Actions → General で GitHub Actions の PR 作成を許可する必要があります。ジョブの書き込み権限は Contents と Pull requests です。組織で許可する Actions を制限している場合は peter-evans/create-pull-request の利用可否も確認します。
+- 標準トークンの PR では CI の実行に承認が必要になる場合があります。Checks に [Pull request tests](../../.github/workflows/pull-request.yml) が現れない場合や無人で起動する場合は、このリポジトリだけに上記2権限を持つ fine-grained token を Actions secret の `ASSET_PR_TOKEN` に登録し、再実行して更新します。既存 PR に新規コミットが発生しない場合は開き直して CI を確認します。
+- PR の Files changed、上流比較リンク、Checks で対象機種の結果を確認します。失敗した PR は残し、自動マージしません。モデルでは取得対象とライセンスを人手でも確認します。標準の Dependabot PR も同様に確認します。
+- `deps/assets-*` は自動更新専用です。手修正は別ブランチで行います。停止するときはスクリプトの `HOLDS` にグループ名または `owner/repo` と理由を追加します。既存 PR は必要に応じて閉じます。保留を解除すると次回から比較が再開します。

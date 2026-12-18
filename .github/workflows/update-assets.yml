@@ -1,0 +1,57 @@
+name: Propose asset updates
+
+on:
+  schedule:
+    - cron: '23 3 * * 2'
+  workflow_dispatch:
+    inputs:
+      preview:
+        description: Only show candidates
+        type: boolean
+        default: true
+
+permissions: {}
+
+concurrency: weekly-asset-updates
+
+jobs:
+  propose:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [foundation, runtime, simulation, ros, dobot, model-nova5, model-fr5, model-so101]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Compare pinned revisions
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -I tools/ci/update_assets.py "${{ matrix.group }}" --write "$RUNNER_TEMP/body.md" | tee -a "$GITHUB_STEP_SUMMARY"
+          if test -s "$RUNNER_TEMP/body.md"; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+        shell: bash
+      - name: Open or refresh the group PR
+        if: steps.plan.outputs.changed == 'true' && !inputs.preview
+        uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
+        with:
+          token: ${{ secrets.ASSET_PR_TOKEN || github.token }}
+          branch: deps/assets-${{ matrix.group }}
+          title: Update ${{ matrix.group }} dependencies
+          commit-message: Update ${{ matrix.group }} dependencies
+          body-path: ${{ runner.temp }}/body.md
+          add-paths: |
+            versions/standalone.json
+            tools/dobot/versions.json
+            sources/models/*/source.yaml
+            sources/models/*/LICENSE_INFO.yaml
+            recipes/*/model-forge-requirements.txt
