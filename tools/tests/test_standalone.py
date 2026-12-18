@@ -184,7 +184,10 @@ def test_macos_prerequisites(workspace, monkeypatch, capsys):
 
 
 @pytest.mark.parametrize("robot", cli.ROBOTS)
-def test_install_stages_and_retry(workspace, robot, monkeypatch, capsys):
+@pytest.mark.parametrize(
+    "options, enabled", [([], True), (["--environment", "yes"], True), (["--environment", "no"], False)]
+)
+def test_install_stages_and_retry(workspace, robot, options, enabled, monkeypatch, capsys):
     monkeypatch.setattr(cli, "check_host", lambda: None)
     commands = []
     monkeypatch.setattr(cli.Installer, "prepare_sources", lambda self: None)
@@ -203,7 +206,7 @@ def test_install_stages_and_retry(workspace, robot, monkeypatch, capsys):
             raise subprocess.CalledProcessError(2, cmd)
 
     monkeypatch.setattr(cli.Installer, "run", run)
-    args = ["install", "--robot", robot, "--headless", "--non-interactive"]
+    args = ["install", "--robot", robot, "--headless", "--non-interactive", *options]
     assert cli.main(args) == 1
     assert "Forge model" in capsys.readouterr().err
     assert len(commands) == 7
@@ -226,6 +229,7 @@ def test_install_stages_and_retry(workspace, robot, monkeypatch, capsys):
         "build",
         "doctor",
     ]
+    assert [cmd[2] for cmd in stages if "--environment" in cmd] == (["configure"] if enabled else [])
     assert stages[2][1] == install.workspace
     assert stages[0][-1] == install.runtime
     assert stages[4][-1] == install.forge

@@ -984,12 +984,17 @@ def motion_probe(foundation, workspace) -> list[str]:
     plant = assets.get(f"{ROBOT_ID}-plant", {})
     sender = assets.get(f"{ROBOT_ID}-trajectory-sender", {})
     args = plant.get("args", [])
-    manifest = str(workspace.recipe_config / "asset-manifest.json")
+    manifest = args[1] if len(args) >= 2 and args[0] == "--manifest" else None
+    allowed_manifests = [
+        str(workspace.recipe_config / name)
+        for name in ("asset-manifest.json", "asset-manifest-environment.json")
+    ]
     trajectory = str(arm_root() / "recipes" / ROBOT_ID / "demo-trajectory.json")
     if (
         set(assets) != {f"{ROBOT_ID}-plant", f"{ROBOT_ID}-trajectory-sender"}
         or plant.get("command") != str(binary(workspace))
-        or manifest not in args
+        or manifest not in allowed_manifests
+        or manifest not in sender.get("args", [])
         or "--no-viewer" not in args
         or "--realtime-sync-cycle-msec" not in args
         or trajectory not in sender.get("args", [])

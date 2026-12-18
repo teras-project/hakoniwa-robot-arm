@@ -64,6 +64,20 @@ def nova(tmp_path):
     )
 
 
+def test_environment_allowed_only_from_recipe_config(nova):
+    path = nova.recipe / "config/launcher.json"
+    data = smoke.read(path)
+    args = data["assets"][0]["args"]
+    args[1] = str(nova.recipe / "config/asset-manifest-environment.json")
+    write(path, data)
+    smoke.validate_install(nova, require_headless=False)
+    smoke.validate_install(nova)
+    args[1] = str(nova.work / "asset-manifest-environment.json")
+    write(path, data)
+    with pytest.raises(RuntimeError, match="virtual plant"):
+        smoke.validate_install(nova, require_headless=False)
+
+
 def test_validate_only_this_headless_arm(nova):
     smoke.validate_install(nova)
     nova.distro = "humble"

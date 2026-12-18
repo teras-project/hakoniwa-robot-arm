@@ -23,6 +23,7 @@
 | `--robot <robot>` | 省略時は `nova5`。構築・起動・停止・試験に同じ値を使う |
 | `--ros2 humble`・`--ros2 jazzy` | Ubuntu の ROS 2 連携用。省略時は箱庭単体を選択 |
 | `--check` | install 専用。前提ツールなどをオフラインで調べて終了。構築は行わない |
+| `--environment yes`・`--environment no` | install 専用。既定は `yes`。機種ごとの床や障害物とその衝突判定を有効にする。画面なしの試験でも同じ設定を使用 |
 | `--headless` | install 専用。Viewer を無効にする。画面表示へ戻すには停止後にこの指定を外して再構築 |
 | `--non-interactive` | install 専用。Git と pip の対話入力を無効にする。依存のダウンロードには通信が必要 |
 | `start`・`status`・`stop` | run 専用。インストール済みのシミュレータを操作する |
@@ -56,7 +57,9 @@ Docker-only は専用のイメージを作成してから `check` → `install` 
 
 ## 作業先を変更する場合
 
-同じ作業先で Viewer の有無を切り替えると、最後に構築した設定が使われます。両方を保持する場合も作業先を分けてください。
+SO-101 では `--environment yes` で把持用のキューブと爪パッドも追加されます。標準デモの軌道は変わりません。[把持デモ](../examples/so101-grasp.md)は別手順です。
+
+同じ作業先で周辺環境や Viewer の有無を切り替えると、最後に構築した設定が使われます。両方を保持する場合も作業先を分けてください。
 
 ホスト用の `HAKONIWA_WORK_DIR` は機種・構成ごとに別の絶対パスを指定します。別端末でも同じ値を復元してください。ROS workspace は既定でその下の `ros2/` です。Docker-only では別に `HAKONIWA_DOCKER_ROOT` を使います。
 

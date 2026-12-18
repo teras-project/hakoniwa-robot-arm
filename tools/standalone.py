@@ -49,6 +49,10 @@ def arguments(argv=None):
         command.add_argument("--robot", choices=ROBOTS, default="nova5", help="default: nova5")
         command.add_argument("--ros2", choices=ROS_HOSTS, help="use the host ROS 2 integration")
     install.add_argument("--check", action="store_true", help="check host tools only (offline)")
+    install.add_argument(
+        "--environment", type=str.lower, choices=("yes", "no"), default="yes",
+        help="include the robot workspace and collision objects (default: yes)",
+    )
     install.add_argument("--headless", action="store_true", help="disable the MuJoCo viewer")
     install.add_argument(
         "--non-interactive", action="store_true", help="disable input and Git/pip prompts"
@@ -531,6 +535,7 @@ class Installer:
             self.cli,
             "configure",
             *mode,
+            *(["--environment"] if self.args.environment == "yes" else []),
             *(["--ros2-tcp"] if self.ros else []),
             "--realtime-sync-cycle-msec",
             "50",

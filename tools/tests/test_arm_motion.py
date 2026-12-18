@@ -33,6 +33,30 @@ def test_return_to_start_demo_requires_all_intermediate_excursions(robot):
     assert not check.pending
 
 
+@pytest.mark.parametrize("name", ["asset-manifest.json", "asset-manifest-environment.json"])
+def test_motion_probe_uses_configured_manifest(tmp_path, monkeypatch, name):
+    monkeypatch.setattr(arm, "ROBOT_ID", "nova5")
+    monkeypatch.setattr(arm, "foundation_python", lambda *_: sys.executable)
+    workspace = SimpleNamespace(recipe_config=tmp_path, recipe_root=tmp_path)
+    manifest = str(tmp_path / name)
+    trajectory = str(ROOT / "recipes/nova5/demo-trajectory.json")
+    plant = {
+        "name": "nova5-plant",
+        "command": str(arm.binary(workspace)),
+        "args": ["--manifest", manifest, "--no-viewer", "--realtime-sync-cycle-msec", "50"],
+    }
+    sender = {"name": "nova5-trajectory-sender", "args": ["send", manifest, "--trajectory", trajectory]}
+    launcher = tmp_path / "launcher.json"
+    launcher.write_text(json.dumps({"assets": [plant, sender]}))
+    assert arm.motion_probe(None, workspace)[-2:] == [manifest, trajectory]
+
+    plant["args"][1] = str(tmp_path.parent / name)
+    sender["args"][1] = plant["args"][1]
+    launcher.write_text(json.dumps({"assets": [plant, sender]}))
+    with pytest.raises(arm.RecipeError, match="headless demo"):
+        arm.motion_probe(None, workspace)
+
+
 def test_stationary_gripper_is_a_failure_even_if_arm_moves():
     trajectory = demo("so101")
     check = motion.MotionCheck(trajectory)

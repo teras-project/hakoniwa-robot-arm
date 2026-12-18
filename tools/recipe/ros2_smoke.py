@@ -30,11 +30,14 @@ def validate_install(ros, *, require_headless=True):
     bridge = by_name.get(f"{ros.robot}-ros2-tcp-bridge", {})
     target = "robot-arm-dobot-asset" if ros.dobot else "robot-arm-hakoniwa-asset"
     tcp = ros.recipe / "config/ros2-tcp"
+    manifests = [
+        ["--manifest", str(ros.recipe / "config" / name)]
+        for name in ("asset-manifest.json", "asset-manifest-environment.json")
+    ]
     if (
         len(assets) != 2
         or plant.get("command") != str(ros.recipe / "build/bin" / target)
-        or plant.get("args", [])[:2]
-        != ["--manifest", str(ros.recipe / "config/asset-manifest.json")]
+        or plant.get("args", [])[:2] not in manifests
         or (require_headless and "--no-viewer" not in plant["args"])
         or bridge.get("command") != str(ros.work / "foundation/install/bin/hakoniwa-pdu-web-bridge")
         or bridge.get("args", [])[:2] != ["--config-root", str(tcp)]

@@ -53,6 +53,8 @@ The arm follows a preset trajectory. When you finish watching, stop the simulato
 ./run.sh --robot "$robot" status
 ```
 
+The checkered floor and posts are enabled by default. To show only the arm, stop the simulator and rebuild with `./install.sh --robot nova5 --environment no`. Rebuild with `--environment yes` to restore the scene.
+
 Next time, run `./run.sh --robot nova5 start` from the repository root. To try another arm, set `robot=fr5` or `robot=so101` and repeat the install and start commands. See [Simulator controls](docs/operation/README.md).
 
 ## Automated tests and ROS 2
