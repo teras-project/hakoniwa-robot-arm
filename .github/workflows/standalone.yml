@@ -7,6 +7,8 @@ on:
         description: JSON array of arms selected for the pull request
         type: string
         required: true
+  schedule:
+    - cron: '17 19 * * 0'
   push:
     branches: [main]
   workflow_dispatch:
@@ -20,7 +22,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: standalone-${{ github.workflow }}-${{ github.ref }}
+  group: standalone-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
