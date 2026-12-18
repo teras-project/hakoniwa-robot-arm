@@ -1,0 +1,24 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: tuesday
+    groups:
+      actions:
+        patterns: ["*"]
+  - package-ecosystem: pip
+    directories:
+      - /recipes/nova5
+      - /recipes/fr5
+      - /recipes/so101
+    schedule:
+      interval: weekly
+      day: tuesday
+    ignore:
+      # The simulation PR synchronizes these with MUJOCO_VERSION.txt.
+      - dependency-name: mujoco
+    groups:
+      forge:
+        patterns: ["*"]

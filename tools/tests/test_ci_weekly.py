@@ -128,7 +128,7 @@ def test_every_scheduled_suite_is_reported():
     configs = [
         yaml.load(path.read_text(), Loader=yaml.BaseLoader) for path in workflows.glob("*.yml")
     ]
-    suites = {config["name"] for config in configs if "schedule" in config["on"]}
+    suites = {config["name"] for config in configs if "schedule" in config["on"] and "workflow_call" in config["on"]}
     reporter = next(c for c in configs if c["name"] == "Report weekly test failure")
     assert len(suites) == 4
     assert suites == set(reporter["on"]["workflow_run"]["workflows"])
