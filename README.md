@@ -23,9 +23,9 @@ Current status:
 
 | Robot | Status |
 | --- | --- |
-| DOBOT Nova5 | Verified on Ubuntu 24.04 with the headless standalone installer and motion test. Verified on the earlier path with Ubuntu 24.04 native host-ros2, Windows 11 native host-standalone / host+Docker (Jazzy), macOS host+docker (Jazzy) and Linux arm64 docker-only (Humble / Jazzy). For the verification status of the Dobot virtual service path, see [here](ros2_packages/hakoniwa_dobot/README.md#検証済みと未検証) (Japanese). |
-| FAIRINO FR5 | Verified on Ubuntu 24.04 with the headless standalone installer and motion test. |
-| SO-101 follower | Verified on Ubuntu 24.04 with the headless standalone installer and motion test. |
+| DOBOT Nova5 | Headless standalone installation and motion tests run in CI on Ubuntu 24.04 and macOS 15 (Apple Silicon). Verified on the earlier path with Ubuntu 24.04 native host-ros2, Windows 11 native host-standalone / host+Docker (Jazzy), macOS host+docker (Jazzy) and Linux arm64 docker-only (Humble / Jazzy). For the verification status of the Dobot virtual service path, see [here](ros2_packages/hakoniwa_dobot/README.md#検証済みと未検証) (Japanese). |
+| FAIRINO FR5 | Headless standalone installation and motion tests run in CI on Ubuntu 24.04 and macOS 15 (Apple Silicon). |
+| SO-101 follower | Headless standalone installation and motion tests run in CI on Ubuntu 24.04 and macOS 15 (Apple Silicon). |
 | MathScavator9000 Excavator | Driving verified on a macOS host, WSL2 Ubuntu 24.04 and Windows 11 native (all headless). The Viewer and other environments are not verified; digging is experimental. See the [Recipe](recipes/excavator/README.md). |
 
 For the settings and procedures of each robot, see [Supported robots](docs/reference/robots.md).
@@ -34,9 +34,9 @@ Most documents under `docs/` are in Japanese.
 
 ## Getting started
 
-### Ubuntu 24.04 standalone installer
+### Standalone installer for Ubuntu 24.04 and macOS (Apple Silicon)
 
-For Nova5, FR5 or SO-101, install the [Ubuntu prerequisites](docs/procedures/host-standalone/installer.md) first. Start in a new directory. The installer fetches Business Pack beside this repository and builds the selected arm. The smoke test runs a headless demo, checks the motion of all six joints and stops the simulator.
+For Nova5, FR5 or SO-101, install the [prerequisites for your OS](docs/procedures/host-standalone/installer.md) first. Start in a new directory. The installer fetches Business Pack beside this repository and builds the selected arm. The smoke test runs a headless demo, checks the motion of all six joints and stops the simulator.
 
 ```bash
 mkdir -p hakoniwa-robot-arm-workspace

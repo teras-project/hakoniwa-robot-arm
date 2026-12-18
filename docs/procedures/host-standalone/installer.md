@@ -1,16 +1,31 @@
-# Ubuntu 24.04 でロボットアームを自動構築する
+# Ubuntu 24.04 と macOS でロボットアームを自動構築する
 
 Nova5 (`nova5`)、FR5 (`fr5`)、SO-101 (`so101`) から1機種を選び、ROS 2 なしで実行する環境を作ります。手動で工程別に進める場合は[セットアップ](setup.md)を参照してください。
 
 ## 1. ホストを準備する
 
-通常のホスト端末で実行します。OS パッケージを導入するのはこの段階だけです。
+通常のホスト端末で、利用する OS の準備を実行します。OS パッケージを導入するのはこの段階だけです。
+
+### Ubuntu 24.04
 
 ```bash
 sudo apt update
 sudo apt install -y git ruby python3.12 python3.12-venv python3.12-dev \
   build-essential binutils cmake libboost-dev libgl1-mesa-dev libglfw3-dev
 ```
+
+### macOS（Apple Silicon）
+
+arm64 のターミナルで Xcode Command Line Tools を用意します。`xcode-select -p` で開発ツールの場所が表示されない場合は `xcode-select --install` を実行し、インストールを完了してください。[Homebrew](https://brew.sh/ja/) の導入後、案内に従って `brew` を使えるようにします。
+
+```bash
+uname -m  # arm64
+brew install ruby python@3.12 cmake boost glfw
+```
+
+Git、コンパイラ、`otool` は Xcode Command Line Tools を利用できます。`install.sh` と `test.sh` は `brew --prefix` を基準に Homebrew の Ruby と CPython 3.12 を選び、Boost と GLFW の探索先を設定します。シェルの設定にライブラリのパスを追記する必要はありません。Foundation のライブラリは選択した作業領域から読み込みます。
+
+### 共通の手順
 
 新しい作業ディレクトリに Robot Arm を clone します。既に clone 済みなら同じリポジトリを使えます。
 
@@ -31,7 +46,7 @@ robot=nova5
 
 - `--check` はホストのツールとヘッダを確認して終了します。通信や環境の構築は行いません。
 - `--robot` の既定は `nova5` です。機種ごとの [Recipe とモデル](../../reference/robots.md) を使います。
-- `--headless` は Launcher と CMake の両方で Viewer を無効にします。Viewer が必要なら省略してください。
+- `--headless` は Launcher と CMake の両方で Viewer を無効にします。Viewer が必要なら省略し、[手動の操作手順](operation.md)で表示を確認してください。CI では Viewer、ゲームパッド、実機は確認しません。macOS で ROS 2 コンテナを併用する場合は [host+docker](../host-docker/setup.md) を参照してください。
 - `--non-interactive` は標準入力を閉じ、Git と pip の入力待ちを無効にします。構築には GitHub と Python パッケージへのアクセスが必要です。
 
 インストーラは固定した依存リポジトリを準備し、Business Pack の Workspace で Runtime Recipe の準備、Foundation の検査、Model Forge、Launcher 生成、ビルド、機種別の `doctor` を実行します。最後に依存バージョンを照合し、`[OK] Installed` と生成先が表示されれば構築完了です。シミュレータは起動しません。
@@ -78,7 +93,7 @@ robot=nova5
 | 3機種共通の Business Pack、Foundation 4部品、MuJoCo Robots、MBody Registry | [versions/standalone.json](../../../versions/standalone.json) に SHA を集約。Foundation の取得元は固定した Business Pack の `catalog/foundation-components.json`、その他の Recipe 依存の取得元は各 Recipe を参照 |
 | Robot Runtime | [Nova5](../../../recipes/nova5/nova5-joint-trajectory-control.yaml) は `teras-project`、[FR5](../../../recipes/fr5/fr5-joint-trajectory-control.yaml) と [SO-101](../../../recipes/so101/so101-joint-trajectory-control.yaml) は `hakoniwalab` の URL と SHA を機種別に指定 |
 | モデル | [sources/models](../../../sources/models) の各機種の `source.yaml`。FR5 は取得時に `model-forge/fr5/source.json` を保存。取得定義の変更時や、記録のない旧環境に原本・調整済み URDF が残っている場合は[新しい生成先を使用](../../../sources/models/fr5/README.md) |
-| MuJoCo | 固定した MuJoCo Robots の `MUJOCO_VERSION.txt`。実行ファイルのリンク先を `readelf` で検査し、Nova5 と FR5 では `recipes/<robot>/model-forge-requirements.txt` で導入した Python 版も照合 |
+| MuJoCo | 固定した MuJoCo Robots の `MUJOCO_VERSION.txt`。実行ファイルのリンク先を Ubuntu では `readelf -d`、macOS では `otool -L` で検査し、Nova5 と FR5 では `recipes/<robot>/model-forge-requirements.txt` で導入した Python 版も照合 |
 
 `install.sh` が Recipe の実行前に固定した checkout を用意するため、手動操作と共用の Recipe や Business Pack の `plan` には `main` や `unpinned` が残ります。構築後は各 checkout と Foundation のインストール記録（`source_revision`）を検査します。OS パッケージや Python の推移的依存までは固定しません。[tools/dobot/versions.json](../../../tools/dobot/versions.json) は ROS 2 の Dobot サービス用で、Nova5 のモデル取得には使いません。
 
@@ -111,15 +126,15 @@ sudo apt install -y git ruby cmake python3.12 python3-pytest python3-yaml
 
 ## 機種別の GitHub Actions と失敗時の調査
 
-PR、`main` への push、手動実行で、軽量テストと3機種のジョブがそれぞれ動きます。各機種に専用の Ubuntu 24.04 runner を割り当て、空の作業領域から4並列でビルドします。1機種が失敗しても他機種の試験を続けます。3機種の各ジョブが成功したことを個別に確認してください。
+PR、`main` への push、手動実行で、Ubuntu の軽量テストと、Ubuntu 24.04 および macOS 15（Apple Silicon、arm64）の各3機種のジョブが動きます。OS と機種ごとに専用の runner を割り当て、空の作業領域から4並列でビルドします。失敗した場合も他の試験は続行します。各ジョブの `Record host tools and resolved revisions` に OS と CPU の情報を記録します。macOS では `sw_vers` と `sysctl` の出力でバージョンと CPU 名を確認できます。
 
-PR と `main` では C/C++ のコンパイル結果を機種ごとに ccache で再利用します。兄弟リポジトリ、Foundation のインストール先、モデル、CMake のビルドディレクトリは毎回作り直します。GitHub Actions の `Restore compiler cache` で復元の成否を、`Report ccache statistics` の `Hits` と `Misses` で今回のコンパイル結果の再利用状況を確認できます。
+PR と `main` では C/C++ のコンパイル結果を OS、CPU アーキテクチャ、機種ごとに ccache で再利用します。兄弟リポジトリ、Foundation のインストール先、モデル、CMake のビルドディレクトリは毎回作り直します。GitHub Actions の `Restore compiler cache` で復元の成否を、`Report ccache statistics` の `Hits` と `Misses` で今回のコンパイル結果の再利用状況を確認できます。
 
 キャッシュを使わずに検証する場合は、Actions → Standalone arms → Run workflow で `use_ccache` をオフのまま実行します。オンにすると PR と同じ設定になります。
 
 `Install from scratch` のログで初回の `standalone-versions.json` を確認できます。`Repeat the same installation` では再インストール後の記録との差分を検査します。同じ試験をローカルで行うには、機種ごとに新しい親ディレクトリを用意して手順1から始め、手順2のインストールを同じ引数で2回実行してから手順3に進みます。
 
-失敗した場合はジョブの最初のエラーと `standalone-<robot>-diagnostics` を確認してください。保存期間は7日です。
+失敗した場合はジョブの最初のエラーと `standalone-<os>-<robot>-diagnostics` を確認してください。保存期間は7日です。
 
 | ファイル | 調べる内容 |
 | --- | --- |
