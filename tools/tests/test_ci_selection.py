@@ -8,9 +8,19 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from ci.select_tests import ROBOTS, SUITES, changed_paths, main, select
 
 
-def test_only_documentation():
-    jobs, _ = select(["README.md", "README.ja.md", "docs/guide.md", "docs/media/a.gif"])
+def test_only_documentation(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    package_doc = Path("ros2_packages/hakoniwa_dobot/README.md")
+    package_doc.parent.mkdir(parents=True)
+    package_doc.touch()
+    jobs, _ = select([
+        "README.md", "README.ja.md", "docs/guide.md", "docs/media/a.gif",
+        "sources/models/fr5/README.md", "recipes/excavator/README.md", str(package_doc),
+    ])
     assert not any(jobs.values())
+    package_doc.unlink()
+    jobs, _ = select([str(package_doc)])
+    assert jobs["ros2"] == jobs["docker"] == list(ROBOTS)
 
 
 @pytest.mark.parametrize("paths", [[], ["CMakeLists.txt"], ["unknown"], ["docs/setup.sh"], [".github/workflows/ros2.yml"]])

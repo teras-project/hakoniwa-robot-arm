@@ -11,7 +11,10 @@ ROS = ("ros2", "docker")
 
 
 def targets(path):
-    if path in ("README.md", "README.ja.md") or (
+    # setup.py installs this file, so a removal must still build the package.
+    if path == "ros2_packages/hakoniwa_dobot/README.md" and not Path(path).is_file():
+        return ROS, ROBOTS, "removed package data"
+    if path.rsplit("/", 1)[-1] in ("README.md", "README.ja.md") or (
         path.startswith("docs/") and path.endswith((".md", ".gif", ".png", ".jpg"))
     ):
         return (), (), "documentation"
