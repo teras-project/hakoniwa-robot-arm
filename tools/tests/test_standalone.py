@@ -578,3 +578,72 @@ def test_windows_preflight_preserves_existing_toolchain(workspace, monkeypatch):
     with pytest.raises(RuntimeError, match="HAKONIWA_WORK_DIR"):
         windows.check_host(workspace)
     assert json.loads(config.read_text()) == original
+
+
+@pytest.mark.parametrize("robot", cli.ROBOTS)
+@pytest.mark.parametrize("ros", [[], ["--ros2", "jazzy"]])
+def test_control_lifecycle(workspace, robot, ros, monkeypatch, capsys):
+    args = ["run", "--robot", robot, *ros]
+    inst = cli.Installer(cli.arguments([*args, "start"]))
+    assert cli.main([*args, "start"]) == 1
+    assert f"./install.sh --robot {robot}" in capsys.readouterr().err
+    inst.python.parent.mkdir(parents=True)
+    inst.python.touch()
+    inst.report.write_text(json.dumps({"robot": robot, "ros2": inst.args.ros2}))
+    calls = []
+    if ros:
+        def validate(config, *, require_headless):
+            assert config.robot == robot
+            assert not require_headless
+            calls.append("virtual")
+
+        monkeypatch.setattr("recipe.ros2_smoke.validate_install", validate)
+    monkeypatch.setattr(cli.Installer, "prepare_sources", lambda self: calls.append("verify"))
+    monkeypatch.setattr(cli.Installer, "run", lambda self, *cmd: calls.append(cmd))
+
+    assert cli.main([*args, "start"]) == 0
+    assert calls[:-2] == (["verify", "virtual"] if ros else ["verify"])
+    assert [cmd[-2:] for cmd in calls[-2:]] == [(inst.cli, "doctor"), (inst.cli, "start")]
+    calls.clear()
+    assert cli.main([*args, "status"]) == 1
+    assert "No launcher session" in capsys.readouterr().err
+    session = inst.work / f"recipes/{robot}-joint-trajectory-control/runtime/launcher-session.json"
+    session.parent.mkdir(parents=True)
+    session.touch()
+    for command in ("status", "stop"):
+        assert cli.main([*args, command]) == 0
+    ctl = (inst.python, "-I", "-B", "-m", "hakoniwa_pdu.apps.launcher.hako_launcher_ctl")
+    assert calls == [(*ctl, "status", session), (*ctl, "terminate", session)]
+
+
+@pytest.mark.parametrize("operation", ["status", "stop"])
+@pytest.mark.parametrize("report", [{"robot": "fr5"}, {"robot": "nova5", "ros2": "jazzy"}, {}])
+def test_controls_refuse_another_installation(workspace, operation, report, monkeypatch, capsys):
+    args = ["run", operation]
+    inst = cli.Installer(cli.arguments(args))
+    inst.python.parent.mkdir(parents=True)
+    inst.python.touch()
+    inst.report.write_text(json.dumps(report))
+    monkeypatch.setattr(cli.Installer, "run", lambda *args: pytest.fail("unexpected control"))
+    assert cli.main(args) == 1
+    assert "HAKONIWA_WORK_DIR" in capsys.readouterr().err
+
+
+def test_start_failure_does_not_terminate_existing_session(workspace, monkeypatch, capsys):
+    args = ["run", "--robot", "so101", "start"]
+    inst = cli.Installer(cli.arguments(args))
+    inst.python.parent.mkdir(parents=True)
+    inst.python.touch()
+    inst.report.touch()
+    monkeypatch.setattr(cli.Installer, "prepare_sources", lambda self: None)
+    calls = []
+
+    def run(self, *cmd):
+        calls.append(cmd[-1])
+        if cmd[-1] == "start":
+            raise subprocess.CalledProcessError(2, cmd)
+
+    monkeypatch.setattr(cli.Installer, "run", run)
+    assert cli.main(args) == 1
+    assert calls == ["doctor", "start"]
+    assert "./run.sh --robot so101 status" in capsys.readouterr().err

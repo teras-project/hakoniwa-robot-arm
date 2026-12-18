@@ -132,6 +132,14 @@ jobs:
       - name: Verify motion and shutdown
         timeout-minutes: 4
         run: ./hakoniwa-robot-arm/test.sh --robot "$ROBOT" --smoke 2>&1 | tee "$LOG_DIR/smoke.log"
+      - name: Start, inspect and stop the installed simulator
+        timeout-minutes: 3
+        run: |
+          ctl=(./hakoniwa-robot-arm/run.sh --robot "$ROBOT")
+          "${ctl[@]}" start
+          "${ctl[@]}" status | grep '"RUNNING"'
+          "${ctl[@]}" stop
+          "${ctl[@]}" status | grep '"TERMINATED"'
       - name: Stop any remaining test session
         if: failure() || cancelled()
         timeout-minutes: 1

@@ -66,19 +66,12 @@ Ubuntu 24.04 で `bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted` 
 
 1台ずつ実行します。以下は既定の作業先の例です。各端末で同じ機種を選び、生成先を変更した場合は profile のパスを読み替えてください。
 
-**端末1** で Native 環境を開きます。
+**端末1** で[シミュレータを起動](../run.md)します。起動済みなら端末2へ進みます。
 
 ```bash
-export robot=nova5
-source "../work-ros2/$robot/profiles/activate-host-hako.bash"
-```
-
-起動したシェルで Robot Arm のルートに移動し、Launcher を起動します。
-
-```bash
-cd "$ARM_PACK"
-python "tools/recipe/$robot.py" start
-python "tools/recipe/$robot.py" status
+robot=nova5
+./run.sh --robot "$robot" --ros2 jazzy start
+./run.sh --robot "$robot" --ros2 jazzy status
 ```
 
 **端末2** で `RUNNING` を確認した機種の Bridge を起動します。ROS 端末間では、他の機器が使用していない同じ `ROS_DOMAIN_ID` を使います。
@@ -118,8 +111,8 @@ ros2 topic echo --once --qos-reliability best_effort "$topic" sensor_msgs/msg/Jo
 端末2で Ctrl+C を押し、端末1で停止します。
 
 ```bash
-python "tools/recipe/$robot.py" stop
-python "tools/recipe/$robot.py" status
+./run.sh --robot "$robot" --ros2 jazzy stop
+./run.sh --robot "$robot" --ros2 jazzy status
 ```
 
 ## エラーの調査

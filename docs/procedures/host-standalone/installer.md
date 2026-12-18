@@ -46,7 +46,7 @@ robot=nova5
 
 - `--check` はホストのツールとヘッダを確認して終了します。通信や環境の構築は行いません。
 - `--robot` の既定は `nova5` です。機種ごとの [Recipe とモデル](../../reference/robots.md) を使います。
-- `--headless` は Launcher と CMake の両方で Viewer を無効にします。Viewer が必要なら省略し、[手動の操作手順](operation.md)で表示を確認してください。CI では Viewer、ゲームパッド、実機は確認しません。macOS で ROS 2 コンテナを併用する場合は [host+docker](../host-docker/setup.md) を参照してください。
+- `--headless` は Launcher と CMake の両方で Viewer を無効にします。Viewer が必要なら省略し、[run.sh の操作手順](../run.md)で表示を確認してください。CI では Viewer、ゲームパッド、実機は確認しません。macOS で ROS 2 コンテナを併用する場合は [host+docker](../host-docker/setup.md) を参照してください。
 - `--non-interactive` は標準入力を閉じ、Git と pip の入力待ちを無効にします。構築には GitHub と Python パッケージへのアクセスが必要です。
 
 インストーラは固定した依存リポジトリを準備し、Business Pack の Workspace で Runtime Recipe の準備、Foundation の検査、Model Forge、Launcher 生成、ビルド、機種別の `doctor` を実行します。最後に依存バージョンを照合し、`[OK] Installed` と生成先が表示されれば構築完了です。シミュレータは起動しません。
@@ -69,7 +69,7 @@ robot=nova5
 
 デモは始点に戻るため、実行中に共有メモリの JointState を約20ミリ秒間隔で読みます。各関節で始点から最も離れた指令を基準に、その方向に20%以上進み、観測値の最大と最小の差が指令変位の10%以上になることを確認します。これは静止や微小な揺れを除くための判定です。軌道追従精度の評価には使えません。
 
-観測時間の上限はデモの長さに5秒を加えた値です。未受信や動かなかった関節はエラーに表示されます。起動や送信の失敗、MuJoCo の数値異常は生成先の `recipes/<robot>-joint-trajectory-control/logs/` にある `*-plant.out`、`*-plant.err`、`*-trajectory-sender.out`、`*-trajectory-sender.err` を確認してください。停止に失敗した場合は、同じ生成先で[操作手順](operation.md)の状態確認と停止を行います。
+観測時間の上限はデモの長さに5秒を加えた値です。未受信や動かなかった関節はエラーに表示されます。起動や送信の失敗、MuJoCo の数値異常は生成先の `recipes/<robot>-joint-trajectory-control/logs/` にある `*-plant.out`、`*-plant.err`、`*-trajectory-sender.out`、`*-trajectory-sender.err` を確認してください。停止に失敗した場合は、同じ生成先で[操作手順](../run.md)の状態確認と停止を行います。
 
 ## 生成先と再実行
 

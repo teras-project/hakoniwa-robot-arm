@@ -16,7 +16,7 @@ def read(path):
     return json.loads(path.read_text())
 
 
-def validate_install(ros):
+def validate_install(ros, *, require_headless=True):
     marker = read(ros.workspace / "ros-workspace.json")
     if marker["status"] != "installed" or marker["identity"].get("owner") != str(ros.recipe):
         raise RuntimeError("Select the completed ROS workspace for this arm with HAKONIWA_ROS2_WS.")
@@ -31,13 +31,15 @@ def validate_install(ros):
         or plant.get("command") != str(ros.recipe / "build/bin" / target)
         or plant.get("args", [])[:2]
         != ["--manifest", str(ros.recipe / "config/asset-manifest.json")]
-        or "--no-viewer" not in plant["args"]
+        or (require_headless and "--no-viewer" not in plant["args"])
         or bridge.get("command") != str(ros.work / "foundation/install/bin/hakoniwa-pdu-web-bridge")
         or bridge.get("args", [])[:2] != ["--config-root", str(tcp)]
     ):
-        raise RuntimeError(
-            "Expected a headless virtual plant and ROS TCP bridge. Reinstall with --headless."
-        )
+        if require_headless:
+            raise RuntimeError(
+                "Expected a headless virtual plant and ROS TCP bridge. Reinstall with --headless."
+            )
+        raise RuntimeError("Expected a virtual plant and ROS TCP bridge. Reinstall with --ros2 jazzy.")
     server = read(tcp / "comm/tcp-server.json")["local"]
     client = read(tcp / "comm/tcp-client.json")["remote"]
     if server != client or server["address"] != "127.0.0.1":
