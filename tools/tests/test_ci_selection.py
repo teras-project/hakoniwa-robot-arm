@@ -1,0 +1,76 @@
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from ci.select_tests import ROBOTS, SUITES, changed_paths, main, select
+
+
+def test_only_documentation(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    package_doc = Path("ros2_packages/hakoniwa_dobot/README.md")
+    package_doc.parent.mkdir(parents=True)
+    package_doc.touch()
+    jobs, _ = select([
+        "README.md", "README.ja.md", "docs/guide.md", "docs/media/a.gif",
+        "sources/models/fr5/README.md", "recipes/excavator/README.md", str(package_doc),
+    ])
+    assert not any(jobs.values())
+    package_doc.unlink()
+    jobs, _ = select([str(package_doc)])
+    assert jobs["ros2"] == jobs["docker"] == list(ROBOTS)
+
+
+@pytest.mark.parametrize("paths", [[], ["CMakeLists.txt"], ["unknown"], ["docs/setup.sh"], [".github/workflows/ros2.yml"]])
+def test_default_to_all(paths):
+    jobs, _ = select(paths)
+    assert jobs == {suite: list(ROBOTS) for suite in SUITES}
+
+
+@pytest.mark.parametrize(("path", "expected"), [
+    ("install.ps1", {"windows"}),
+    ("tools/install_ros2.py", {"docker", "ros2"}),
+    ("docker/arm.bash", {"docker"}),
+    ("install.sh", {"standalone", "ros2", "docker"}),
+])
+def test_platform(path, expected):
+    jobs, _ = select([path])
+    assert {suite for suite, arms in jobs.items() if arms} == expected
+
+
+def test_union_per_suite():
+    jobs, _ = select(["README.md", "tools/recipe/fr5.py", "recipes/fr5/config/a",
+                      "sources/models/so101/source.yaml", "test.ps1"])
+    assert jobs["windows"] == list(ROBOTS)
+    for suite in ("standalone", "ros2", "docker"):
+        assert jobs[suite] == ["fr5", "so101"]
+
+
+def test_full_pr_diff_includes_old_name_and_earlier_commits(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+
+    def git(*args):
+        return subprocess.check_output(["git", "-c", "user.name=test", "-c", "user.email=test@example.org", *args])
+
+    git("init", "-q")
+    Path("install.ps1").write_text("example")
+    git("add", ".")
+    git("commit", "-qm", "base")
+    git("mv", "install.ps1", "README.md")
+    git("commit", "-qm", "move script")
+    Path("README.md").write_text("new text")
+    git("commit", "-qam", "docs")
+    jobs, _ = select(changed_paths("HEAD~2", "HEAD"))
+    assert jobs["windows"] == list(ROBOTS)
+    assert not jobs["standalone"]
+
+
+def test_diff_failure_runs_all(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    for key in ["BASE_SHA", "HEAD_SHA", "GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY"]:
+        monkeypatch.setenv(key, key)
+    main()
+    assert 'windows=["nova5", "fr5", "so101"]' in Path("GITHUB_OUTPUT").read_text()
+    assert "missing or empty diff" in Path("GITHUB_STEP_SUMMARY").read_text()
