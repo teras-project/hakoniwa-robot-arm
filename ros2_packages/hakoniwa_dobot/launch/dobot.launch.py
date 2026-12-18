@@ -34,7 +34,7 @@ def setup(context):
                 '--offset-dir', offsets, '--output-dir', get('rpc_output')], remappings=remaps))
     if mode in ('virtual', 'both') and get('topic_binding'):
         state_topic = '/hakoniwa/joint_states_robot' if mode == 'both' else '/joint_states_robot'
-        actions.append(Node(package='hakoniwa_pdu_ros', executable='bridge',
+        actions.append(Node(package='hakoniwa_dobot', executable='bridge',
             name='dobot_virtual_topics', output='screen', arguments=['--config', get('topic_binding')],
             remappings=[('/pdu/joint_states', state_topic)]))
     if mode == 'both':
