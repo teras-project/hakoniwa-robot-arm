@@ -54,7 +54,7 @@ robot=so101
 
 ここで起動するのはシミュレータとホスト側の TCP Bridge です。ROS 2 から指令が届くまでアームは待機します。[別端末で ROS 側の Bridge を起動して関節状態を受信する手順](host-ros2/installer.md#手動で起動と受信を確認する)に進んでください。全端末で同じ機種を選びます。Nova5 は仮想 Dobot サービス、FR5 と SO-101 は topic を使います。実機ドライバは起動しません。
 
-ROS 側のノードを Ctrl+C で終了してから、最初の端末で停止します。
+ROS 側のノードを Ctrl+C で終了してから、最初の端末で停止します。Nova5 は [仮想サービス終了時の注意](host-ros2/installer.md#停止する)も確認してください。
 
 ```bash
 ./run.sh --robot "$robot" --ros2 jazzy stop

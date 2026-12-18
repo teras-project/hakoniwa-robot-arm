@@ -1,6 +1,6 @@
 # Ubuntu 24.04 と macOS でロボットアームを自動構築する
 
-Nova5 (`nova5`)、FR5 (`fr5`)、SO-101 (`so101`) から1機種を選び、ROS 2 なしで実行する環境を作ります。手動で工程別に進める場合は[セットアップ](setup.md)を参照してください。
+Nova5 (`nova5`)、FR5 (`fr5`)、SO-101 (`so101`) から1機種を選び、ROS 2 なしで実行する環境を作ります。[コマンド一覧と各オプション](../README.md)も参照してください。
 
 ## 1. ホストを準備する
 
@@ -38,6 +38,24 @@ cd hakoniwa-robot-arm
 
 ## 2. 構築して確認する
 
+### Viewer で見る場合
+
+画面のある環境で実行します。`robot` を使ってすべてのコマンドに同じ機種を渡します。
+
+```bash
+robot=nova5
+./install.sh --robot "$robot" --check
+./install.sh --robot "$robot"
+./run.sh --robot "$robot" start
+./run.sh --robot "$robot" status
+```
+
+`RUNNING` を確認し、デモを見終わったら `./run.sh --robot "$robot" stop` で停止します。次回は[起動コマンド](../run.md)から始められます。
+
+### 画面なしで自動試験する場合
+
+以下の構成を選んだ場合は手順3へ進みます。
+
 ```bash
 robot=nova5
 ./install.sh --robot "$robot" --check
@@ -49,7 +67,7 @@ robot=nova5
 - `--headless` は Launcher と CMake の両方で Viewer を無効にします。Viewer が必要なら省略し、[run.sh の操作手順](../run.md)で表示を確認してください。CI では Viewer、ゲームパッド、実機は確認しません。macOS で ROS 2 コンテナを併用する場合は [host+docker](../host-docker/setup.md) を参照してください。
 - `--non-interactive` は標準入力を閉じ、Git と pip の入力待ちを無効にします。構築には GitHub と Python パッケージへのアクセスが必要です。
 
-インストーラは固定した依存リポジトリを準備し、Business Pack の Workspace で Runtime Recipe の準備、Foundation の検査、Model Forge、Launcher 生成、ビルド、機種別の `doctor` を実行します。最後に依存バージョンを照合し、`[OK] Installed` と生成先が表示されれば構築完了です。シミュレータは起動しません。
+インストーラは固定した依存リポジトリを準備し、Business Pack の Workspace で Runtime Recipe の準備、Foundation の検査、Model Forge、Launcher 生成、ビルド、機種別の `doctor` を実行します。最後に依存バージョンを照合し、`[OK] Installed` と生成先が表示されれば構築完了です。`install.sh` はここまでで終了します。
 
 ## 3. シミュレータで動きを確認する
 
@@ -80,7 +98,7 @@ robot=nova5
 - 通常は Robot Arm の隣に取得します。既存の checkout は SHA が一致し、未コミットの変更や未追跡ファイルがなく、サブモジュールも揃っている場合に再利用します。
 - 既存のものが異なる場合はそのまま残し、生成先の `sources/<robot>/` に取得します。Business Pack は隣の Foundation を参照するため、どれか1つが異なる場合はこの一式を別途取得します。分離して取得したものは再実行時にも優先されます。
 - `HAKONIWA_COMPOSER`（旧名 `HAKONIWA_BUSINESS_PACK_ROOT`）、`HAKONIWA_ROBOT_RUNTIME_ROOT`、`HAKONIWA_MUJOCO_ROBOTS_ROOT`、`HAKONIWA_MBODY_REGISTRY_ROOT` には既存の checkout の絶対パスを指定できます。明示した取得先や分離先の SHA が違う場合、または Foundation のインストール記録が古い場合は停止します。エラーの機種名、対象、期待値、実際の値を確認し、環境変数を見直すか新しい `HAKONIWA_WORK_DIR` を指定してください。
-- `test.sh` は起動前に3機種とも `standalone-versions.json` の機種、依存リポジトリ、モデルの取得元と SHA を現在の指定と照合します。依存の取得やモデルの再生成は行いません。構築記録がない場合や指定が異なる場合は `install.sh` を再実行してください。モデルの指定を変えた場合、Nova5 と SO-101 は同じ生成先で再構築でき、FR5 は手動調整を保護するため新しい生成先が必要です。
+- `run.sh start` と `test.sh --smoke` は起動前に3機種とも `standalone-versions.json` の機種、依存リポジトリ、モデルの取得元と SHA を現在の指定と照合します。依存の取得やモデルの再生成は行いません。構築記録がない場合や指定が異なる場合は `install.sh` を再実行してください。モデルの指定を変えた場合、Nova5 と SO-101 は同じ生成先で再構築でき、FR5 は手動調整を保護するため新しい生成先が必要です。
 
 失敗時は `error:` に示す工程と直前のコマンドの出力を確認してください。不足パッケージや接続先を修正したら、同じコマンドを再実行できます。手元の関節制限と上流の定義が異なる場合は、設定を上書きせず停止します。モデル本体や変換結果の扱いは[モデル管理方針](../../license/robot-models.md)を参照してください。
 
@@ -122,17 +140,17 @@ sudo apt install -y git ruby cmake python3.12 python3-pytest python3-yaml
 ./tools/tests/run_lightweight.sh
 ```
 
-対象はインストーラ、3機種の Recipe と関節設定、FR5 の正規化、SO-101 のモデル検査、動作と停止の判定、CMake 設定、ROS 2 と Dobot のオフラインテストです。対象ファイルは [実行スクリプト](../../../tools/tests/run_lightweight.sh) に列挙し、スキップ時は理由を表示します。Foundation、取得済みモデル、ROS 2 の実行環境、実機は不要です。
+対象は CI のテスト選択・週次報告、インストーラ、起動・停止コマンド、3機種の Recipe と関節設定、FR5 の正規化、SO-101 のモデル検査、動作と停止の判定、CMake 設定、ROS 2 と Dobot のオフラインテストです。対象ファイルは [実行スクリプト](../../../tools/tests/run_lightweight.sh) に列挙し、スキップ時は理由を表示します。Foundation、取得済みモデル、ROS 2 の実行環境、実機は不要です。
 
 ## 機種別の GitHub Actions と失敗時の調査
 
-PR、`main` への push、手動実行で、Ubuntu の軽量テストと、Ubuntu 24.04 および macOS 15（Apple Silicon、arm64）の各3機種のジョブが動きます。OS と機種ごとに専用の runner を割り当て、空の作業領域から4並列でビルドします。失敗した場合も他の試験は続行します。各ジョブの `Record host tools and resolved revisions` に OS と CPU の情報を記録します。macOS では `sw_vers` と `sysctl` の出力でバージョンと CPU 名を確認できます。
+[CI の実行方針](../../ci.md)に従い、PR では軽量テストと影響先を選択し、`main` への push と週次実行では Ubuntu 24.04 および macOS 15（Apple Silicon、arm64）の全3機種を検証します。OS と機種ごとに専用の runner を割り当て、空の作業領域から4並列でビルドします。失敗した場合も他の試験は続行します。各ジョブの `Record host tools and resolved revisions` に OS と CPU の情報を記録します。macOS では `sw_vers` と `sysctl` の出力でバージョンと CPU 名を確認できます。
 
-PR と `main` では C/C++ のコンパイル結果を OS、CPU アーキテクチャ、機種ごとに ccache で再利用します。兄弟リポジトリ、Foundation のインストール先、モデル、CMake のビルドディレクトリは毎回作り直します。GitHub Actions の `Restore compiler cache` で復元の成否を、`Report ccache statistics` の `Hits` と `Misses` で今回のコンパイル結果の再利用状況を確認できます。
+PR、`main`、週次実行では C/C++ のコンパイル結果を OS、CPU アーキテクチャ、機種ごとに ccache で再利用します。兄弟リポジトリ、Foundation のインストール先、モデル、CMake のビルドディレクトリは毎回作り直します。GitHub Actions の `Restore compiler cache` で復元の成否を、`Report ccache statistics` の `Hits` と `Misses` で今回のコンパイル結果の再利用状況を確認できます。
 
 キャッシュを使わずに検証する場合は、Actions → Standalone arms → Run workflow で `use_ccache` をオフのまま実行します。オンにすると PR と同じ設定になります。
 
-`Install from scratch` のログで初回の `standalone-versions.json` を確認できます。`Repeat the same installation` では再インストール後の記録との差分を検査します。同じ試験をローカルで行うには、機種ごとに新しい親ディレクトリを用意して手順1から始め、手順2のインストールを同じ引数で2回実行してから手順3に進みます。
+`Install from scratch` のログで初回の `standalone-versions.json` を確認できます。`Repeat the same installation` では再インストール後の記録との差分を検査します。同じ試験をローカルで行うには、機種ごとに新しい親ディレクトリを用意して手順1から始め、手順2の画面なしのインストールを同じ引数で2回実行してから手順3に進みます。CI はその後に `run.sh` で起動・状態確認・停止も行います。
 
 失敗した場合はジョブの最初のエラーと `standalone-<os>-<robot>-diagnostics` を確認してください。保存期間は7日です。
 

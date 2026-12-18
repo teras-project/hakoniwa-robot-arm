@@ -1,8 +1,10 @@
 # Host ROS 2連携ビルド
 
+> [手動構築](../manual.md)を選んだ場合の手順です。通常の導入は[インストーラ](installer.md)、導入後の操作は [run コマンド](../run.md)を使います。
+
 [Host ROS 2連携セットアップ](setup.md)でNova5 MJCFを生成してから実行します。**基本経路は Dobot 仮想サービス**です。`real`／`both` は実機接続の発展構成です。
 
-手順: [一覧](../README.md) → [セットアップ](setup.md) → **ビルド** → [起動・動作確認](operation.md)
+手順: [一覧](../manual.md) → [セットアップ](setup.md) → **ビルド** → [起動・動作確認](operation.md)
 
 `host-hako`ではFoundationの`python`でRuntimeをbuildします。ROS 2のbuildは別の通常Host terminalで`host-ros-build` profileを有効にし、システムの`/usr/bin/python3`を使用します。両環境を同じ端末で有効にしないでください。
 

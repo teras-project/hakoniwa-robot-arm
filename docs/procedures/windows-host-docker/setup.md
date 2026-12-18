@@ -1,10 +1,12 @@
 # Windows host+Dockerセットアップ
 
+> [Host + Docker](../manual.md) はインストーラの対象外です。ホストでシミュレータ、コンテナで ROS 2 を起動します。
+
 Nova5 RuntimeとMuJoCo ViewerをWindows 11 Host上でnative実行し、Dobot 公式 ROS 2サービスとJointState BridgeをDocker Desktop上で実行する準備手順です。Host側はPowerShell、Container内はBashで操作します。実機を使わず、箱庭で公式デモを確認します。**以下のWindows Dobot Native Asset / PDU-RPC手順は未検証**です。失敗した段階で止め、成功済みとして扱わないでください。
 
 端末: 手順1はWindows nativeセットアップに従い、手順2～3はWindows HostのPowerShell（`hakoniwa-business-pack`のrepository root）を使用します。ContainerのBashは[ビルド](build.md)から使用します。`powershell`ブロックは実行コマンド、表示結果は手順の成功条件を確認するためのものです。
 
-[実行手順の索引](../README.md) | [セットアップ](setup.md) | [ビルド](build.md) | [起動・動作確認](operation.md)
+[実行手順の索引](../manual.md) | [セットアップ](setup.md) | [ビルド](build.md) | [起動・動作確認](operation.md)
 
 ## 1. Windows native環境を準備する
 

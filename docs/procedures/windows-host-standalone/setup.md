@@ -1,10 +1,12 @@
 # Windows native箱庭単体セットアップ
 
+> [手動構築](../manual.md)を選んだ場合の手順です。通常の導入は[インストーラ](installer.md)、導入後の操作は [run コマンド](../run.md)を使います。
+
 Nova5 RuntimeとMuJoCo ViewerをWindows Host上でnative実行し、ROS 2を使わずに箱庭単体で動作確認するための準備手順です。PowerShellで実行します。
 
 端末: Windows HostのPowerShell。clone時は両repositoryの親ディレクトリ、以降は`hakoniwa-business-pack`のrepository rootを使用します。`powershell`ブロックは実行コマンド、表示結果は手順の成功条件を確認するためのものです。
 
-[実行手順の索引](../README.md) | [セットアップ](setup.md) | [ビルド](build.md) | [起動・動作確認](operation.md)
+[実行手順の索引](../manual.md) | [セットアップ](setup.md) | [ビルド](build.md) | [起動・動作確認](operation.md)
 
 Windows共通の前提とvcpkgの準備は、hakoniwa-business-packの
 [Getting Started「4.2 Windows 11（x64）」](https://github.com/hakoniwalab/hakoniwa-business-pack/blob/main/docs/getting-started-ja.md#42-windows-11x64)

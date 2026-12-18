@@ -1,8 +1,10 @@
 # host+docker起動・動作確認
 
+> [Host + Docker](../manual.md) はインストーラの対象外です。ホストでシミュレータ、コンテナで ROS 2 を起動します。
+
 [host+dockerビルド](build.md)の完了が前提です。基本経路は Dobot 仮想サービスです。動作確認では4端末を使用します。
 
-手順: [一覧](../README.md) → [セットアップ](setup.md) → [ビルド](build.md) → **起動・動作確認**
+手順: [一覧](../manual.md) → [セットアップ](setup.md) → [ビルド](build.md) → **起動・動作確認**
 
 各`docker-ros-*`端末はContainer内のROS 2環境です。通常のHost terminalからattachした後、Containerのプロンプトが表示されたことを確認してからContainer側のコマンドを実行してください。
 

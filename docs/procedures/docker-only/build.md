@@ -1,8 +1,10 @@
 # docker-onlyビルド
 
+> 対話操作向けの[手動構築](../manual.md)です。Linux の自動試験は [docker/arm.bash](installer.md) を使います。
+
 [docker-onlyセットアップ](setup.md)の完了が前提です。基本経路は Dobot 仮想サービスです。箱庭workは`/workspace/work-docker-<distro>`、この構成の Dobot / ROS 成果物も同 work 内の `ros2` に置きます（旧 `/workspace/ros2-work-<distro>` は使用しません）。
 
-手順: [一覧](../README.md) → [セットアップ](setup.md) → **ビルド** → [起動・動作確認](operation.md)
+手順: [一覧](../manual.md) → [セットアップ](setup.md) → **ビルド** → [起動・動作確認](operation.md)
 
 `docker-hako`の`(hako)` shellではFoundationの`python`を使用し、ROS 2用の`docker-ros-build`は別のattach shellでシステムの`/usr/bin/python3`を使用します。
 

@@ -1,10 +1,12 @@
 # 箱庭単体の起動・動作確認
 
+> [手動構築](../manual.md)を選んだ場合の手順です。通常の導入は[インストーラ](installer.md)、導入後の操作は [run コマンド](../run.md)を使います。
+
 [箱庭単体ビルド](build.md)の完了が前提です。この構成ではROS 2を使用せず、箱庭Runtime、PDU、MuJoCo Viewer、自動デモ軌道を確認します。
 
 PS5コントローラー（DualSense）で操作する場合は、このページの代わりに[箱庭単体・ゲームパッドの起動・操作](operation-gamepad.md)を使用してください。
 
-手順: [一覧](../README.md) → [セットアップ](setup.md) → [ビルド](build.md) → **起動・動作確認**
+手順: [一覧](../manual.md) → [セットアップ](setup.md) → [ビルド](build.md) → **起動・動作確認**
 
 すべてのコマンドは`host-hako`のRobot Arm repository rootで実行し、Foundation管理の`python`を使用します。
 

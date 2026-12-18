@@ -1,8 +1,10 @@
 # host+dockerビルド
 
+> [Host + Docker](../manual.md) はインストーラの対象外です。ホストでシミュレータ、コンテナで ROS 2 を起動します。
+
 [host+dockerセットアップ](setup.md)の完了が前提です。基本経路は Dobot 仮想サービスです。Host の箱庭workは`../work-host`、Container の Dobot / ROS 生成物も同じ Host mount の `/workspace/work-host` に置きます（旧 `/workspace/ros2-work-<distro>` の生成物はこの経路では使用しません）。
 
-手順: [一覧](../README.md) → [セットアップ](setup.md) → **ビルド** → [起動・動作確認](operation.md)
+手順: [一覧](../manual.md) → [セットアップ](setup.md) → **ビルド** → [起動・動作確認](operation.md)
 
 `host-hako`ではFoundationの`python`、通常のHost terminalではDocker CLI、`docker-ros-bridge`ではROS 2のシステムPythonと専用venvを使用します。端末を切り替えるときは新しいプロンプトを確認してから次のコマンドを実行してください。
 

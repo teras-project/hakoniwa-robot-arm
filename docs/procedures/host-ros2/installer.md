@@ -23,6 +23,17 @@ sudo apt install -y ros-jazzy-ros-base python3-colcon-common-extensions bubblewr
 ```bash
 robot=nova5  # fr5 または so101 も選択可能
 ./install.sh --robot "$robot" --ros2 jazzy --check
+```
+
+**Viewer で操作する場合**は次のコマンドで構築し、[端末ごとの起動手順](#手動で起動と受信を確認する)へ進みます。
+
+```bash
+./install.sh --robot "$robot" --ros2 jazzy
+```
+
+**画面なしで自動確認する場合**は次のコマンドで構築し、続けて動作試験を行います。
+
+```bash
 ./install.sh --robot "$robot" --ros2 jazzy --headless --non-interactive
 ```
 
@@ -51,7 +62,7 @@ Jazzy の試験ではインストール済みの Bridge と仮想サービスの
 
 終了コードが 0 で、`ROS nodes stopped` と `Launcher TERMINATED` が表示されたら成功です。タイムアウトは ROS 側が90秒、分離環境全体が150秒です。失敗時は表示された作業先の `ros2-test-*/test.log`、Plant と TCP Bridge の `.out` と `.err` を確認してください。同じコマンドで再試験できます。
 
-[ROS 2 Jazzy arms](../../../.github/workflows/ros2.yml) は PR、main への push、週1回の定期実行、手動実行に対応します。各機種を別々の Ubuntu 24.04 runner で構築し、同じコマンドで試験します。Actions の `jazzy-<robot>-diagnostics` にはチェック結果、依存の記録と試験ログが、失敗時の `jazzy-<robot>-build` にはビルドログが7日間保存されます。
+[ROS 2 Jazzy arms](../../../.github/workflows/ros2.yml) は [PR の変更範囲](../../ci.md)に応じて実行します。main への push、週1回の定期実行、手動実行では全機種を検証します。各機種を別々の Ubuntu 24.04 runner で構築し、同じコマンドで試験します。Actions の `jazzy-<robot>-diagnostics` にはチェック結果、依存の記録と試験ログが、失敗時の `jazzy-<robot>-build` にはビルドログが7日間保存されます。
 
 Ubuntu 24.04 で `bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted` と表示された場合は、[Ubuntu のユーザー名前空間に関する制限](https://documentation.ubuntu.com/release-notes/24.04/#unprivileged-user-namespace-restrictions)とホストの AppArmor 設定を確認してください。Actions はビルド前に分離を試し、必要な場合だけ一時 runner の `/usr/bin/bwrap` に `userns` を許可します。ローカルのスクリプトはホストの権限設定を変更しません。
 
@@ -97,7 +108,7 @@ fi
 
 FR5・SO-101 の軌道入力は `/joint_trajectory` です。固定版の Bridge は状態出力に `/pdu` を付けるため、上記の例で `/joint_states` にリマップしています。
 
-**端末3** で1件受信し、機種に対応する6関節の名前を確認します。
+**端末3** で、端末1・2と同じ機種を指定して1件受信し、機種に対応する6関節の名前を確認します。
 
 ```bash
 robot=nova5
@@ -108,7 +119,55 @@ if [[ $robot == nova5 ]]; then topic=/joint_states_robot; fi
 ros2 topic echo --once --qos-reliability best_effort "$topic" sensor_msgs/msg/JointState
 ```
 
-端末2で Ctrl+C を押し、端末1で停止します。
+### 仮想アームに指令を送る
+
+起動直後のモデルで、端末3から機種に応じて次のどちらかを実行します。**実機ドライバを起動していない、外部機器から隔離した仮想環境だけで試してください。** `ros2 node list --no-daemon --spin-time 2` で意図しないノードや実機向けのノードが見えた場合は中止します。実機と同じ名前のサービスや topic が存在すると、指令が別の機器にも届くおそれがあります。
+
+#### Nova5
+
+端末2で `backend:=virtual` を選び、`/dobot_virtual_services` が動いていることを確認します。仮想専用の ROS グラフであることを確認してから、次の例で第1軸を動かします。
+
+```bash
+source "$HAKONIWA_WORK_DIR/dobot-ros/install/setup.bash"
+python tools/dobot/virtual_ros_roundtrip.py --confirm-virtual --base-axis-only
+```
+
+指令の応答と到達角度が出力されます。実機用のサービスや `both` が有効な環境では実行しないでください。
+
+#### FR5・SO-101
+
+`ros2 topic info --no-daemon --spin-time 2 -v /joint_trajectory` で、この端末から指令を受けるノードが端末2で起動した仮想 Bridge だけであることを確認します。選択した機種のデモから最初の2点を読み取り、関節名と時刻を含むメッセージを1件送信します。
+
+```bash
+trajectory=$(python3 - "$robot" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+robot = sys.argv[1]
+if robot not in ("fr5", "so101"):
+    raise SystemExit("Choose fr5 or so101")
+demo = json.loads(Path("recipes", robot, "demo-trajectory.json").read_text())
+points = []
+for point in demo["points"][:2]:
+    sec, ns = divmod(round(point["time_from_start"] * 1_000_000_000), 1_000_000_000)
+    points.append({"positions": point["positions"], "time_from_start": {"sec": sec, "nanosec": ns}})
+print(json.dumps({"joint_names": demo["joint_names"], "points": points}))
+PY
+) && ros2 topic pub --once /joint_trajectory trajectory_msgs/msg/JointTrajectory "$trajectory"
+```
+
+数秒後に次のコマンドで関節状態をもう一度読みます。指令前後の `position` を比較してください。第1関節の目標は FR5 が 0.30 rad、SO-101 が 0.35 rad です。
+
+```bash
+ros2 topic echo --once --qos-reliability best_effort "$topic" sensor_msgs/msg/JointState
+```
+
+### 停止する
+
+端末2で Ctrl+C を押して ROS ノードを終了し、端末1でシミュレータを停止します。
+
+> **Nova5 の既知の問題**　固定版の `hakoniwa-pdu-ros` では Ctrl+C で仮想サービスを終了すると、`service-server` が `rcl_shutdown already called` と表示して終了コード 1 になることがあります。[上流版の取り込みと終了処理の検証](https://github.com/teras-project/hakoniwa-robot-arm/issues/36)で追跡しています。ログを確認し、端末1でも次の停止操作を行ってください。再起動前に ROS 側にノードが残っていないことを確認します。
 
 ```bash
 ./run.sh --robot "$robot" --ros2 jazzy stop
