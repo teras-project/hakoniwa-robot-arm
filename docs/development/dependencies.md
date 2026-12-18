@@ -30,3 +30,5 @@ git ls-remote --exit-code https://github.com/hakoniwalab/hakoniwa-business-pack.
 4. 3機種で `doctor`、動作、停止が成功した組み合わせを更新用 PR にします。更新前後の SHA と試験結果を記載し、失敗した場合は従来の固定値で再現するかを切り分けます。
 
 [#36 の更新前の比較基準と候補 SHA](upstream-36.md)
+
+[Dobot 仮想サービスの移行試験と上流プラグインの使い方](dobot-service-plugin.md)
