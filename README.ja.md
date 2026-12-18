@@ -17,6 +17,20 @@
   </tr>
 </table>
 
+## 対応機種とプラットフォーム
+
+`--robot` で[機種](docs/reference/robots.md)を指定します。プラットフォーム名から導入手順を開けます。
+
+| プラットフォーム | DOBOT Nova5<br>`nova5` | FAIRINO FR5<br>`fr5` | SO-101 follower<br>`so101` |
+| --- | :---: | :---: | :---: |
+| [Ubuntu 24.04](docs/installation/standalone.md#ubuntu-2404) | 箱庭単体 | 箱庭単体 | 箱庭単体 |
+| [macOS（Apple Silicon）](docs/installation/standalone.md#macosapple-silicon) | 箱庭単体 | 箱庭単体 | 箱庭単体 |
+| [Windows 11 x64（PowerShell）](docs/installation/windows.md) | 箱庭単体 | 箱庭単体 | 箱庭単体 |
+| [Ubuntu 24.04 + ROS 2 Jazzy](docs/installation/ros2.md) | 仮想 Dobot サービス | トピック | トピック |
+| [Linux + ローカル Docker Engine](docs/installation/docker.md) | 画面なしの試験 | 画面なしの試験 | 画面なしの試験 |
+
+[インストーラの使い方](docs/installation/README.md)に各環境のコマンドとオプションをまとめています。SO-101 の把持デモとショベルカーは専用の手順を使います。
+
 ## クイックスタート
 
 Ubuntu 24.04 または macOS（Apple Silicon）で、Nova5 のデモを **MuJoCo Viewer** に表示します。画面のある端末で [OS ごとの前提パッケージ](docs/installation/standalone.md#1-ホストを準備する)を準備してください。ROS 2 と Docker は不要です。インストーラが Business Pack とモデルを取得し、機種ごとに構築します。
@@ -40,20 +54,11 @@ robot=nova5
 
 次回はリポジトリのルートで `./run.sh --robot nova5 start` を実行します。別の機種を試すには `robot=fr5` または `robot=so101` に変更し、構築から繰り返してください。[起動・状態確認・停止](docs/operation/README.md)
 
-## インストーラの対応範囲
-
-下表は DOBOT Nova5、FAIRINO FR5、SO-101 follower の3機種に共通です。各ガイドに前提条件とコマンドを掲載しています。
-
-| やりたいこと | 環境 | 使うコマンド |
-| --- | --- | --- |
-| [箱庭単体で動かす](docs/installation/standalone.md) | Ubuntu 24.04・macOS（Apple Silicon） | `install.sh`、`run.sh` |
-| [Windows で動かす](docs/installation/windows.md) | Windows x64・PowerShell | `install.ps1`、`run.ps1` |
-| [ROS 2 から操作する](docs/installation/ros2.md) | Ubuntu 24.04・Jazzy | `install.sh`、`run.sh` に `--ros2 jazzy` を指定 |
-| [コンテナ内で動作確認する](docs/installation/docker.md) | Linux・ローカル Docker Engine | `docker/arm.bash`（画面なし） |
+## 自動試験と ROS 2 連携
 
 **画面なしで自動確認する場合**は、構築時に `--headless` を付けます。たとえば `./install.sh --robot fr5 --headless` の後に `./test.sh --robot fr5 --smoke` を実行すると、動きを確認して自動で停止します。[CI の検証範囲](docs/development/ci.md)も参照してください。
 
-Nova5 は仮想 Dobot サービス、FR5 と SO-101 は topic で ROS 2 と連携します。Ubuntu ホストではシミュレータを起動した後、別端末で ROS 側の Bridge を起動します。
+[Ubuntu で ROS 2 Jazzy から操作する場合](docs/operation/ros2.md)は `install.sh` と `run.sh` に `--ros2 jazzy` を付け、シミュレータの起動後に別端末で ROS 側の Bridge を起動します。
 
 ## さらに試す
 

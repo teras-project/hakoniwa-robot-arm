@@ -17,6 +17,20 @@ Simulate robot arms with Hakoniwa and MuJoCo. Watch a joint trajectory, inspect 
   </tr>
 </table>
 
+## Supported robots and platforms
+
+Choose an [arm](docs/reference/robots.md) with `--robot` and follow the setup guide for your platform. Most guides are in Japanese.
+
+| Platform and setup | DOBOT Nova5<br>`nova5` | FAIRINO FR5<br>`fr5` | SO-101 follower<br>`so101` |
+| --- | :---: | :---: | :---: |
+| [Ubuntu 24.04](docs/installation/standalone.md#ubuntu-2404) | Standalone | Standalone | Standalone |
+| [macOS (Apple Silicon)](docs/installation/standalone.md#macosapple-silicon) | Standalone | Standalone | Standalone |
+| [Windows 11 x64 (PowerShell)](docs/installation/windows.md) | Standalone | Standalone | Standalone |
+| [Ubuntu 24.04 + ROS 2 Jazzy](docs/installation/ros2.md) | Virtual Dobot services | Topics | Topics |
+| [Linux + local Docker Engine](docs/installation/docker.md) | Headless test | Headless test | Headless test |
+
+See [installer commands and options](docs/installation/README.md) for each platform. The SO-101 pick-and-place demo and Excavator use separate setups.
+
 ## Quick start
 
 Run the Nova5 demo in **MuJoCo Viewer** on Ubuntu 24.04 or macOS (Apple Silicon). Use a machine with a display and install the [prerequisites for your OS](docs/installation/standalone.md#1-ホストを準備する). This demo runs without ROS 2 or Docker. The installer downloads the Business Pack and model, then builds the selected arm.
@@ -40,20 +54,11 @@ The arm follows a preset trajectory. When you finish watching, stop the simulato
 
 Next time, run `./run.sh --robot nova5 start` from the repository root. To try another arm, set `robot=fr5` or `robot=so101` and repeat the install and start commands. See [Simulator controls](docs/operation/README.md).
 
-## Installer support
-
-All four guides cover DOBOT Nova5, FAIRINO FR5 and SO-101 follower. Most detailed guides are in Japanese.
-
-| Goal | Environment | Commands |
-| --- | --- | --- |
-| [Run a standalone demo](docs/installation/standalone.md) | Ubuntu 24.04 or macOS (Apple Silicon) | `install.sh`, `run.sh` |
-| [Run on Windows](docs/installation/windows.md) | Windows x64, PowerShell | `install.ps1`, `run.ps1` |
-| [Control an arm from ROS 2](docs/installation/ros2.md) | Ubuntu 24.04 with Jazzy | Add `--ros2 jazzy` to `install.sh` and `run.sh` |
-| [Test inside a container](docs/installation/docker.md) | Linux with a local Docker Engine | `docker/arm.bash` (headless) |
+## Automated tests and ROS 2
 
 **For an automated motion check**, build with `--headless`. For example, run `./install.sh --robot fr5 --headless` followed by `./test.sh --robot fr5 --smoke`. The test checks motion and shuts down the simulator. See [CI coverage](docs/development/ci.md).
 
-With ROS 2 Jazzy on Ubuntu, Nova5 uses virtual Dobot services. FR5 and SO-101 use topics. Start the ROS bridge in a separate terminal after starting the simulator on the host.
+To [control the arm with ROS 2 Jazzy](docs/operation/ros2.md) on Ubuntu, add `--ros2 jazzy` to `install.sh` and `run.sh`, then start the ROS bridge in a separate terminal.
 
 ## Explore further
 
