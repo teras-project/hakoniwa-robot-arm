@@ -26,3 +26,5 @@ git ls-remote --exit-code https://github.com/hakoniwalab/hakoniwa-business-pack.
 2. 変更を検証用ブランチにコミットし、同じコミットを各機種につき2つの空の親ディレクトリに clone します。既存の取得先や生成先を指す環境変数を外し、各 clone で[箱庭単体の手順2と3](../installation/standalone.md#2-構築して確認する)を実行します。スモークテストは同一ホストで1つずつ実行してください。
 3. 同じ機種の2つの `standalone-versions.json` を `diff -u` で比較し、差分がないことを確認します。さらに同じ生成先で再インストールして、記録が変わらないことを確認します。
 4. 3機種で `doctor`、動作、停止が成功した組み合わせを更新用 PR にします。更新前後の SHA と試験結果を記載し、失敗した場合は従来の固定値で再現するかを切り分けます。
+
+[#36 の更新前の比較基準と候補 SHA](upstream-36.md)
