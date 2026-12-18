@@ -2,7 +2,7 @@ name: so101
 
 repo: https://github.com/TheRobotStudio/SO-ARM100.git
 branch: main
-revision: 7629d2ad9853d10fb903093a33ef6114099d97e5
+revision: 141aea7bcac2744d92998e30268c413202a56f96
 
 files:
   - LICENSE

@@ -9,8 +9,8 @@ goal:
 feasibility: {status: feasible, confidence: high}
 validation:
   status: verified
-  verified_at: 2026-08-25
-  summary: The pinned upstream MJCF, license, and thirteen STL meshes were fetched twice with identical materialized outputs and a generated SHA-256 checksum manifest.
+  verified_at: 2026-12-18
+  summary: Forge validated the follower joint limits and recorded the MJCF, license and eighteen STL meshes in the SHA-256 checksum manifest.
 
 foundation_contract:
   mode: not_required
