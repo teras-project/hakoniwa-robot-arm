@@ -2,7 +2,12 @@ name: ROS 2 Jazzy arms
 
 on:
   workflow_dispatch:
-  pull_request:
+  workflow_call:
+    inputs:
+      robots:
+        description: JSON array of arms selected for the pull request
+        type: string
+        required: true
   push:
     branches: [main]
   schedule:
@@ -23,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        robot: [nova5, fr5, so101]
+        robot: ${{ fromJSON(inputs.robots || '["nova5","fr5","so101"]') }}
     env:
       ROBOT: ${{ matrix.robot }}
       HAKONIWA_WORK_DIR: ${{ github.workspace }}/work-ros2/${{ matrix.robot }}

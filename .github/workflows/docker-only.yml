@@ -1,7 +1,12 @@
 name: Docker-only Jazzy arms
 
 on:
-  pull_request:
+  workflow_call:
+    inputs:
+      robots:
+        description: JSON array of arms selected for the pull request
+        type: string
+        required: true
   push:
     branches: [main]
   workflow_dispatch:
@@ -21,7 +26,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        robot: [nova5, fr5, so101]
+        robot: ${{ fromJSON(inputs.robots || '["nova5","fr5","so101"]') }}
     env:
       ROBOT: ${{ matrix.robot }}
       HAKONIWA_DOCKER_ROOT: ${{ github.workspace }}/work-docker-arms
