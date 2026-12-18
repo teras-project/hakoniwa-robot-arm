@@ -107,6 +107,17 @@ jobs:
       - name: Verify motion and shutdown
         timeout-minutes: 5
         run: .\test.ps1 --robot $env:ROBOT --smoke
+      - name: Start, inspect and stop the installed simulator
+        timeout-minutes: 3
+        run: |
+          .\run.ps1 --robot $env:ROBOT start
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $status = .\run.ps1 --robot $env:ROBOT status
+          if ($LASTEXITCODE -or -not ($status -match '"RUNNING"')) { throw "Expected RUNNING, got $status" }
+          .\run.ps1 --robot $env:ROBOT stop
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $status = .\run.ps1 --robot $env:ROBOT status
+          if ($LASTEXITCODE -or -not ($status -match '"TERMINATED"')) { throw "Expected TERMINATED, got $status" }
       - name: Stop any remaining test session
         if: (failure() || cancelled()) && env.HAKONIWA_WORK_DIR != ''
         timeout-minutes: 1
