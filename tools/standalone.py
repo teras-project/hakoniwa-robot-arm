@@ -19,6 +19,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 INSTALL = ".\\install.ps1" if sys.platform == "win32" else "./install.sh"
+RUN = ".\\run.ps1" if sys.platform == "win32" else "./run.sh"
 TEST = ".\\test.ps1" if sys.platform == "win32" else "./test.sh"
 ROBOTS = ("nova5", "fr5", "so101")
 COMPOSER = "hakoniwa-business-pack"
@@ -34,7 +35,15 @@ def arguments(argv=None):
         "--smoke", action="store_true", required=True, help="check headless motion and shutdown"
     )
     test.set_defaults(non_interactive=True, check=False)
-    for command in (install, test):
+    run = commands.add_parser(
+        "run",
+        prog=RUN,
+        description="Control the installed simulator. Start ROS nodes separately.",
+        epilog="Use the same --robot, --ros2 and HAKONIWA_WORK_DIR as the installation.",
+    )
+    run.add_argument("operation", choices=("start", "status", "stop"))
+    run.set_defaults(non_interactive=True, check=False)
+    for command in (install, test, run):
         command.add_argument("--robot", choices=ROBOTS, default="nova5", help="default: nova5")
         command.add_argument("--ros2", choices=["jazzy"], help="use the host ROS 2 integration")
     install.add_argument("--check", action="store_true", help="check host tools only (offline)")
@@ -250,14 +259,14 @@ class Installer:
             self.ros.prepare_sources()
         if self.report.is_file():
             self.check_previous_install()
-        elif self.args.action == "test":
+        elif self.args.action != "install":
             raise RuntimeError(
                 f"Missing {self.report}. Run {INSTALL} --robot {self.args.robot} --headless first."
             )
 
     def prepare_foundation(self, pins, composer):
         self.foundation = pins["foundation"]
-        self.check_receipts(required=self.args.action == "test")
+        self.check_receipts(required=self.args.action != "install")
         group = {COMPOSER: pins[COMPOSER], **self.foundation}
         override = composer["root"]["override_env"]
         self.composer = self.select_root(COMPOSER, override, group)
@@ -308,27 +317,68 @@ class Installer:
                 self.env[override] = str(path)
 
     def check_previous_install(self):
-        # Only FR5 retains its inputs on reinstall. Smoke never runs Forge.
-        if self.args.action != "test" and self.args.robot != "fr5":
+        # Only FR5 retains its inputs on reinstall. Tests and controls never run Forge.
+        if self.args.action == "install" and self.args.robot != "fr5":
             return
         installed = json.loads(self.report.read_text())
+        if self.args.action != "install":
+            self.check_identity(installed)
         if installed.get("model_source") != self.model:
             self.mismatch("model source", self.model, installed.get("model_source"))
-        if self.args.action != "test":
+        if self.args.action == "install":
             return
-        if installed.get("ros2") and not self.ros:
-            raise RuntimeError("Run ./test.sh against a standalone HAKONIWA_WORK_DIR.")
-        if installed.get("ros2") != self.args.ros2:
-            self.mismatch("ROS 2", self.args.ros2, installed.get("ros2"))
         # A different checkout may now match the Recipe while the binary
         # still belongs to an earlier installation.
-        if installed["robot"] != self.args.robot:
-            self.mismatch("installed robot", self.args.robot, installed["robot"])
         for name, (_, url, pin) in self.sources.items():
             expected = {"url": url, "revision": pin}
             actual = installed["repositories"].get(name)
             if actual != expected:
                 self.mismatch(f"{name} (installed)", expected, actual)
+
+    def check_identity(self, installed):
+        if not isinstance(installed, dict):
+            raise ValueError(f"Invalid installation report: {self.report}")
+        if installed.get("ros2") and not self.ros:
+            raise RuntimeError("Select a standalone HAKONIWA_WORK_DIR or specify --ros2 jazzy.")
+        if installed.get("robot") != self.args.robot:
+            self.mismatch("installed robot", self.args.robot, installed.get("robot"))
+        if installed.get("ros2") != self.args.ros2:
+            self.mismatch("ROS 2", self.args.ros2, installed.get("ros2"))
+
+    def control(self):
+        operation = self.args.operation
+        if not self.python.is_file() or not self.report.is_file():
+            ros = f" --ros2 {self.args.ros2}" if self.args.ros2 else ""
+            raise RuntimeError(
+                f"No installation in {self.work}. Run {INSTALL} --robot {self.args.robot}{ros} first."
+            )
+        if operation == "start":
+            self.prepare_sources()
+            if self.ros:
+                from recipe.ros2_smoke import validate_install
+
+                self.stage = "Check virtual ROS 2 configuration"
+                validate_install(self.ros, require_headless=False)
+            self.inside("Arm doctor", self.cli, "doctor")
+            self.inside("Start simulator", self.cli, "start")
+            return
+
+        # Allow stopping a session even if a checkout or pin changed since start.
+        # Use only the installed launcher and its own work directory.
+        self.stage = f"Simulator {operation}"
+        self.check_identity(json.loads(self.report.read_text()))
+        session = self.work / "recipes" / self.runtime.stem / "runtime/launcher-session.json"
+        if not session.is_file():
+            raise RuntimeError(f"No launcher session for {self.args.robot} in {self.work}.")
+        self.run(
+            self.python,
+            "-I",
+            "-B",
+            "-m",
+            "hakoniwa_pdu.apps.launcher.hako_launcher_ctl",
+            "terminate" if operation == "stop" else "status",
+            session,
+        )
 
     def load_yaml(self, *paths):
         return json.loads(
@@ -476,7 +526,9 @@ def main(argv=None):
         if args.ros2 and platform.system() != "Linux":
             raise RuntimeError("--ros2 jazzy requires an Ubuntu 24.04 host.")
         installer = Installer(args)
-        if args.action == "test":
+        if args.action == "run":
+            installer.control()
+        elif args.action == "test":
             if not installer.python.is_file():
                 ros = f" --ros2 {args.ros2}" if args.ros2 else ""
                 raise RuntimeError(f"Run {INSTALL} --robot {args.robot}{ros} --headless first.")
@@ -506,7 +558,10 @@ def main(argv=None):
     except (OSError, KeyError, ValueError, RuntimeError, subprocess.CalledProcessError) as exc:
         stage = installer.stage if installer else "setup"
         print(f"error: {stage}: {exc}", file=sys.stderr)
-        if not args.check:
+        if args.action == "run" and stage == "Start simulator":
+            ros = f" --ros2 {args.ros2}" if args.ros2 else ""
+            print(f"Check the session with {RUN} --robot {args.robot}{ros} status.", file=sys.stderr)
+        elif not args.check:
             print("Correct the error above and rerun the same command.", file=sys.stderr)
         return 1
     return 0

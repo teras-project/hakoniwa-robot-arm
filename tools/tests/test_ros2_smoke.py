@@ -161,3 +161,17 @@ def test_remap_uses_the_topic_resolved_by_the_bridge(topic):
 def test_readiness_timeout_names_missing_signal():
     with pytest.raises(TimeoutError, match="JointState"):
         motion.wait_until(Mock(), lambda: False, 0, "JointState")
+
+
+def test_viewer_allowed_only_for_manual_virtual_operation(nova):
+    path = nova.recipe / "config/launcher.json"
+    data = smoke.read(path)
+    data["assets"][0]["args"].remove("--no-viewer")
+    write(path, data)
+    smoke.validate_install(nova, require_headless=False)
+    with pytest.raises(RuntimeError, match="headless"):
+        smoke.validate_install(nova)
+    data["assets"][0]["args"][-1] = "other.json"
+    write(path, data)
+    with pytest.raises(RuntimeError, match="virtual RPC"):
+        smoke.validate_install(nova, require_headless=False)
