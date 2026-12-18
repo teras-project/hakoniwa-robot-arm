@@ -1,9 +1,8 @@
 #pragma once
 #include "servo_model.hpp"
 #include "runtime/source/command_source.hpp"
-#include "runtime/source/non_lockstep_request_queue.hpp"
 #include "runtime/controller/controller.hpp"
-#include "runtime/publisher/request_publisher.hpp"
+#include "runtime/publisher/state_publisher.hpp"
 #include "hakoniwa/pdu/rpc/rpc_service_helper.hpp"
 #include <chrono>
 #include <deque>
@@ -130,7 +129,6 @@ inline void observe(ServoModel& model, const rt::RobotState& state) {
 class DobotRpcChannel final {
 public:
     struct Reply {
-        std::uint64_t token;
         rpc::RpcMuxRequest request;
         int result;
         int transport_result_code;
@@ -152,7 +150,10 @@ public:
     std::optional<rpc::RpcMuxRequest> take() {
         std::lock_guard lock(mutex_);
         if (error_) std::rethrow_exception(error_);
-        return requests_.try_take();
+        if (requests_.empty()) return std::nullopt;
+        auto request = std::move(requests_.front());
+        requests_.pop_front();
+        return request;
     }
 
     void stage(std::uint64_t token, rpc::RpcMuxRequest request) {
@@ -164,25 +165,22 @@ public:
         auto request = pending_.find(token);
         if (request == pending_.end())
             throw std::runtime_error("Unknown Dobot RPC request token");
-        replies_.push_back({token, std::move(request->second), result,
+        replies_.push_back({std::move(request->second), result,
             rpc::HAKO_SERVICE_RESULT_CODE_OK});
         pending_.erase(request);
     }
 
-    void enqueue_rejection(std::uint64_t token, int result_code) {
-        auto request = pending_.find(token);
-        if (request == pending_.end())
-            throw std::runtime_error("Unknown Dobot RPC request token");
-        replies_.push_back({token, std::move(request->second), 0, result_code});
-        pending_.erase(request);
-    }
-
     void enqueue_invalid(rpc::RpcMuxRequest request) {
-        replies_.push_back({0, std::move(request), 0,
+        replies_.push_back({std::move(request), 0,
             rpc::HAKO_SERVICE_RESULT_CODE_INVALID});
     }
 
     std::deque<Reply> take_replies() {
+        // One poll per physics step. Only dispatch() moves an accepted
+        // request into replies_. Reject any input the controller did not see.
+        for (auto& [token, request] : pending_)
+            enqueue_invalid(std::move(request));
+        pending_.clear();
         std::deque<Reply> replies;
         replies.swap(replies_);
         return replies;
@@ -192,11 +190,11 @@ public:
 
     void cancel_outstanding() noexcept {
         try {
-            std::vector<rpc::RpcMuxRequest> requests;
+            std::deque<rpc::RpcMuxRequest> requests;
             {
                 std::lock_guard lock(mutex_);
                 ++generation_;
-                requests = requests_.drain();
+                requests.swap(requests_);
             }
             for (auto& [token, request] : pending_) {
                 (void)token;
@@ -239,9 +237,12 @@ private:
                 rpc::RpcMuxRequest incoming;
                 const auto event = server_.poll(incoming);
                 if (event == rpc::ServerEventType::REQUEST_CANCEL) {
-                    (void)requests_.remove_if([&](const auto& request) {
-                        return same_request(request, incoming);
-                    });
+                    {
+                        std::lock_guard lock(mutex_);
+                        std::erase_if(requests_, [&](const auto& request) {
+                            return same_request(request, incoming);
+                        });
+                    }
                     rpc::PduData reply;
                     if (!server_.create_reply_buffer(incoming, rpc::HAKO_SERVICE_STATUS_DONE,
                             rpc::HAKO_SERVICE_RESULT_CODE_CANCELED, reply)
@@ -253,7 +254,10 @@ private:
                     {
                         std::lock_guard lock(mutex_);
                         stale = generation != generation_;
-                        if (!stale) queued = requests_.try_push(incoming);
+                        if (!stale && requests_.size() < capacity) {
+                            requests_.push_back(std::move(incoming));
+                            queued = true;
+                        }
                     }
                     if (!queued) {
                         rpc::PduData reply;
@@ -277,7 +281,8 @@ private:
     std::jthread worker_;
     std::mutex mutex_;
     std::uint64_t generation_ {0};
-    rt::NonLockstepRequestQueue<rpc::RpcMuxRequest> requests_ {64};
+    static constexpr std::size_t capacity = 64;
+    std::deque<rpc::RpcMuxRequest> requests_;
     std::unordered_map<std::uint64_t, rpc::RpcMuxRequest> pending_;
     std::deque<Reply> replies_;
     std::exception_ptr error_;
@@ -475,40 +480,23 @@ private:
 };
 
 // Only the Publisher sends responses, after the Plant has produced the observed state.
-class DobotRpcPublisher final : public rt::IRequestPublisher {
+class DobotRpcPublisher final : public rt::IStatePublisher {
 public:
     DobotRpcPublisher(std::shared_ptr<ServoModel> model, std::shared_ptr<DobotRpcChannel> channel)
         : model_(std::move(model)), channel_(std::move(channel)) {}
     std::string_view id() const noexcept override { return "dobot-rpc-replies"; }
     void reset() noexcept override {}
     rt::ComponentStatus publish(const rt::RobotState& state,
-                                const rt::RuntimeStepContext&,
-                                const std::vector<rt::ProcessedInput>& inputs,
-                                const rt::ArbitrationResult& arbitration) noexcept override {
+                                const rt::RuntimeStepContext& context) noexcept override {
         try {
             observe(*model_, state);
-            for (const auto& input : inputs) {
-                if (input.metadata.source_id == "dobot-rpc"
-                    && input.delivery != rt::InputDelivery::Delivered) {
-                    channel_->enqueue_rejection(input.metadata.sequence,
-                        rpc::HAKO_SERVICE_RESULT_CODE_INVALID);
-                }
-            }
             for (auto& reply : channel_->take_replies()) {
                 if (reply.transport_result_code != rpc::HAKO_SERVICE_RESULT_CODE_OK) {
                     send_error(reply, reply.transport_result_code);
                     continue;
                 }
-                const auto input = std::find_if(inputs.begin(), inputs.end(),
-                    [&](const rt::ProcessedInput& value) {
-                        return value.metadata.source_id == "dobot-rpc"
-                            && value.metadata.sequence == reply.token;
-                    });
-                if (input == inputs.end()
-                    || input->delivery != rt::InputDelivery::Delivered
-                    || input->controller_statuses.size() != 1
-                    || !input->controller_statuses[0].can_produce_commands()
-                    || arbitration.selected_control_id != "dobot-servo") {
+                // Upstream publishes with the completed step's selection.
+                if (context.previous_selected_control_id != "dobot-servo") {
                     send_error(reply, rpc::HAKO_SERVICE_RESULT_CODE_ERROR);
                     continue;
                 }

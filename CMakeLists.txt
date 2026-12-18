@@ -42,39 +42,34 @@ endif()
 message(STATUS
     "Hakoniwa robot runtime root: ${HAKO_ROBOT_RUNTIME_SOURCE_DIR}")
 
-set(runtime_catalog "${HAKO_ROBOT_RUNTIME_SOURCE_DIR}/cmake/HakoniwaRobotRuntimeSources.cmake")
-if(EXISTS "${runtime_catalog}")
-    include("${runtime_catalog}")
-    set(arm_runtime_sources
-        ${HAKO_RUNTIME_ACTUATOR_LOOP_SOURCES}
-        ${HAKO_RUNTIME_ACTUATOR_COMPONENTS_SOURCES}
-        ${HAKO_RUNTIME_SCALAR_PDU_COMMAND_SOURCES}
-        ${HAKO_RUNTIME_HOLD_CONTROLLER_SOURCES}
-        ${HAKO_RUNTIME_MOBILE_BASE_STATE_SOURCES}
-    )
-    set(arm_endpoint_adapter_sources
-        ${HAKO_RUNTIME_ACTUATOR_PDU_SOURCES}
-        ${HAKO_RUNTIME_MOBILE_BASE_PDU_SOURCES}
-        ${HAKO_RUNTIME_ACKERMANN_STEP_READER_SOURCES}
-        ${HAKO_RUNTIME_PERSON_STEP_READER_SOURCES}
-    )
-    set(arm_hakoniwa_runner_sources
-        ${HAKO_RUNTIME_RUNNER_FACTORY_SOURCES}
-        ${HAKO_RUNTIME_LOCKSTEP_GATE_SOURCES}
-        ${HAKO_RUNTIME_HAKONIWA_ASSET_DRIVER_SOURCES}
-        ${HAKO_RUNTIME_HAKONIWA_RUNNER_SOURCES}
-        ${HAKO_RUNTIME_CORE_ASYNC_SERVER_SOURCES}
-    )
-    set(arm_manifest_factory_sources
-        ${HAKO_RUNTIME_MANIFEST_FACTORY_SOURCES}
-        ${HAKO_RUNTIME_ACTUATOR_MANIFEST_SOURCES}
-        ${HAKO_RUNTIME_MOBILE_BASE_MANIFEST_SOURCES}
-        ${HAKO_RUNTIME_ASYNC_PIPELINE_SOURCES}
-        ${HAKO_RUNTIME_ROBOT_PLUGIN_SOURCES}
-    )
-else()
-    include(cmake/DobotLegacySources.cmake)
-endif()
+include("${HAKO_ROBOT_RUNTIME_SOURCE_DIR}/cmake/HakoniwaRobotRuntimeSources.cmake")
+set(arm_runtime_sources
+    ${HAKO_RUNTIME_ACTUATOR_LOOP_SOURCES}
+    ${HAKO_RUNTIME_ACTUATOR_COMPONENTS_SOURCES}
+    ${HAKO_RUNTIME_SCALAR_PDU_COMMAND_SOURCES}
+    ${HAKO_RUNTIME_HOLD_CONTROLLER_SOURCES}
+    ${HAKO_RUNTIME_MOBILE_BASE_STATE_SOURCES}
+)
+set(arm_endpoint_adapter_sources
+    ${HAKO_RUNTIME_ACTUATOR_PDU_SOURCES}
+    ${HAKO_RUNTIME_MOBILE_BASE_PDU_SOURCES}
+    ${HAKO_RUNTIME_ACKERMANN_STEP_READER_SOURCES}
+    ${HAKO_RUNTIME_PERSON_STEP_READER_SOURCES}
+)
+set(arm_hakoniwa_runner_sources
+    ${HAKO_RUNTIME_RUNNER_FACTORY_SOURCES}
+    ${HAKO_RUNTIME_LOCKSTEP_GATE_SOURCES}
+    ${HAKO_RUNTIME_HAKONIWA_ASSET_DRIVER_SOURCES}
+    ${HAKO_RUNTIME_HAKONIWA_RUNNER_SOURCES}
+    ${HAKO_RUNTIME_CORE_ASYNC_SERVER_SOURCES}
+)
+set(arm_manifest_factory_sources
+    ${HAKO_RUNTIME_MANIFEST_FACTORY_SOURCES}
+    ${HAKO_RUNTIME_ACTUATOR_MANIFEST_SOURCES}
+    ${HAKO_RUNTIME_MOBILE_BASE_MANIFEST_SOURCES}
+    ${HAKO_RUNTIME_ASYNC_PIPELINE_SOURCES}
+    ${HAKO_RUNTIME_ROBOT_PLUGIN_SOURCES}
+)
 
 add_library(hako-robot-arm-runtime STATIC
     ${arm_runtime_sources}
@@ -93,8 +88,7 @@ target_include_directories(hako-robot-arm-runtime PUBLIC
 option(HAKO_ROBOT_ARM_CONTROLLER_PLUGIN "Build the Runtime controller plugin loader" OFF)
 if(HAKO_ROBOT_ARM_CONTROLLER_PLUGIN)
     target_sources(hako-robot-arm-runtime PRIVATE
-        ${arm_legacy_plugin_loader}
-        ${HAKO_ROBOT_RUNTIME_SRC_DIR}/runtime/controller/plugin_controller.cpp
+        ${HAKO_RUNTIME_CONTROLLER_PLUGIN_SOURCES}
     )
     # PUBLIC: the switch changes RuntimeDefinition, so every library that
     # sees it must be compiled with the same value.
@@ -460,13 +454,3 @@ add_subdirectory(
     apps
     "${CMAKE_CURRENT_BINARY_DIR}/robot-arm-apps"
 )
-
-if(BUILD_TESTING AND HAKO_ARM_ENABLE_DOBOT)
-    add_executable(test-runtime-extensions
-        "${HAKO_ROBOT_RUNTIME_SRC_DIR}/../tests/test_runtime_extensions.cpp")
-    target_compile_features(test-runtime-extensions PRIVATE cxx_std_20)
-    target_include_directories(test-runtime-extensions PRIVATE
-        "${HAKO_ROBOT_RUNTIME_SRC_DIR}")
-    target_link_libraries(test-runtime-extensions PRIVATE hako-robot-arm-runtime)
-    add_test(NAME runtime_extensions COMMAND test-runtime-extensions)
-endif()
