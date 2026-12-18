@@ -307,6 +307,8 @@ Neither OS needs ROS 2 or Docker. At the beginning of the setup procedure, choos
 
 #### Windows native: windows-host-standalone
 
+Use the [PowerShell installer and headless motion test](docs/procedures/windows-host-standalone/installer.md) for Nova5, FR5 or SO-101. To run the Viewer manually, follow these steps.
+
 1. [Windows native Hakoniwa-only setup](docs/procedures/windows-host-standalone/setup.md)
 2. [Windows native Hakoniwa-only build](docs/procedures/windows-host-standalone/build.md)
 3. [Windows native Hakoniwa-only start and check](docs/procedures/windows-host-standalone/operation.md)
