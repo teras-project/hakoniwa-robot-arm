@@ -17,19 +17,20 @@ Simulate robot arms with Hakoniwa and MuJoCo. Watch a joint trajectory, inspect 
   </tr>
 </table>
 
-## Supported robots and platforms
+## Robot models
 
-Choose an [arm](docs/reference/robots.md) with `--robot` and follow the setup guide for your platform. Most guides are in Japanese.
+- **DOBOT Nova5** (`--robot nova5`) — Six-axis arm with virtual Dobot services for ROS 2.
+- **FAIRINO FR5** (`--robot fr5`) — Six-axis arm with trajectory control over ROS 2 topics.
+- **SO-101 follower** (`--robot so101`) — Five arm joints and a gripper. The [pick-and-place demo](docs/examples/so101-grasp.md) uses a separate setup.
+- **MathScavator9000 Excavator** ([manual setup](docs/advanced/excavator/README.md)) — Six-wheel base and a four-joint arm. Digging is experimental.
 
-| Platform and setup | DOBOT Nova5<br>`nova5` | FAIRINO FR5<br>`fr5` | SO-101 follower<br>`so101` |
-| --- | :---: | :---: | :---: |
-| [Ubuntu 24.04](docs/installation/standalone.md#ubuntu-2404) | Standalone | Standalone | Standalone |
-| [macOS (Apple Silicon)](docs/installation/standalone.md#macosapple-silicon) | Standalone | Standalone | Standalone |
-| [Windows 11 x64 (PowerShell)](docs/installation/windows.md) | Standalone | Standalone | Standalone |
-| [Ubuntu 24.04 + ROS 2 Jazzy](docs/installation/ros2.md) | Virtual Dobot services | Topics | Topics |
-| [Linux + local Docker Engine](docs/installation/docker.md) | Headless test | Headless test | Headless test |
+## Platforms
 
-See [installer commands and options](docs/installation/README.md) for each platform. The SO-101 pick-and-place demo and Excavator use separate setups.
+The [installer](docs/installation/README.md) supports these configurations for [Nova5, FR5 and SO-101](docs/reference/robots.md). Most guides are in Japanese.
+
+- Standalone — [Ubuntu 24.04](docs/installation/standalone.md#ubuntu-2404), [macOS on Apple Silicon](docs/installation/standalone.md#macosapple-silicon) or [Windows 11 x64](docs/installation/windows.md)
+- ROS 2 — [Ubuntu 24.04 with Jazzy](docs/installation/ros2.md)
+- Headless container tests — [Linux with a local Docker Engine](docs/installation/docker.md)
 
 ## Quick start
 

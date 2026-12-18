@@ -17,19 +17,20 @@
   </tr>
 </table>
 
-## 対応機種とプラットフォーム
+## 対応機種
 
-`--robot` で[機種](docs/reference/robots.md)を指定します。プラットフォーム名から導入手順を開けます。
+- **DOBOT Nova5**（`--robot nova5`）— 6軸アーム。ROS 2 では仮想 Dobot サービスで操作
+- **FAIRINO FR5**（`--robot fr5`）— 6軸アーム。ROS 2 のトピックで関節軌道を指令
+- **SO-101 follower**（`--robot so101`）— アーム5軸とグリッパー。[把持デモ](docs/examples/so101-grasp.md)は別手順
+- **MathScavator9000 Excavator**（[手動構築](docs/advanced/excavator/README.md)）— 6輪の走行台車と4関節のアーム。掘削は実験的
 
-| プラットフォーム | DOBOT Nova5<br>`nova5` | FAIRINO FR5<br>`fr5` | SO-101 follower<br>`so101` |
-| --- | :---: | :---: | :---: |
-| [Ubuntu 24.04](docs/installation/standalone.md#ubuntu-2404) | 箱庭単体 | 箱庭単体 | 箱庭単体 |
-| [macOS（Apple Silicon）](docs/installation/standalone.md#macosapple-silicon) | 箱庭単体 | 箱庭単体 | 箱庭単体 |
-| [Windows 11 x64（PowerShell）](docs/installation/windows.md) | 箱庭単体 | 箱庭単体 | 箱庭単体 |
-| [Ubuntu 24.04 + ROS 2 Jazzy](docs/installation/ros2.md) | 仮想 Dobot サービス | トピック | トピック |
-| [Linux + ローカル Docker Engine](docs/installation/docker.md) | 画面なしの試験 | 画面なしの試験 | 画面なしの試験 |
+## 対応プラットフォーム
 
-[インストーラの使い方](docs/installation/README.md)に各環境のコマンドとオプションをまとめています。SO-101 の把持デモとショベルカーは専用の手順を使います。
+[Nova5・FR5・SO-101](docs/reference/robots.md) の3機種は、次の環境で[インストーラ](docs/installation/README.md)を使えます。
+
+- 箱庭単体 — [Ubuntu 24.04](docs/installation/standalone.md#ubuntu-2404)・[macOS（Apple Silicon）](docs/installation/standalone.md#macosapple-silicon)・[Windows 11 x64](docs/installation/windows.md)
+- ROS 2 連携 — [Ubuntu 24.04 + Jazzy](docs/installation/ros2.md)
+- 画面なしのコンテナ試験 — [Linux + ローカル Docker Engine](docs/installation/docker.md)
 
 ## クイックスタート
 
