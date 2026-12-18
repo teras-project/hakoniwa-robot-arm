@@ -53,6 +53,8 @@ robot=nova5
 ./run.sh --robot "$robot" status
 ```
 
+格子の床や柱などの周辺環境は既定で有効です。アームだけを表示するには、停止後に `./install.sh --robot nova5 --environment no` で再構築します。元に戻すには `--environment yes` を指定します。
+
 次回はリポジトリのルートで `./run.sh --robot nova5 start` を実行します。別の機種を試すには `robot=fr5` または `robot=so101` に変更し、構築から繰り返してください。[起動・状態確認・停止](docs/operation/README.md)
 
 ## 自動試験と ROS 2 連携
