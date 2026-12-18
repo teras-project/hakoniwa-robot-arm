@@ -3,11 +3,9 @@
 #include <cstdint>
 #include <string>
 
-#if defined(HAKO_ARM_ENABLE_DOBOT) && HAKO_ARM_ENABLE_DOBOT
 #include <functional>
-#include "runtime/runtime_factory.hpp"
-namespace hakoniwa::pdu { class Endpoint; }
-#endif
+#include <memory>
+#include "hakoniwa/robot_runtime/runner/runner.hpp"
 
 namespace hakoniwa::robot_arm::apps::common {
 
@@ -16,11 +14,8 @@ struct ManifestRuntimeAppConfig {
     std::string endpoint_name;
     bool viewer_enabled {true};
     std::uint64_t realtime_sync_cycle_msec {0};
-#if defined(HAKO_ARM_ENABLE_DOBOT) && HAKO_ARM_ENABLE_DOBOT
-    std::function<void(
-        ::hakoniwa::robot_runtime::runtime::RuntimeExtensions&,
-        ::hakoniwa::pdu::Endpoint&)> configure_runtime;
-#endif
+    std::function<std::unique_ptr<::hakoniwa::robot_runtime::runner::IRunner>(
+        const std::string&, const ManifestRuntimeAppConfig&)> create_runner;
 };
 
 [[nodiscard]] int run_manifest_runtime_app(

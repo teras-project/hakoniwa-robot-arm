@@ -63,7 +63,7 @@ ls -l "$DOBOT_WORK/dobot-services/dobot-services.json" \
 
 ## 3. Native 端末：RPC を Foundation に接続し専用 Asset を作る
 
-箱庭 Workspace の `python` が使える Native 端末で、各構成の `DOBOT_WORK` を設定します。ROS と Native の両生成物が見えていることを確認してください。`HAKONIWA_FOUNDATION_PREFIX` は `DOBOT_WORK/foundation/install` を使用します（`nova5.py build` が使用した Foundation prefix と同一）。Runtime と PDU-ROS は Dobot 対応版を使用します（[対応リビジョン](../../tools/dobot/versions.json)）。古い checkout で CMake が失敗した場合、勝手に他の checkout を切り替えず対応版を準備してください。
+箱庭 Workspace の `python` が使える Native 端末で、各構成の `DOBOT_WORK` を設定します。ROS と Native の両生成物が見えていることを確認してください。`HAKONIWA_FOUNDATION_PREFIX` は `DOBOT_WORK/foundation/install` を使用します（`nova5.py build` が使用した Foundation prefix と同一）。[共通 Runtime](../../versions/standalone.json) と [PDU-ROS の固定版](../../tools/dobot/versions.json) を使用します。古い checkout で CMake が失敗した場合、勝手に他の checkout を切り替えず対応版を準備してください。
 
 ```bash
 export HAKONIWA_FOUNDATION_PREFIX="$DOBOT_WORK/foundation/install"

@@ -204,6 +204,7 @@ def test_separate_profiles_and_pinned_sources(host, robot, monkeypatch, distro, 
     assert inst.env["HAKONIWA_ROS2_WS"] == str(inst.ros.workspace)
     assert inst.env["HAKONIWA_WORK_DIR"] == str(inst.work)
     pins = json.loads((TOOLS / "dobot/versions.json").read_text())
+    assert "hakoniwa-robot-runtime" not in pins
     assert "hakoniwa-pdu-endpoint" not in pins
     foundation = json.loads((TOOLS.parent / "versions/standalone.json").read_text())["foundation"]
     pins["hakoniwa-pdu-endpoint"] = foundation["hakoniwa-pdu-endpoint"]

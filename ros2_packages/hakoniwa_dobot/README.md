@@ -40,7 +40,7 @@ Ubuntu 24.04 では [Jazzy インストーラの手順](../../docs/installation/
 
 既定 launch は `virtual` です。`real`／`both` を使う場合は[実機追加手順](../../docs/advanced/real-robot.md)に従い、初期姿勢と安全手段を確認してください。仮想 `MovL` や論理 `DO` の性質を実機の安全性・等価性とみなさないでください。MoveIt および13サービス以外の公式 API は検証対象外です。
 
-Runtime 拡張 API は[上流 PR #29](https://github.com/hakoniwalab/hakoniwa-robot-runtime/pull/29)で未マージのため、Nova5 の ROS 2 インストーラが[対応リビジョン](../../tools/dobot/versions.json)の fork commit を固定します。公式 Dobot ソースは変更しません。
+Dobot 仮想サービスは [3機種共通の Runtime](../../versions/standalone.json) に TCP の要求処理を接続します。[移行試験と構成](../../docs/development/dobot-service-plugin.md)も参照してください。公式 Dobot ソースは変更しません。
 
 ## 検証済みと未検証
 

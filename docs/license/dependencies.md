@@ -13,7 +13,7 @@
 | [`hakoniwa-pdu-endpoint`](https://github.com/hakoniwalab/hakoniwa-pdu-endpoint) | SHM／TCP Endpoint、Python binding | FoundationとROS 2 workspace | MIT | Foundation receipt。ROS 2側は`tools/recipe/ros2_workspace.py`の`SOURCES` |
 | [`hakoniwa-pdu-bridge-core`](https://github.com/hakoniwalab/hakoniwa-pdu-bridge-core) | SHMとTCPのBridge | Foundation | MIT | Business PackのFoundation解決結果 |
 | [`hakoniwa-pdu-python`](https://github.com/hakoniwalab/hakoniwa-pdu-python) | Python PDU API、Launcher | FoundationとROS 2 workspace | MIT | Runtime Recipeは`>=1.6.5`、ROS 2 Recipeは`hakoniwa-pdu==1.6.9` |
-| [`hakoniwa-robot-runtime`](https://github.com/hakoniwalab/hakoniwa-robot-runtime) | Manifest駆動Robot Runtime | C++ build | MIT | `versions/standalone.json`。Nova5 の ROS 2 構成のみ [fork](https://github.com/teras-project/hakoniwa-robot-runtime) を使用 |
+| [`hakoniwa-robot-runtime`](https://github.com/hakoniwalab/hakoniwa-robot-runtime) | Manifest駆動Robot Runtime | C++ build | MIT | `versions/standalone.json`（全機種と Dobot 仮想サービス共通） |
 | [`hakoniwa-mujoco-robots`](https://github.com/hakoniwalab/hakoniwa-mujoco-robots) | MuJoCo共通実装とViewer | ForgeとC++ build | MIT | 各Model／Runtime Recipeの固定revision |
 | [`hakoniwa-mbody-registry`](https://github.com/hakoniwalab/hakoniwa-mbody-registry) | URDF／MJCF変換ツール | Model Forge | MIT | Model Forge Recipeの固定revision |
 | [`hakoniwa-pdu-ros`](https://github.com/hakoniwalab/hakoniwa-pdu-ros) | ROS 2 topicとPDUの変換 | ROS 2 workspace | MIT | `tools/recipe/ros2_workspace.py`の`SOURCES` |

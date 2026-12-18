@@ -16,24 +16,6 @@
 namespace hakoniwa::robot_arm::apps::common {
 namespace {
 
-struct ViewerState {
-    mjData* data;
-    std::mutex& mutex;
-};
-
-template<class Runner>
-ViewerState viewer_state(Runner& runner)
-{
-    // Camera-capable runners expose a separate snapshot so the rendering
-    // thread never waits for a physics step that needs it to draw a frame.
-    if constexpr (requires { runner.view_data(); runner.view_mutex(); }) {
-        return {runner.view_data(), runner.view_mutex()};
-    } else {
-        // The Nova5 Dobot revision predates the camera and snapshot APIs.
-        return {runner.data(), runner.model_mutex()};
-    }
-}
-
 void print_viewer_help()
 {
     std::cout
@@ -54,20 +36,10 @@ int run_manifest_runtime_app(
 {
     std::unique_ptr<::hakoniwa::robot_runtime::runner::IRunner> runtime_runner;
     try {
-#if defined(HAKO_ARM_ENABLE_DOBOT) && HAKO_ARM_ENABLE_DOBOT
-        ::hakoniwa::robot_runtime::factory::ManifestFactoryConfig factory_config;
-        factory_config.asset_name = config.asset_name;
-        factory_config.endpoint_name = config.endpoint_name;
-        factory_config.realtime_sync_cycle_msec = config.realtime_sync_cycle_msec;
-        factory_config.configure_runtime = config.configure_runtime;
-        runtime_runner =
-            ::hakoniwa::robot_runtime::factory::ManifestFactory::create(
-                manifest_path,
-                std::move(factory_config));
-#else
-        runtime_runner = ::hakoniwa::robot_runtime::factory::ManifestFactory::create(
-            manifest_path, {config.asset_name, config.endpoint_name, config.realtime_sync_cycle_msec});
-#endif
+        runtime_runner = config.create_runner
+            ? config.create_runner(manifest_path, config)
+            : ::hakoniwa::robot_runtime::factory::ManifestFactory::create(
+                manifest_path, {config.asset_name, config.endpoint_name, config.realtime_sync_cycle_msec});
     } catch (const std::exception& error) {
         std::cerr << "[ERROR] Failed to create Runtime from manifest: "
                   << error.what() << std::endl;
@@ -82,12 +54,11 @@ int run_manifest_runtime_app(
     if (config.viewer_enabled) {
         print_viewer_help();
         try {
-            const auto view = viewer_state(*runtime_runner);
             run_mujoco_viewer(
                 runtime_runner->model(),
-                view.data,
+                runtime_runner->view_data(),
                 runtime_runner->running(),
-                view.mutex,
+                runtime_runner->view_mutex(),
                 {
                     [&runtime_runner]() { runtime_runner->request_stop(); },
                     [&runtime_runner]() { runtime_runner->toggle_pause(); },

@@ -26,7 +26,7 @@ g++ -std=c++20 -I. -I"$rt/include" -I"$rt/src" \
 | Stop | 15° で停止し、待機中の指令も破棄して位置を保持 |
 | キャンセル | 試験専用の保留要求を取り消し、Canceled 応答後に同じサービスで再受付 |
 
-## 本移行での対応
+## 試験で確認したプラグインの役割
 
 | fork での役割 | 上流での対応 |
 | --- | --- |
@@ -36,4 +36,12 @@ g++ -std=c++20 -I. -I"$rt/include" -I"$rt/src" \
 
 [上流の実装](https://github.com/hakoniwalab/hakoniwa-robot-runtime/blob/d94af22ef81b8dae52b8094518146673a6846d06/src/runtime/service/async_service_pipeline.cpp) は同じサービスで応答待ちの間に次の要求が届くとエラーにします。受理済みの動作を中断するには Stop を使います。未完了の RPC のキャンセルとは区別します。
 
-[本移行](https://github.com/teras-project/hakoniwa-robot-arm/issues/64) では Dobot 専用構成から競合する手動・軌道制御を外し、同時要求時の Stop の優先、生成した PDU のサイズと要求 ID、Core と ROS ブリッジの通信経路を検証します。実際のサービス定義・共有ライブラリの読み込み、物理的な追従と停止はこの試験の対象外です。
+## TCP 版での採用方法
+
+上流の ManifestFactory はサービスの通信に Core の共有メモリを使います。別ホストや Docker からも利用できるように、[Dobot の実行ファイル](../../apps/dobot/main.cpp) は同じ上流 Runtime の `RobotServiceComponents` に TCP 用の入力、制御器、応答処理を登録します。この構成では外部プラグインをロードしません。
+
+- `DobotRpcChannel` は受信スレッドとシミュレーションの間に最大64件の要求を保持します。リセットとキャンセルにも同じロックを使い、ネットワークへの送信中はロックを解放します。
+- `DobotRpcSource` は1ステップに1件を処理し、要求を連番で管理します。手動・軌道制御は登録せず、関節ごとの直接指令も購読しません。MovJ を受理した後は ServoModel が指令を順番に実行します。
+- `DobotRpcPublisher` は物理更新後の `IStatePublisher` です。完了したステップで Dobot の制御が選択されたことを確認し、元の TCP 要求に応答します。GetAngle は更新後の実測値を返します。
+
+実際の通信と物理モデルは [ROS 2 のインストールと試験](../installation/ros2.md)で確認します。

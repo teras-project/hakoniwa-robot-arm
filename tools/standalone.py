@@ -334,11 +334,6 @@ class Installer:
                 self.validate_pin(name, pin)
                 if source.get("revision") not in (None, "main", pin):
                     self.mismatch(name, pin, source["revision"])
-                if name == RUNTIME and self.ros and self.ros.dobot:
-                    # Only the Nova5 ROS profile needs configure_runtime until #64.
-                    source = self.ros.dobot_runtime()
-                    pin = source["revision"]
-                    self.validate_pin(name, pin)
                 if name in self.sources:
                     if self.sources[name][1:] != (source["url"], pin):
                         self.mismatch(name, self.sources[name][1:], (source["url"], pin))

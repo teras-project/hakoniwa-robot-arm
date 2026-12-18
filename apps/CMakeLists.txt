@@ -129,7 +129,7 @@ if(HAKO_ARM_ENABLE_DOBOT)
     find_package(hakoniwa_pdu_rpc CONFIG REQUIRED)
     add_executable(robot-arm-dobot-asset dobot/main.cpp common/manifest_runtime_app.cpp common/mujoco_viewer.cpp)
     target_compile_features(robot-arm-dobot-asset PRIVATE cxx_std_20)
-    target_compile_definitions(robot-arm-dobot-asset PRIVATE HAKO_ARM_ENABLE_DOBOT=1 HAKO_ARM_ENABLE_VIEWER=$<BOOL:${HAKO_ARM_ENABLE_VIEWER}>)
+    target_compile_definitions(robot-arm-dobot-asset PRIVATE HAKO_ARM_ENABLE_VIEWER=$<BOOL:${HAKO_ARM_ENABLE_VIEWER}>)
     target_include_directories(robot-arm-dobot-asset PRIVATE
         common "${HAKO_ROBOT_RUNTIME_SRC_DIR}" "${HAKO_DOBOT_PDU_DIR}/pdu/types"
         "${HAKO_MUJOCO_ROBOTS_PROJECT_ROOT}/src" "${HAKO_MUJOCO_ROBOTS_PROJECT_ROOT}/include")
