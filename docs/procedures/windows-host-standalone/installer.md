@@ -1,6 +1,6 @@
 # Windows x64 でロボットアームを自動構築する
 
-Windows 11 x64 の PowerShell から Nova5、FR5、SO-101 のいずれかを選び、箱庭単体で実行します。WSL、Docker、ROS 2 は使いません。Viewer を使った手動の操作は [セットアップ](setup.md) から始めてください。
+Windows 11 x64 の PowerShell から Nova5、FR5、SO-101 のいずれかを選び、箱庭単体で実行します。WSL、Docker、ROS 2 は使いません。Viewer でデモを見るには、開発環境を準備してから [run.ps1 の操作手順](../run.md)に進みます。
 
 ## 1. 開発環境を準備する
 
