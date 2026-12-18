@@ -480,3 +480,101 @@ def test_native_and_python_mujoco_must_match(pinned_workspace, monkeypatch, syst
         installer.verify_mujoco()
     installed = linked
     assert installer.verify_mujoco() == linked
+
+
+def test_windows_requires_explicit_vcpkg(workspace, monkeypatch):
+    import standalone_windows as windows
+
+    root = workspace / "vcpkg"
+    monkeypatch.delenv("VCPKG_ROOT", raising=False)
+    with pytest.raises(RuntimeError, match="VCPKG_ROOT"):
+        windows.check_vcpkg()
+    monkeypatch.setenv("VCPKG_ROOT", str(root))
+    for file in ("vcpkg.exe", "scripts/buildsystems/vcpkg.cmake"):
+        path = root / file
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+    with pytest.raises(RuntimeError, match="boost-asio:x64-windows.*glfw3:x64-windows"):
+        windows.check_vcpkg()
+    for header in ("boost/asio.hpp", "boost/beast.hpp", "GLFW/glfw3.h"):
+        path = root / "installed/x64-windows/include" / header
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+    assert windows.check_vcpkg() == root
+
+
+@pytest.mark.parametrize("robot", cli.ROBOTS)
+def test_windows_install_registers_toolchain_first(robot, monkeypatch):
+    monkeypatch.setenv("VisualStudioVersion", "18.0")
+    monkeypatch.setattr(cli.platform, "system", lambda: "Windows")
+    install = cli.Installer(cli.arguments(["install", "--robot", robot, "--headless"]))
+    install.vcpkg = Path("vcpkg")
+    calls = []
+    monkeypatch.setattr(install, "run", lambda *cmd: calls.append(cmd))
+    monkeypatch.setattr(install, "record_versions", lambda: None)
+    install.install()
+    assert calls[0] == (
+        sys.executable,
+        install.composer / "tools/foundation.py",
+        "toolchain",
+        "--recipe-id",
+        f"{robot}-joint-trajectory-control",
+        "--vcpkg-root",
+        install.vcpkg,
+    )
+    assert install.python == install.work / "foundation/install/python/Scripts/python.exe"
+    assert calls[-1][4] == install.python
+    assert install.env["CMAKE_GENERATOR"] == "Visual Studio 18 2026"
+    data = yaml.safe_load(install.runtime.read_text())
+    capabilities = data["foundation_requirements"]["hakoniwa-core-pro"]["capabilities"]
+    assert capabilities["callback_assets_shared"] and capabilities["core_shared"]
+
+
+def test_windows_checks_executable_import_and_local_dll(tmp_path):
+    import standalone_windows as windows
+
+    binary = tmp_path / "robot-arm-hakoniwa-asset.exe"
+    dll = binary.with_name("mujoco.dll")
+    imports = "other_mujoco.dll"
+
+    def run(*cmd, capture):
+        assert capture
+        if cmd[0] == "dumpbin.exe":
+            assert cmd[-1] == binary
+            return imports
+        assert cmd[-1] == dll and "mj_versionString" in cmd[-2]
+        return "3.16.0\n"
+
+    with pytest.raises(RuntimeError, match="does not import"):
+        windows.mujoco_version(binary, run)
+    imports = "    MUJOCO.dll\r\n"
+    with pytest.raises(RuntimeError, match="Missing runtime DLL"):
+        windows.mujoco_version(binary, run)
+    dll.touch()
+    assert windows.mujoco_version(binary, run) == "3.16.0"
+
+
+def test_windows_preflight_preserves_existing_toolchain(workspace, monkeypatch):
+    import standalone_windows as windows
+
+    monkeypatch.setattr(windows.sysconfig, "get_platform", lambda: "win-amd64")
+    monkeypatch.setattr(windows.sysconfig, "get_path", lambda name: str(workspace))
+    (workspace / "Python.h").touch()
+    monkeypatch.setattr(windows.shutil, "which", lambda name: name)
+    monkeypatch.setattr(windows.subprocess, "check_output", lambda *a, **kw: "cmake version 3.31")
+    monkeypatch.setattr(windows, "check_vcpkg", lambda: workspace / "vcpkg")
+    monkeypatch.setenv("VSCMD_ARG_TGT_ARCH", "x86")
+    with pytest.raises(RuntimeError, match="Developer PowerShell"):
+        windows.check_host(workspace)
+    monkeypatch.setenv("VSCMD_ARG_TGT_ARCH", "x64")
+    monkeypatch.setenv("VisualStudioVersion", "18.0")
+    with pytest.raises(RuntimeError, match="CMake >= 4.2"):
+        windows.check_host(workspace)
+    monkeypatch.setenv("VisualStudioVersion", "17.0")
+    assert windows.check_host(workspace) == workspace / "vcpkg"
+    config = workspace / "foundation/config/toolchain.json"
+    original = {"schema_version": 1, "vcpkg_root": str(workspace / "other")}
+    write_json(config, original)
+    with pytest.raises(RuntimeError, match="HAKONIWA_WORK_DIR"):
+        windows.check_host(workspace)
+    assert json.loads(config.read_text()) == original

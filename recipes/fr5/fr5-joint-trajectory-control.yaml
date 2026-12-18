@@ -98,6 +98,8 @@ foundation_requirements:
       shared_memory: true
       hako_cmd: true
       python_binding: true
+      callback_assets_shared: true
+      core_shared: true
   hakoniwa-pdu-endpoint:
     capabilities:
       hakoniwa_core: true
