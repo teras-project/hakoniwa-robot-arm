@@ -83,11 +83,69 @@ def test_checks_are_offline_and_invalid_id_is_rejected(workspace, monkeypatch):
 
 
 def test_missing_prerequisite_is_actionable(workspace, monkeypatch, capsys):
+    monkeypatch.setattr(cli.platform, "system", lambda: "Linux")
     monkeypatch.setattr(cli.shutil, "which", lambda name: None)
     assert cli.main(["install", "--check"]) == 1
     error = capsys.readouterr().err
     assert "apt install" in error and "ruby" in error
     assert not (workspace.parent / "hakoniwa-business-pack").exists()
+
+
+@pytest.mark.parametrize("action", ["install", "test"])
+def test_macos_bootstrap_uses_homebrew_prefix(tmp_path, monkeypatch, action):
+    prefix = tmp_path / "custom brew"
+    tools = prefix / "bin"
+    python = prefix / "opt/python@3.12/bin/python3.12"
+    ruby = prefix / "opt/ruby/bin/ruby"
+
+    def stub(path, body):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("#!/bin/bash\n" + body + "\n")
+        path.chmod(0o755)
+
+    stub(tools / "uname", "echo Darwin")
+    stub(tools / "brew", '[[ "$*" == --prefix ]] && echo "$PREFIX"')
+    monkeypatch.setenv("PREFIX", str(prefix))
+    monkeypatch.setenv("PATH", f"{tools}:/usr/bin:/bin")
+    monkeypatch.setenv("CMAKE_PREFIX_PATH", "/existing")
+    script = TOOLS.parent / f"{action}.sh"
+    stub(tools / "xcode-select", "exit 1")
+    out = subprocess.run([script], capture_output=True, text=True)
+    assert out.returncode and "xcode-select --install" in out.stderr
+    stub(tools / "xcode-select", "exit 0")
+    out = subprocess.run([script], capture_output=True, text=True)
+    assert out.returncode and "brew install python@3.12 ruby" in out.stderr
+    stub(ruby, "exit 0")
+    stub(python, 'echo "$4"; command -v ruby; echo "$CMAKE_PREFIX_PATH"')
+    output = subprocess.check_output([script], text=True)
+    assert output.splitlines() == [
+        action,
+        str(ruby),
+        f"{prefix}/opt/boost:{prefix}/opt/glfw:/existing",
+    ]
+
+
+def test_macos_prerequisites(workspace, monkeypatch, capsys):
+    monkeypatch.setattr(cli.platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(cli.platform, "machine", lambda: "x86_64")
+    assert cli.main(["install", "--check"]) == 1
+    assert "arm64" in capsys.readouterr().err
+    monkeypatch.setattr(cli.platform, "machine", lambda: "arm64")
+    assert cli.main(["install", "--check", "--ros2", "jazzy"]) == 1
+    assert "Ubuntu 24.04" in capsys.readouterr().err
+    monkeypatch.setattr(cli.shutil, "which", lambda name: name if name != "readelf" else None)
+    monkeypatch.setattr(cli.subprocess, "check_output", lambda *a, **kw: "cmake version 3.30")
+    headers = []
+
+    def probe(cmd, *, input, **kwargs):
+        headers.append(input.strip())
+        return subprocess.CompletedProcess(cmd, int("GLFW" in input))
+
+    monkeypatch.setattr(cli.subprocess, "run", probe)
+    assert cli.main(["install", "--check"]) == 1
+    assert "#include <OpenGL/gl.h>" in headers
+    assert "brew install glfw" in capsys.readouterr().err
+    assert list(workspace.parent.iterdir()) == [workspace]
 
 
 @pytest.mark.parametrize("robot", cli.ROBOTS)
@@ -396,14 +454,18 @@ def test_runtime_must_be_pinned(pinned_workspace):
         installer.prepare_sources()
 
 
-def test_native_and_python_mujoco_must_match(pinned_workspace, monkeypatch):
+@pytest.mark.parametrize("system", ["Linux", "Darwin"])
+def test_native_and_python_mujoco_must_match(pinned_workspace, monkeypatch, system):
+    monkeypatch.setattr(cli.platform, "system", lambda: system)
     installer, upstream, pin = pinned_workspace
     installer.sources["hakoniwa-mujoco-robots"] = (upstream, str(upstream), pin)
     linked = "3.15.0"
     installed = "3.15.1"
 
     def run(*cmd, capture):
-        if cmd[0] == "readelf":
+        if system == "Darwin" and cmd[:2] == ("otool", "-L"):
+            return f"\t@rpath/mujoco.framework/Versions/A/libmujoco.{linked}.dylib (compatibility version 1.0.0)"
+        if system == "Linux" and cmd[:2] == ("readelf", "-d"):
             return f"Shared library: [libmujoco.so.{linked}]"
         assert cmd[0] == installer.python
         return installed

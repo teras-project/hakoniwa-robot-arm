@@ -44,33 +44,33 @@ def arguments(argv=None):
 
 
 def check_host():
-    if platform.system() != "Linux" or sys.version_info[:2] != (3, 12):
-        raise RuntimeError("Use Ubuntu 24.04 with Python 3.12 for this installer.")
-    missing = set()
-    for command, package in (
-        ("git", "git"),
-        ("ruby", "ruby"),
-        ("cmake", "cmake"),
-        ("cc", "build-essential"),
-        ("c++", "build-essential"),
-        ("make", "build-essential"),
-        ("readelf", "binutils"),
-    ):
-        if not shutil.which(command):
-            missing.add(package)
+    system = platform.system()
+    mac = system == "Darwin"
+    if system not in ("Linux", "Darwin") or sys.version_info[:2] != (3, 12):
+        raise RuntimeError("Use Ubuntu 24.04 or macOS (Apple Silicon) with CPython 3.12.")
+    if mac and platform.machine() != "arm64":
+        raise RuntimeError("Use native arm64 Python on Apple Silicon (disable Rosetta).")
+    missing = {cmd for cmd in ("git", "ruby", "cmake") if not shutil.which(cmd)}
+    build_tools = ("cc", "c++", "make", "otool") if mac else ("cc", "c++", "make")
+    if any(not shutil.which(cmd) for cmd in build_tools):
+        if mac:
+            raise RuntimeError("Check Xcode Command Line Tools with xcode-select --install.")
+        missing.add("build-essential")
+    if not mac and not shutil.which("readelf"):
+        missing.add("binutils")
     if "cmake" not in missing:
         version = subprocess.check_output(["cmake", "--version"], text=True).split()[2]
         if tuple(map(int, version.split(".")[:2])) < (3, 21):
             raise RuntimeError(f"CMake >= 3.21 required (found {version}).")
     if not all(importlib.util.find_spec(module) for module in ("venv", "ensurepip")):
-        missing.add("python3.12-venv")
+        missing.add("python@3.12" if mac else "python3.12-venv")
     if not (Path(sysconfig.get_path("include")) / "Python.h").is_file():
-        missing.add("python3.12-dev")
+        missing.add("python@3.12" if mac else "python3.12-dev")
     if shutil.which("c++"):
         for header, package in (
-            ("boost/version.hpp", "libboost-dev"),
-            ("GL/gl.h", "libgl1-mesa-dev"),
-            ("GLFW/glfw3.h", "libglfw3-dev"),
+            ("boost/version.hpp", "boost" if mac else "libboost-dev"),
+            ("OpenGL/gl.h", "Xcode") if mac else ("GL/gl.h", "libgl1-mesa-dev"),
+            ("GLFW/glfw3.h", "glfw" if mac else "libglfw3-dev"),
         ):
             probe = subprocess.run(
                 ["c++", "-E", "-x", "c++", "-"],
@@ -80,11 +80,16 @@ def check_host():
             )
             if probe.returncode:
                 missing.add(package)
-    if missing:
+    if "Xcode" in missing:
         raise RuntimeError(
-            "Missing host prerequisites. Run sudo apt install " + " ".join(sorted(missing))
+            "Check the macOS SDK and Xcode Command Line Tools (xcode-select --install)."
         )
-    print("[OK] Ubuntu host prerequisites")
+    if missing:
+        install = "brew install" if mac else "sudo apt install"
+        raise RuntimeError(
+            f"Missing host prerequisites. Run {install} " + " ".join(sorted(missing))
+        )
+    print("[OK] host prerequisites:", platform.platform(), platform.machine())
 
 
 def path_from_env(key, default):
@@ -360,8 +365,12 @@ class Installer:
             "robot-arm-dobot-asset" if self.ros and self.ros.dobot else "robot-arm-hakoniwa-asset"
         )
         binary = self.work / "recipes" / self.runtime.stem / "build/bin" / target
-        dynamic = self.run("readelf", "-d", binary, capture=True)
-        linked = re.search(r"\[libmujoco\.so\.([^\]]+)\]", dynamic)
+        if platform.system() == "Darwin":
+            dynamic = self.run("otool", "-L", binary, capture=True)
+            linked = re.search(r"(?:/|\s)libmujoco\.([0-9.]+)\.dylib\s", dynamic)
+        else:
+            dynamic = self.run("readelf", "-d", binary, capture=True)
+            linked = re.search(r"\[libmujoco\.so\.([^\]]+)\]", dynamic)
         actual = linked.group(1) if linked else "no versioned libmujoco"
         if actual != mujoco:
             self.mismatch("linked MuJoCo", mujoco, actual)
@@ -438,6 +447,8 @@ def main(argv=None):
     args = arguments(argv)
     installer = None
     try:
+        if args.ros2 and platform.system() != "Linux":
+            raise RuntimeError("--ros2 jazzy requires an Ubuntu 24.04 host.")
         installer = Installer(args)
         if args.action == "test":
             if not installer.python.is_file():
