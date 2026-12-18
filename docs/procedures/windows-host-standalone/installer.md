@@ -1,6 +1,6 @@
 # Windows x64 でロボットアームを自動構築する
 
-Windows 11 x64 の PowerShell から Nova5、FR5、SO-101 のいずれかを選び、箱庭単体で実行します。WSL、Docker、ROS 2 は使いません。Viewer でデモを見るには、開発環境を準備してから [run.ps1 の操作手順](../run.md)に進みます。
+Windows 11 x64 の PowerShell から Nova5、FR5、SO-101 のいずれかを選び、箱庭単体で実行します。WSL、Docker、ROS 2 は使いません。[コマンド一覧](../README.md)も参照してください。
 
 ## 1. 開発環境を準備する
 
@@ -23,13 +23,32 @@ $env:VCPKG_ROOT = 'C:\vcpkg'
 & "$env:VCPKG_ROOT\vcpkg.exe" install boost-asio:x64-windows boost-beast:x64-windows glfw3:x64-windows
 ```
 
-## 2. 構築して動作を確認する
+## 2. リポジトリを取得して前提条件を確認する
+
+既に clone してある場合はリポジトリのルートに移動し、機種の指定から実行してください。
 
 ```powershell
 git clone https://github.com/teras-project/hakoniwa-robot-arm.git C:\h\hakoniwa-robot-arm
 Set-Location C:\h\hakoniwa-robot-arm
 $robot = 'nova5'  # nova5 / fr5 / so101
 .\install.ps1 --robot $robot --check
+```
+
+## 3. Viewer または画面なしの試験を選ぶ
+
+### Viewer を使う
+
+```powershell
+.\install.ps1 --robot $robot
+.\run.ps1 --robot $robot start
+.\run.ps1 --robot $robot status
+```
+
+`RUNNING` を確認し、見終わったら `.\run.ps1 --robot $robot stop` で停止してください。次回は [run.ps1 の操作手順](../run.md)で再開できます。
+
+### 画面なしで自動試験する
+
+```powershell
 .\install.ps1 --robot $robot --headless --non-interactive
 .\test.ps1 --robot $robot --smoke
 ```
@@ -42,7 +61,7 @@ $robot = 'nova5'  # nova5 / fr5 / so101
 
 ## 自動検証の範囲
 
-[Windows standalone arms](../../../.github/workflows/windows.yml) で Windows Server 2025 x64 のクリーンな runner を機種ごとに割り当てます。上記の構築を2回実行し、`standalone-versions.json` が一致することを確認してから動作試験を行います。OS、CPU、開発ツールのバージョンと構築結果は各ジョブのログに記録します。失敗時は `windows-<robot>-diagnostics` に生成済みの検証記録と動作ログを7日間保存します。
+[Windows standalone arms](../../../.github/workflows/windows.yml) で Windows Server 2025 x64 のクリーンな runner を機種ごとに割り当てます。画面なしの構築を2回実行し、`standalone-versions.json` が一致することを確認してから動作試験と `run.ps1` による起動・状態確認・停止を行います。OS、CPU、開発ツールのバージョンと構築結果は各ジョブのログに記録します。失敗時は `windows-<robot>-diagnostics` に生成済みの検証記録と動作ログを7日間保存します。
 
 ### 検証した環境
 
