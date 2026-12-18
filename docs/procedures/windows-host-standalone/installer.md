@@ -42,4 +42,17 @@ $robot = 'nova5'  # nova5 / fr5 / so101
 
 ## 自動検証の範囲
 
-[Windows standalone arms](../../../.github/workflows/windows.yml) で Windows Server 2025 x64 のクリーンな runner を機種ごとに割り当てます。上記の構築を2回実行し、`standalone-versions.json` が一致することを確認してから動作試験を行います。OS、CPU、開発ツールのバージョンと構築結果は各ジョブのログに記録します。失敗時は `windows-<robot>-diagnostics` に生成済みの検証記録と動作ログを7日間保存します。Windows 11 実機での新しいインストーラの動作、Viewer、ゲームパッド、実機の操作、Windows host+Docker は別途確認が必要です。
+[Windows standalone arms](../../../.github/workflows/windows.yml) で Windows Server 2025 x64 のクリーンな runner を機種ごとに割り当てます。上記の構築を2回実行し、`standalone-versions.json` が一致することを確認してから動作試験を行います。OS、CPU、開発ツールのバージョンと構築結果は各ジョブのログに記録します。失敗時は `windows-<robot>-diagnostics` に生成済みの検証記録と動作ログを7日間保存します。
+
+### 検証した環境
+
+[2026-12-18 の実行](https://github.com/teras-project/hakoniwa-robot-arm/actions/runs/50202505139) で使用した構成です。各ジョブでは初回構築と同じコマンドで再実行し、6関節の動作と停止も確認しました。
+
+| 項目 | 構成 |
+| --- | --- |
+| ホスト | Windows Server 2025 Datacenter 10.0.26100、x64 |
+| シェルとランタイム | PowerShell 7.6.11、CPython 3.12.10、Ruby 3.3.14 |
+| ビルド | Visual Studio 2026、MSVC 19.52.37032、CMake 4.5.0、vcpkg 2026-11-30 |
+| シミュレーション | MuJoCo 3.16.0、headless |
+
+この試験では未構築の `test.ps1` が終了コード 1、不正な機種名を指定した `install.ps1` が終了コード 2 を返すことも確認します。新しいインストーラの Windows 11 および Visual Studio 2022 での実行、Viewer、ゲームパッド、実機の操作、Windows host+Docker は別途確認が必要です。
