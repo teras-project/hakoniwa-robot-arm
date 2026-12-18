@@ -213,3 +213,30 @@ def test_virtual_launch_requires_both_clean_exits():
                       (0, clean + "\nprocess has died"), (0, clean + "\nescalating to SIGTERM")]:
         with pytest.raises(RuntimeError):
             motion.verify_launch_shutdown(code, log)
+
+
+@pytest.mark.parametrize("second_timeout", [False, True])
+def test_retry_only_one_lost_mode_reply(monkeypatch, second_timeout):
+    first, second = Mock(), Mock()
+    second.result.return_value = SimpleNamespace(res=0, robot_return="{4}")
+    client = Mock()
+    client.call_async.side_effect = [first, second]
+    wait = Mock(side_effect=[TimeoutError(), TimeoutError() if second_timeout else None])
+    monkeypatch.setattr(motion, "wait_until", wait)
+    if second_timeout:
+        with pytest.raises(TimeoutError):
+            motion.check_disabled_mode(Mock(), client, Mock())
+        second.cancel.assert_called_once()
+    else:
+        motion.check_disabled_mode(Mock(), client, Mock())
+        second.cancel.assert_not_called()
+    first.cancel.assert_called_once()
+    assert client.call_async.call_count == 2
+
+
+def test_unexpected_mode_fails_without_retry():
+    client = Mock()
+    client.call_async.return_value.result.return_value = SimpleNamespace(res=0, robot_return="{5}")
+    with pytest.raises(RuntimeError, match="disabled"):
+        motion.check_disabled_mode(Mock(), client, Mock())
+    client.call_async.assert_called_once()

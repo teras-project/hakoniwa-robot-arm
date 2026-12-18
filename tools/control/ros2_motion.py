@@ -177,6 +177,25 @@ def verify_launch_shutdown(code, log):
             raise RuntimeError(f"No clean shutdown for {name}")
 
 
+def check_disabled_mode(executor, client, request_type):
+    # The service can be discovered before DDS can deliver a reply to a new
+    # client. Retry only this read-only startup probe, never a motion command.
+    for attempt in (1, 2):
+        response = client.call_async(request_type())
+        try:
+            wait_until(executor, response.done, 5, "RobotMode response")
+        except TimeoutError:
+            response.cancel()
+            if attempt == 2:
+                raise
+            print("RobotMode startup reply timed out, retrying once", flush=True)
+            continue
+        mode = response.result()
+        if mode.res != 0 or mode.robot_return != "{4}":
+            raise RuntimeError("Expected a disabled virtual arm after the motion test")
+        return
+
+
 def check_virtual_restart(work, recipe, joints):
     """Exercise the installed launch file twice while the isolated plant stays up."""
     import rclpy
@@ -220,10 +239,7 @@ def check_virtual_restart(work, recipe, joints):
 
                 wait_until(executor, ready, 15, "launched JointState and RobotMode")
                 get_positions(samples[-1], joints)
-                response = client.call_async(RobotMode.Request())
-                wait_until(executor, response.done, 5, "RobotMode response")
-                if response.result().res != 0 or response.result().robot_return != "{4}":
-                    raise RuntimeError("Expected a disabled virtual arm after the motion test")
+                check_disabled_mode(executor, client, RobotMode.Request)
             # Reproduce terminal Ctrl+C, including both child processes.
             os.killpg(launch.pid, signal.SIGINT)
             code = launch.wait(timeout=12)
