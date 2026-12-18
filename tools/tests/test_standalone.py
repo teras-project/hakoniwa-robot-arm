@@ -91,38 +91,73 @@ def test_missing_prerequisite_is_actionable(workspace, monkeypatch, capsys):
     assert not (workspace.parent / "hakoniwa-business-pack").exists()
 
 
+def stub_executable(path, body):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("#!/bin/bash\n" + body + "\n")
+    path.chmod(0o755)
+
+
 @pytest.mark.parametrize("action", ["install", "test"])
 def test_macos_bootstrap_uses_homebrew_prefix(tmp_path, monkeypatch, action):
     prefix = tmp_path / "custom brew"
     tools = prefix / "bin"
-    python = prefix / "opt/python@3.12/bin/python3.12"
+    python = prefix / "opt/python@3.13/bin/python3.13"
     ruby = prefix / "opt/ruby/bin/ruby"
-
-    def stub(path, body):
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("#!/bin/bash\n" + body + "\n")
-        path.chmod(0o755)
-
-    stub(tools / "uname", "echo Darwin")
-    stub(tools / "brew", '[[ "$*" == --prefix ]] && echo "$PREFIX"')
+    stub_executable(tools / "uname", "echo Darwin")
+    stub_executable(tools / "brew", '[[ "$*" == --prefix ]] && echo "$PREFIX"')
     monkeypatch.setenv("PREFIX", str(prefix))
     monkeypatch.setenv("PATH", f"{tools}:/usr/bin:/bin")
     monkeypatch.setenv("CMAKE_PREFIX_PATH", "/existing")
     script = TOOLS.parent / f"{action}.sh"
-    stub(tools / "xcode-select", "exit 1")
+    stub_executable(tools / "xcode-select", "exit 1")
     out = subprocess.run([script], capture_output=True, text=True)
     assert out.returncode and "xcode-select --install" in out.stderr
-    stub(tools / "xcode-select", "exit 0")
+    stub_executable(tools / "xcode-select", "exit 0")
     out = subprocess.run([script], capture_output=True, text=True)
-    assert out.returncode and "brew install python@3.12 ruby" in out.stderr
-    stub(ruby, "exit 0")
-    stub(python, 'echo "$4"; command -v ruby; echo "$CMAKE_PREFIX_PATH"')
+    assert out.returncode and "brew install ruby" in out.stderr
+    stub_executable(ruby, "exit 0")
+    stub_executable(python, 'echo "$4"; command -v ruby; echo "$CMAKE_PREFIX_PATH"')
     output = subprocess.check_output([script], text=True)
     assert output.splitlines() == [
         action,
         str(ruby),
         f"{prefix}/opt/boost:{prefix}/opt/glfw:/existing",
     ]
+
+
+def test_linux_bootstrap_can_use_side_by_side_python(tmp_path, monkeypatch):
+    stub_executable(tmp_path / "uname", "echo Linux")
+    stub_executable(tmp_path / "python3", "exit 1")
+    stub_executable(tmp_path / "python3.13", '[[ "$3" == -c ]] || printf "%s\\n" "$4"')
+    monkeypatch.setenv("PATH", f"{tmp_path}:/usr/bin:/bin")
+    output = subprocess.check_output([TOOLS.parent / "install.sh"], text=True)
+    assert output.strip() == "install"
+
+
+@pytest.mark.parametrize(
+    ("action", "complete_candidate", "selected"),
+    [("install", True, "complete"), ("install", False, "incomplete"), ("test", True, "incomplete")],
+)
+def test_linux_bootstrap_prefers_build_ready_python_only_for_install(
+    tmp_path, monkeypatch, action, complete_candidate, selected
+):
+    stub_executable(tmp_path / "uname", "echo Linux")
+    for command in ("bash", "dirname"):
+        (tmp_path / command).symlink_to(Path(subprocess.check_output(
+            ["/bin/bash", "-c", f"command -v {command}"], text=True
+        ).strip()))
+    stub_executable(
+        tmp_path / "python3",
+        'if [[ "$3" == -c ]]; then\n'
+        '    [[ "$6" != install ]] || exit 2\n'
+        'else\n'
+        '    echo incomplete\n'
+        'fi',
+    )
+    if complete_candidate:
+        stub_executable(tmp_path / "python3.12", '[[ "$3" == -c ]] || echo complete')
+    monkeypatch.setenv("PATH", str(tmp_path))
+    assert subprocess.check_output([TOOLS.parent / f"{action}.sh"], text=True).strip() == selected
 
 
 def test_macos_prerequisites(workspace, monkeypatch, capsys):

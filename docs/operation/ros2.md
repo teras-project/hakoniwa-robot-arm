@@ -1,25 +1,39 @@
-# ROS 2 Jazzy から仮想アームを操作する
+# ROS 2 Humble・Jazzy から仮想アームを操作する
 
-[Ubuntu で Jazzy 用に構築](../installation/ros2.md)してから、ROS や仮想環境を有効にしていない端末を3つ開き、いずれも `hakoniwa-robot-arm` のルートに移動します。アームは ROS 2 から指令が届くまで待機します。`--headless` で構築した場合は画面を表示しません。
+[Ubuntu で ROS 2 用に構築](../installation/ros2.md)してから、ROS や仮想環境を有効にしていない端末を3つ開き、いずれも `hakoniwa-robot-arm` のルートに移動します。アームは ROS 2 から指令が届くまで待機します。`--headless` で構築した場合は画面を表示しません。
 
 ## 手動で起動と受信を確認する
 
-1台ずつ実行します。以下は既定の作業先の例です。各端末で同じ機種を選び、生成先を変更した場合は profile のパスを読み替えてください。
+1台ずつ実行します。各端末で構築時と同じ機種とディストリビューションを指定します。Jazzy では `distro=jazzy`、`work_base=../work-ros2` に変更します。生成先を変更した場合は profile のパスも読み替えてください。
+
+```bash
+robot=nova5
+distro=humble
+work_base=../work-ros2-humble
+```
+
+端末2と3では、同じドメインとローカル探索設定を使います。
+
+```bash
+export ROS_DOMAIN_ID=73
+if [[ "$distro" == humble ]]; then
+  export ROS_LOCALHOST_ONLY=1
+else
+  export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
+fi
+```
 
 **端末1** でシミュレータとホスト側の TCP Bridge を起動します。起動済みなら端末2へ進みます。
 
 ```bash
-robot=nova5
-./run.sh --robot "$robot" --ros2 jazzy start
-./run.sh --robot "$robot" --ros2 jazzy status
+./run.sh --robot "$robot" --ros2 "$distro" start
+./run.sh --robot "$robot" --ros2 "$distro" status
 ```
 
 **端末2** で `RUNNING` を確認した機種の Bridge を起動します。ROS 端末間では、他の機器が使用していない同じ `ROS_DOMAIN_ID` を使います。
 
 ```bash
-robot=nova5
-export ROS_DOMAIN_ID=73 ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
-source "../work-ros2/$robot/profiles/activate-host-ros-bridge.bash"
+source "$work_base/$robot/profiles/activate-host-ros-bridge.bash"
 work="$HAKONIWA_WORK_DIR"
 if [[ $robot == nova5 ]]; then
   source "$work/dobot-ros/install/setup.bash"
@@ -40,9 +54,7 @@ FR5・SO-101 の軌道入力は `/joint_trajectory` です。固定版の Bridge
 **端末3** で、端末1・2と同じ機種を指定して1件受信し、機種に対応する6関節の名前を確認します。
 
 ```bash
-robot=nova5
-export ROS_DOMAIN_ID=73 ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
-source "../work-ros2/$robot/profiles/activate-host-ros-monitor.bash"
+source "$work_base/$robot/profiles/activate-host-ros-monitor.bash"
 topic=/joint_states
 if [[ $robot == nova5 ]]; then topic=/joint_states_robot; fi
 ros2 topic echo --once --qos-reliability best_effort "$topic" sensor_msgs/msg/JointState
@@ -99,8 +111,8 @@ ros2 topic echo --once --qos-reliability best_effort "$topic" sensor_msgs/msg/Jo
 > **Nova5 の既知の問題**　固定版の `hakoniwa-pdu-ros` では Ctrl+C で仮想サービスを終了すると、`service-server` が `rcl_shutdown already called` と表示して終了コード 1 になることがあります。[上流版の取り込みと終了処理の検証](https://github.com/teras-project/hakoniwa-robot-arm/issues/36)で追跡しています。ログを確認し、端末1でも次の停止操作を行ってください。再起動前に ROS 側にノードが残っていないことを確認します。
 
 ```bash
-./run.sh --robot "$robot" --ros2 jazzy stop
-./run.sh --robot "$robot" --ros2 jazzy status
+./run.sh --robot "$robot" --ros2 "$distro" stop
+./run.sh --robot "$robot" --ros2 "$distro" status
 ```
 
 ## エラーの調査

@@ -29,7 +29,7 @@
 [Nova5・FR5・SO-101](docs/reference/robots.md) の3機種は、次の環境で[インストーラ](docs/installation/README.md)を使えます。
 
 - 箱庭単体 — [Ubuntu 24.04](docs/installation/standalone.md#ubuntu-2404)・[macOS（Apple Silicon）](docs/installation/standalone.md#macosapple-silicon)・[Windows 11 x64](docs/installation/windows.md)
-- ROS 2 連携 — [Ubuntu 24.04 + Jazzy](docs/installation/ros2.md)
+- ROS 2 連携 — [Ubuntu 22.04 + Humble、Ubuntu 24.04 + Jazzy](docs/installation/ros2.md)
 - 画面なしのコンテナ試験 — [Linux + ローカル Docker Engine](docs/installation/docker.md)
 
 ## クイックスタート
@@ -59,7 +59,7 @@ robot=nova5
 
 **画面なしで自動確認する場合**は、構築時に `--headless` を付けます。たとえば `./install.sh --robot fr5 --headless` の後に `./test.sh --robot fr5 --smoke` を実行すると、動きを確認して自動で停止します。[CI の検証範囲](docs/development/ci.md)も参照してください。
 
-[Ubuntu で ROS 2 Jazzy から操作する場合](docs/operation/ros2.md)は `install.sh` と `run.sh` に `--ros2 jazzy` を付け、シミュレータの起動後に別端末で ROS 側の Bridge を起動します。
+[Ubuntu で ROS 2 から操作する場合](docs/operation/ros2.md)は `install.sh` と `run.sh` に `--ros2 humble` または `--ros2 jazzy` を付け、シミュレータの起動後に別端末で ROS 側の Bridge を起動します。
 
 ## さらに試す
 

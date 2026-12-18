@@ -5,7 +5,7 @@
 | やりたいこと | 操作手順 |
 | --- | --- |
 | 自動のデモ軌道を再生する | [Ubuntu・macOS の run.sh](standalone.md) / [Windows の run.ps1](standalone.md#windows-native-で操作する) |
-| ROS 2 経由で仮想アームを動かす | [Jazzy の3端末を準備](ros2.md) → [指令と応答を確認](ros2.md#仮想アームに指令を送る) → [停止](ros2.md#停止する) |
+| ROS 2 経由で仮想アームを動かす | [Humble・Jazzy の3端末を準備](ros2.md) → [指令と応答を確認](ros2.md#仮想アームに指令を送る) → [停止](ros2.md#停止する) |
 | コンテナ内で画面なしの試験をする | [Docker-only の docker/arm.bash](../installation/docker.md) |
 
 [画面が開かない、起動できないとき](troubleshooting.md) · [機種ごとの関節名](../reference/robots.md) · [専用のデモ](../examples/README.md)

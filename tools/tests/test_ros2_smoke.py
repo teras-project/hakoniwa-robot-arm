@@ -20,7 +20,10 @@ def write(path, data):
 def nova(tmp_path):
     recipe = tmp_path / "recipes/nova5-joint-trajectory-control"
     ws = tmp_path / "ros2"
-    write(ws / "ros-workspace.json", {"status": "installed", "identity": {"owner": str(recipe)}})
+    write(
+        ws / "ros-workspace.json",
+        {"status": "installed", "identity": {"owner": str(recipe), "ros_distro": "jazzy"}},
+    )
     tcp = recipe / "config/ros2-tcp"
     rpc = tmp_path / "dobot-services/rpc"
     assets = [
@@ -56,11 +59,17 @@ def nova(tmp_path):
             }
         },
     )
-    return SimpleNamespace(work=tmp_path, workspace=ws, recipe=recipe, robot="nova5", dobot=True)
+    return SimpleNamespace(
+        work=tmp_path, workspace=ws, recipe=recipe, robot="nova5", dobot=True, distro="jazzy"
+    )
 
 
 def test_validate_only_this_headless_arm(nova):
     smoke.validate_install(nova)
+    nova.distro = "humble"
+    with pytest.raises(RuntimeError, match="workspace"):
+        smoke.validate_install(nova)
+    nova.distro = "jazzy"
     path = nova.recipe / "config/launcher.json"
     data = smoke.read(path)
     data["assets"][0]["args"] = []
@@ -104,9 +113,13 @@ def test_docker_parent_alone_cannot_disable_host_isolation(nova, monkeypatch):
     start.assert_not_called()
 
 
-def test_host_network_and_external_interfaces_are_refused(monkeypatch):
+@pytest.mark.parametrize(
+    ("variable", "value"),
+    [("ROS_AUTOMATIC_DISCOVERY_RANGE", "LOCALHOST"), ("ROS_LOCALHOST_ONLY", "1")],
+)
+def test_host_network_and_external_interfaces_are_refused(monkeypatch, variable, value):
     monkeypatch.setenv("HAKO_PARENT_NETNS", os.readlink("/proc/self/ns/net"))
-    monkeypatch.setenv("ROS_AUTOMATIC_DISCOVERY_RANGE", "LOCALHOST")
+    monkeypatch.setenv(variable, value)
     monkeypatch.setattr(motion.socket, "if_nameindex", lambda: [(1, "lo")])
     with pytest.raises(RuntimeError, match="network"):
         motion.check_isolation()

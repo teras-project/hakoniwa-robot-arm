@@ -17,8 +17,10 @@
 | --- | --- |
 | [Standalone arms](../../.github/workflows/standalone.yml) | Ubuntu・macOS、軽量テスト |
 | [Windows standalone arms](../../.github/workflows/windows.yml) | Windows native |
-| [ROS 2 Jazzy arms](../../.github/workflows/ros2.yml) | Ubuntu の ROS 2 Jazzy |
+| [ROS 2 host arms](../../.github/workflows/ros2.yml) | Ubuntu 22.04／Humble と Ubuntu 24.04／Jazzy |
 | [Docker-only Jazzy arms](../../.github/workflows/docker-only.yml) | Linux Docker Engine の ROS 2 Jazzy |
+
+ROS 2 ホスト試験では、ディストリビューション・CPU・機種ごとに ccache のコンパイル結果を復元します。初回ビルドが途中で失敗した場合も、その時点までの結果を保存します。作業先と ROS 用 venv はジョブごとに構築し、今回のコンパイルのヒット数とミス数を `ccache.log` に記録します。CI でのネイティブビルドは `CMAKE_BUILD_PARALLEL_LEVEL=4` を使います。
 
 ## 週次テストが失敗したら
 

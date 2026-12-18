@@ -11,6 +11,7 @@
 | [Ubuntu 24.04・macOS Apple Silicon](standalone.md) | `./install.sh` | `./run.sh`・`./test.sh` | `../work-standalone/<robot>` |
 | [Windows native x64](windows.md) | `.\install.ps1` | `.\run.ps1`・`.\test.ps1` | `..\work-standalone\<robot>` |
 | [Ubuntu 24.04・ROS 2 Jazzy](ros2.md) | `./install.sh` | `./run.sh`・`./test.sh`（3コマンドに `--ros2 jazzy` を指定） | `../work-ros2/<robot>` |
+| [Ubuntu 22.04・ROS 2 Humble](ros2.md#ubuntu-2204humble) | `./install.sh` | `./run.sh`・`./test.sh`（3コマンドに `--ros2 humble` を指定） | `../work-ros2-humble/<robot>` |
 | [Linux・ローカル Docker Engine](docker.md) | `./docker/arm.bash install` | `./docker/arm.bash test` | `../work-docker-arms/<robot>/work` |
 
 `--robot` で DOBOT Nova5（`nova5`）、FAIRINO FR5（`fr5`）、SO-101 follower（`so101`）を選びます。機種を切り替える前に起動中のシミュレータを停止してください。
@@ -20,7 +21,7 @@
 | 指定 | 使い方 |
 | --- | --- |
 | `--robot <robot>` | 省略時は `nova5`。構築・起動・停止・試験に同じ値を使う |
-| `--ros2 jazzy` | Ubuntu の ROS 2 連携用。省略時は箱庭単体を選択 |
+| `--ros2 humble`・`--ros2 jazzy` | Ubuntu の ROS 2 連携用。省略時は箱庭単体を選択 |
 | `--check` | install 専用。前提ツールなどをオフラインで調べて終了。構築は行わない |
 | `--headless` | install 専用。Viewer を無効にする。画面表示へ戻すには停止後にこの指定を外して再構築 |
 | `--non-interactive` | install 専用。Git と pip の対話入力を無効にする。依存のダウンロードには通信が必要 |
@@ -57,10 +58,10 @@ Docker-only は専用のイメージを作成してから `check` → `install` 
 
 同じ作業先で Viewer の有無を切り替えると、最後に構築した設定が使われます。両方を保持する場合も作業先を分けてください。
 
-ホスト用の `HAKONIWA_WORK_DIR` は機種・構成ごとに別の絶対パスを指定します。別端末でも同じ値を復元してください。Jazzy の ROS workspace は既定でその下の `ros2/` です。Docker-only では別に `HAKONIWA_DOCKER_ROOT` を使います。
+ホスト用の `HAKONIWA_WORK_DIR` は機種・構成ごとに別の絶対パスを指定します。別端末でも同じ値を復元してください。ROS workspace は既定でその下の `ros2/` です。Docker-only では別に `HAKONIWA_DOCKER_ROOT` を使います。
 
 インストールの記録は作業先の `standalone-versions.json` にあります。[依存の照合と再実行](standalone.md#生成先と再実行)と[起動できない場合の確認点](../operation/troubleshooting.md#動かないとき)を参照してください。手動構築の `work-host` はインストーラの既定の生成先とは異なります。
 
 ## ROS 2 から箱庭を操作する
 
-[Jazzy の操作例](../operation/ros2.md#手動で起動と受信を確認する)でシミュレータと Bridge を起動し、Nova5 は仮想サービス、FR5 と SO-101 は topic で動かします。[ゲームパッドと独自ノード](../examples/README.md)や[実機接続、Host + Docker、Excavator](../advanced/README.md)は専用の手順で準備します。
+[ROS 2 の操作例](../operation/ros2.md#手動で起動と受信を確認する)でシミュレータと Bridge を起動し、Nova5 は仮想サービス、FR5 と SO-101 は topic で動かします。[ゲームパッドと独自ノード](../examples/README.md)や[実機接続、Host + Docker、Excavator](../advanced/README.md)は専用の手順で準備します。

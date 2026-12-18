@@ -1,19 +1,35 @@
-"""Host Jazzy provisioning. Source ROS overlays only in child shells."""
+"""Provision ROS 2 on the host, sourcing ROS overlays only in child shells."""
 
+import json
 import os
+import platform
 import shlex
 import subprocess
+import tempfile
 from pathlib import Path
 
 from recipe import ros2_workspace
 
-JAZZY = Path("/opt/ros/jazzy")
+ROS_PREFIX = Path("/opt/ros")
 PYTHON = Path("/usr/bin/python3")
 DOBOT = "DOBOT_6Axis_ROS2_V4"
+ROS_HOSTS = {
+    "humble": ("22.04", (3, 10)),
+    "jazzy": ("24.04", (3, 12)),
+}
+WORK_OUTPUTS = (
+    "foundation", "recipes", "profiles", "dobot-ros", "dobot-apps", "dobot-types",
+    "dobot-services", "dobot-rpc-build", "dobot-rpc-native",
+)
 
 
-class Jazzy:
+class RosInstaller:
     def __init__(self, installer, root, workspace):
+        self.distro = installer.args.ros2
+        self.setup = ROS_PREFIX / self.distro / "setup.bash"
+        self.ubuntu, self.python_version = ROS_HOSTS[self.distro]
+        if platform.system() != "Linux":
+            raise RuntimeError(f"--ros2 {self.distro} requires an Ubuntu {self.ubuntu} host.")
         self.installer = installer
         self.root = root
         self.work = installer.work
@@ -29,7 +45,8 @@ class Jazzy:
         )
 
     def check_host(self):
-        self.installer.stage = "ROS 2 Jazzy prerequisites"
+        label = self.distro.capitalize()
+        self.installer.stage = f"ROS 2 {label} prerequisites"
         if os.environ.get("HAKONIWA_WORKSPACE_ACTIVE") == "1" or any(
             os.environ.get(key) for key in ("ROS_DISTRO", "AMENT_PREFIX_PATH", "VIRTUAL_ENV")
         ):
@@ -40,14 +57,14 @@ class Jazzy:
             packages.extend(["ament_cmake", "rclcpp", "ros2launch", "launch_ros"])
             packages.extend(["rosidl_default_generators", "rosidl_default_runtime"])
         missing = [
-            "ros-jazzy-" + name.replace("_", "-")
+            f"ros-{self.distro}-" + name.replace("_", "-")
             for name in packages
-            if not (JAZZY / "share" / name / "package.xml").is_file()
+            if not (self.setup.parent / "share" / name / "package.xml").is_file()
         ]
-        if not (JAZZY / "setup.bash").is_file() or missing:
+        if not self.setup.is_file() or missing:
             raise RuntimeError(
-                "Install ROS 2 Jazzy (ros-jazzy-ros-base). Missing: "
-                + ", ".join(missing or [str(JAZZY / "setup.bash")])
+                f"Install ROS 2 {label} (ros-{self.distro}-ros-base). Missing: "
+                + ", ".join(missing or [str(self.setup)])
             )
         probe = subprocess.run(
             [
@@ -55,24 +72,55 @@ class Jazzy:
                 "-I",
                 "-B",
                 "-c",
-                "import sys, colcon_core, colcon_ros, ensurepip; "
-                "sys.exit(sys.version_info[:2] != (3, 12))",
+                "import sys, sysconfig, colcon_core, colcon_ros, ensurepip\n"
+                "from pathlib import Path\n"
+                f"sys.exit(sys.version_info[:2] != {self.python_version}\n"
+                '         or not (Path(sysconfig.get_path("include")) / "Python.h").is_file())',
             ],
             capture_output=True,
         )
         if probe.returncode:
             raise RuntimeError(
-                "Install python3-colcon-common-extensions and python3.12-venv for /usr/bin/python3.12."
+                f"Use Ubuntu {self.ubuntu}'s /usr/bin/python3 "
+                f"(Python {'.'.join(map(str, self.python_version))}) for ROS 2 {label}. "
+                "Install python3-colcon-common-extensions, python3-venv and python3-dev."
             )
         ws = ros2_workspace.resolve_workdir(self.workspace)
         # Never let colcon or the ROS venv write into native builds or source checkouts.
-        reserved = ["foundation", "recipes", "sources", "profiles"]
-        reserved.extend(["dobot-ros", "dobot-apps", "dobot-types", "dobot-services"])
-        reserved.extend(["dobot-rpc-build", "dobot-rpc-native"])
-        if self.work.is_relative_to(ws) or any(ws.is_relative_to(self.work / d) for d in reserved):
+        reserved = (
+            *WORK_OUTPUTS, "sources", self.installer.ros_work_identity.name, self.installer.report.name,
+        )
+        if self.work.is_relative_to(ws) or any(ws.is_relative_to(self.work / name) for name in reserved):
             raise ValueError("Select a separate generated directory for HAKONIWA_ROS2_WS.")
-        ros2_workspace.check_workspace(ws, "jazzy", self.recipe)
-        print(f"[OK] ROS 2 Jazzy ({self.robot}), workspace: {ws}")
+        ros2_workspace.check_workspace(ws, self.distro, self.recipe)
+        identities = [
+            path for path in (self.installer.ros_work_identity, self.installer.report) if path.exists()
+        ]
+        for path in identities:
+            self.installer.check_identity_file(path)
+        if (
+            not identities
+            and not (ws / "ros-workspace.json").is_file()
+            and any((self.work / name).exists() for name in WORK_OUTPUTS)
+        ):
+            raise ValueError(
+                "Unidentified build files in HAKONIWA_WORK_DIR. Select a fresh work directory."
+            )
+        print(f"[OK] ROS 2 {label} ({self.robot}), workspace: {ws}")
+
+    def reserve_work_dir(self):
+        marker = self.installer.ros_work_identity
+        if not marker.exists():
+            self.work.mkdir(parents=True, exist_ok=True)
+            with tempfile.TemporaryDirectory(dir=self.work, prefix=".ros-install-") as temporary:
+                identity = Path(temporary) / marker.name
+                identity.write_text(json.dumps({"robot": self.robot, "ros2": self.distro}) + "\n")
+                try:
+                    # Publish the complete record without replacing a competing installer's claim.
+                    os.link(identity, marker)
+                except FileExistsError:
+                    pass
+        self.installer.check_identity_file(marker)
 
     def prepare_sources(self):
         # ROS uses its own core-free Endpoint, separate from the Foundation pin.
@@ -109,6 +157,10 @@ class Jazzy:
             output / "install",
             "--packages-select",
             *packages,
+            "--cmake-args",
+            f"-DPython3_EXECUTABLE={PYTHON}",
+            # Humble's rosidl_generator_py still uses FindPythonInterp.
+            f"-DPYTHON_EXECUTABLE={PYTHON}",
         )
 
     def build(self):
@@ -119,7 +171,7 @@ class Jazzy:
             "--robot",
             self.robot,
         )
-        overlays = [JAZZY / "setup.bash"]
+        overlays = [self.setup]
         args = []
         if self.dobot:
             self.installer.stage = "Dobot ROS interfaces and demo"
@@ -146,7 +198,7 @@ class Jazzy:
             "--workdir",
             self.workspace,
             "--ros-distro",
-            "jazzy",
+            self.distro,
             "--owner",
             self.recipe,
             "--endpoint-src",
@@ -208,6 +260,7 @@ class Jazzy:
 
     def build_native(self, types, services, registry):
         self.installer.stage = "Native RPC and virtual Dobot asset"
+        self.installer.env.setdefault("CMAKE_BUILD_PARALLEL_LEVEL", "2")
         run = self.installer.run
         build = self.work / "dobot-rpc-build"
         prefix = self.work / "dobot-rpc-native"
@@ -224,7 +277,7 @@ class Jazzy:
             "-DHAKO_PDU_RPC_BUILD_TESTS=OFF",
             "-DHAKO_PDU_RPC_BUILD_EXAMPLES=OFF",
         )
-        run("cmake", "--build", build, "--parallel", "2")
+        run("cmake", "--build", build)
         run("cmake", "--install", build)
         asset = self.recipe / "build"
         run(
@@ -237,7 +290,7 @@ class Jazzy:
             f"-DHAKO_DOBOT_PDU_DIR={types}",
             f"-Dhakoniwa_pdu_rpc_DIR={prefix / 'lib/cmake/hakoniwa_pdu_rpc'}",
         )
-        run("cmake", "--build", asset, "--target", "robot-arm-dobot-asset", "--parallel", "2")
+        run("cmake", "--build", asset, "--target", "robot-arm-dobot-asset")
         run(
             PYTHON,
             self.root / "tools/dobot/adapt_launcher.py",

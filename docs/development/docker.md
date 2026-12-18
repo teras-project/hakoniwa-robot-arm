@@ -4,7 +4,7 @@
 
 ## 準備
 
-この手順は Jazzy 用です。Humble の Dobot 経路には [Python バージョンの制約](dobot-build.md)があります。
+この手順は Jazzy 用です。Ubuntu 22.04 のホストで Humble を使う場合は [ROS 2 用インストーラ](../installation/ros2.md#ubuntu-2204humble)を参照してください。
 
 > 対話操作向けの[手動構築](README.md)です。Linux の自動試験は [docker/arm.bash](../installation/docker.md) を使います。
 

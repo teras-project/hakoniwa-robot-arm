@@ -6,7 +6,7 @@
 
 > [手動構築](README.md)を選んだ場合の手順です。通常の導入は[インストーラ](../installation/ros2.md)、導入後の操作は [Jazzy の操作手順](../operation/ros2.md)を使います。
 
-Nova5 Runtime、MuJoCo Viewer、Dobot 公式サービスに接続する ROS 2 Bridge と sample node を同じ Ubuntu Host 上で実行する準備手順です。Ubuntu 24.04／ROS 2 Jazzy を使用します。Ubuntu 22.04／Humble の Dobot 経路は現時点で[対応待ち](dobot-build.md)です。ROS launch の既定は箱庭で、実機の `real`／`both` は箱庭確認後の[追加手順](../advanced/real-robot.md)で扱います。公式 Dobot ソースとメッセージは[ビルド手順](#ビルド)で取得・生成します。
+Nova5 Runtime、MuJoCo Viewer、Dobot 公式サービスに接続する ROS 2 Bridge と sample node を同じ Ubuntu Host 上で実行する準備手順です。Ubuntu 24.04／ROS 2 Jazzy を使用します。Ubuntu 22.04／Humble では [ROS 2 用インストーラ](../installation/ros2.md#ubuntu-2204humble)を使えます。ROS launch の既定は箱庭で、実機の `real`／`both` は箱庭確認後の[追加手順](../advanced/real-robot.md)で扱います。公式 Dobot ソースとメッセージは[ビルド手順](#ビルド)で取得・生成します。
 
 | 端末 | 実行場所・Python環境 |
 | --- | --- |
@@ -109,7 +109,7 @@ source "/opt/ros/$ROS_DISTRO/setup.bash"
 export DOBOT_RPC_ADDRESS=127.0.0.1
 ```
 
-Ubuntu 22.04／Humble の Dobot 経路は[対応待ち](dobot-build.md)のため、この手順では `ROS_DISTRO=humble` に置き換えないでください。ROS profile による `ROS_DOMAIN_ID` は既定 73 です。
+この手動構築では `ROS_DISTRO=jazzy` を使います。ROS profile による `ROS_DOMAIN_ID` は既定 73 です。
 
 次に、**同じ `host-ros-build` 端末で**[Dobot 共通ビルド手順](dobot-build.md)の **1 → 2** を順に実行してください。共通手順3はこの端末では実行せず、手順4で `host-hako` に戻って行います。共通手順1・2の完了後、次を確認します。
 
