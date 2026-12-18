@@ -140,7 +140,7 @@ int main() {
     auto source = std::make_shared<RobotServiceSource>("Dobot", sources);
     RobotServiceController controller("Dobot:controller", source, robot);
     auto step = [&](uint64_t ms) {
-        RuntimeStepContext tick{ms * 1000, 1000, ms};
+        RuntimeStepContext tick{ms * 1000, 1000, ms, {}, {}};
         auto result = controller.update(source->poll(tick).input, state, tick);
         assert(result.status.state == ComponentState::Ready && result.commands.size() == 6);
         state.sample_time_usec = tick.simulation_time_usec + 1000;
