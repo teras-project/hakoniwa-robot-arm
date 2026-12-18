@@ -1,9 +1,8 @@
 {
   "hakoniwa-robot-arm": "301c22cd3b9b8d0111a039c309ee53a6428665a2",
   "hakoniwa-robot-runtime": "42ec59134dca06b11103bb2051ee31ee75de3347",
-  "hakoniwa-pdu-ros": "f03c43deccc193f7acee3f8b3175b349ee9304d2",
+  "hakoniwa-pdu-ros": "1a0b906f72ef33843b9629190e67e6a2ef2a47f4",
   "DOBOT_6Axis_ROS2_V4": "89d47c66a6e0c654dbbe6819f2291132ad0ce979",
-  "hakoniwa-pdu-rpc": "88b2a187f0865343a376e526741dcbf3e59bc62b",
-  "hakoniwa-pdu-registry": "a76bd47684054607d8faac37d653046c187d54b8",
-  "hakoniwa-pdu-endpoint": "12230c9540bc865210e5133873a0b7aeac799ad5"
+  "hakoniwa-pdu-rpc": "f8dc75abe264703439d8dd51ef909ab323903a1f",
+  "hakoniwa-pdu-registry": "428115be5f88d216885d689d086926e7fbe1ec96"
 }
