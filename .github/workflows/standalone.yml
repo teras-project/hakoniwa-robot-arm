@@ -34,12 +34,13 @@ jobs:
         run: ./tools/tests/run_lightweight.sh
 
   standalone:
-    name: Clean install and smoke (${{ matrix.robot }})
-    runs-on: ubuntu-24.04
+    name: Clean install and smoke (${{ matrix.robot }})${{ matrix.os == 'macos-15' && ' on macOS' || '' }}
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
+        os: [ubuntu-24.04, macos-15]
         robot: [nova5, fr5, so101]
     env:
       ROBOT: ${{ matrix.robot }}
@@ -68,6 +69,9 @@ jobs:
           for dir in hakoniwa-*/; do
             test "$dir" = hakoniwa-robot-arm/
           done
+      - name: Install Ubuntu prerequisites
+        if: runner.os == 'Linux'
+        run: |
           sudo apt-get update
           packages=()
           if [[ "$USE_CCACHE" == true ]]; then
@@ -75,14 +79,25 @@ jobs:
           fi
           sudo apt-get install -y "${packages[@]}" git ruby python3.12 python3.12-venv python3.12-dev \
             build-essential binutils cmake libboost-dev libgl1-mesa-dev libglfw3-dev
+      - name: Install Apple Silicon prerequisites
+        if: runner.os == 'macOS'
+        run: |
+          sw_vers
+          test "$(uname -m)" = arm64
+          xcode-select -p
+          packages=(ruby python@3.12 cmake boost glfw)
+          if [[ "$USE_CCACHE" == true ]]; then
+            packages+=(ccache)
+          fi
+          brew install "${packages[@]}"
       - name: Restore compiler cache
         if: env.USE_CCACHE == 'true'
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ${{ env.CCACHE_DIR }}
-          key: arm-ccache-v1-ubuntu-24.04-${{ runner.arch }}-${{ matrix.robot }}-${{ github.sha }}
+          key: arm-ccache-v1-${{ matrix.os }}-${{ runner.arch }}-${{ matrix.robot }}-${{ github.sha }}
           restore-keys: |
-            arm-ccache-v1-ubuntu-24.04-${{ runner.arch }}-${{ matrix.robot }}-
+            arm-ccache-v1-${{ matrix.os }}-${{ runner.arch }}-${{ matrix.robot }}-
       - name: Enable ccache for C and C++
         id: enable_ccache
         if: env.USE_CCACHE == 'true'
@@ -115,8 +130,8 @@ jobs:
         run: |
           session="$HAKONIWA_WORK_DIR/recipes/$ROBOT-joint-trajectory-control/runtime/launcher-session.json"
           if [[ -f "$session" ]]; then
-            python3.12 hakoniwa-business-pack/tools/workspace.py run -- \
-              "$HAKONIWA_WORK_DIR/foundation/install/python/bin/python" \
+            python="$HAKONIWA_WORK_DIR/foundation/install/python/bin/python"
+            "$python" hakoniwa-business-pack/tools/workspace.py run -- "$python" \
               "$PWD/hakoniwa-robot-arm/tools/recipe/$ROBOT.py" stop
           fi
       - name: Report ccache statistics
@@ -127,10 +142,18 @@ jobs:
         run: |
           mkdir -p "$LOG_DIR"
           {
-            uname -srmo
-            echo "CPUs=$(nproc) MAKEFLAGS=$MAKEFLAGS CMAKE_BUILD_PARALLEL_LEVEL=$CMAKE_BUILD_PARALLEL_LEVEL"
-            python3.12 --version
-            ruby --version
+            uname -srm
+            if [[ "$RUNNER_OS" == macOS ]]; then
+              sw_vers
+              sysctl machdep.cpu.brand_string hw.ncpu
+              brew --prefix
+              brew list --versions ruby python@3.12 boost glfw
+            else
+              echo "CPUs=$(nproc)"
+              python3.12 --version
+              ruby --version
+            fi
+            echo "MAKEFLAGS=$MAKEFLAGS CMAKE_BUILD_PARALLEL_LEVEL=$CMAKE_BUILD_PARALLEL_LEVEL"
             cmake --version
             c++ --version
             for dir in hakoniwa-*/ "$HAKONIWA_WORK_DIR"/sources/*/hakoniwa-*/; do
@@ -144,7 +167,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
-          name: standalone-${{ matrix.robot }}-diagnostics
+          name: standalone-${{ matrix.os }}-${{ matrix.robot }}-diagnostics
           retention-days: 7
           path: |
             ${{ env.LOG_DIR }}/*.log
