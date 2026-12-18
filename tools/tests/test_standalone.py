@@ -62,13 +62,15 @@ def test_recipes_cover_the_standalone_pins(robot):
     forge = yaml.safe_load(installer.forge.read_text())
     requirements = runtime["recipe_local_requirements"] | forge["recipe_local_requirements"]
     assert set(runtime["foundation_requirements"]) == set(pins["foundation"])
+    assert requirements[cli.RUNTIME]["source"]["url"] == pins["runtime"]["url"]
+    assert requirements[cli.RUNTIME]["source"]["revision"] == "main"
     assert set(requirements) == {cli.COMPOSER, cli.RUNTIME, *pins["recipe"]}
     model = yaml.safe_load((cli.ROOT / "sources/models" / robot / "source.yaml").read_text())
     for name, pin in {
         cli.COMPOSER: pins[cli.COMPOSER],
         **pins["foundation"],
         **pins["recipe"],
-        cli.RUNTIME: requirements[cli.RUNTIME]["source"]["revision"],
+        cli.RUNTIME: pins["runtime"]["revision"],
         "model": model["revision"],
     }.items():
         installer.validate_pin(name, pin)
@@ -315,6 +317,7 @@ def pinned_workspace(workspace, request):
         {
             cli.COMPOSER: pin,
             "foundation": {"core": pin},
+            "runtime": {"url": str(upstream), "revision": pin},
             "recipe": {"hakoniwa-mujoco-robots": pin, "hakoniwa-mbody-registry": pin},
         },
     )
@@ -325,7 +328,7 @@ def pinned_workspace(workspace, request):
             "recipe_local_requirements": {
                 cli.COMPOSER: spec("HAKONIWA_COMPOSER"),
                 "hakoniwa-mujoco-robots": spec("HAKONIWA_MUJOCO_ROBOTS_ROOT"),
-                cli.RUNTIME: spec("HAKONIWA_ROBOT_RUNTIME_ROOT", pin),
+                cli.RUNTIME: spec("HAKONIWA_ROBOT_RUNTIME_ROOT"),
             },
         },
     )
@@ -482,11 +485,22 @@ def test_smoke_requires_a_successful_install_report(pinned_workspace):
         smoke.prepare_sources()
 
 
-def test_runtime_must_be_pinned(pinned_workspace):
+@pytest.mark.parametrize("field", ["url", "revision"])
+def test_reject_runtime_recipe_drift(pinned_workspace, field):
     installer, _, _ = pinned_workspace
     data = json.loads(installer.runtime.read_text())
-    data["recipe_local_requirements"][cli.RUNTIME]["source"]["revision"] = "main"
+    data["recipe_local_requirements"][cli.RUNTIME]["source"][field] = "unexpected"
     write_json(installer.runtime, data)
+    with pytest.raises(RuntimeError, match=f"{cli.RUNTIME}: expected .*got unexpected"):
+        installer.prepare_sources()
+
+
+def test_runtime_must_be_pinned(pinned_workspace):
+    installer, _, _ = pinned_workspace
+    path = cli.ROOT / "versions/standalone.json"
+    data = json.loads(path.read_text())
+    data["runtime"]["revision"] = "main"
+    write_json(path, data)
     with pytest.raises(
         RuntimeError, match=f"fr5: {cli.RUNTIME}: expected a full commit SHA, got main"
     ):

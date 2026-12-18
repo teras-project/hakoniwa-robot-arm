@@ -42,24 +42,41 @@ endif()
 message(STATUS
     "Hakoniwa robot runtime root: ${HAKO_ROBOT_RUNTIME_SOURCE_DIR}")
 
+set(runtime_catalog "${HAKO_ROBOT_RUNTIME_SOURCE_DIR}/cmake/HakoniwaRobotRuntimeSources.cmake")
+if(EXISTS "${runtime_catalog}")
+    include("${runtime_catalog}")
+    set(arm_runtime_sources
+        ${HAKO_RUNTIME_ACTUATOR_LOOP_SOURCES}
+        ${HAKO_RUNTIME_ACTUATOR_COMPONENTS_SOURCES}
+        ${HAKO_RUNTIME_SCALAR_PDU_COMMAND_SOURCES}
+        ${HAKO_RUNTIME_HOLD_CONTROLLER_SOURCES}
+        ${HAKO_RUNTIME_MOBILE_BASE_STATE_SOURCES}
+    )
+    set(arm_endpoint_adapter_sources
+        ${HAKO_RUNTIME_ACTUATOR_PDU_SOURCES}
+        ${HAKO_RUNTIME_MOBILE_BASE_PDU_SOURCES}
+        ${HAKO_RUNTIME_ACKERMANN_STEP_READER_SOURCES}
+        ${HAKO_RUNTIME_PERSON_STEP_READER_SOURCES}
+    )
+    set(arm_hakoniwa_runner_sources
+        ${HAKO_RUNTIME_RUNNER_FACTORY_SOURCES}
+        ${HAKO_RUNTIME_HAKONIWA_ASSET_DRIVER_SOURCES}
+        ${HAKO_RUNTIME_HAKONIWA_RUNNER_SOURCES}
+        ${HAKO_RUNTIME_CORE_ASYNC_SERVER_SOURCES}
+    )
+    set(arm_manifest_factory_sources
+        ${HAKO_RUNTIME_MANIFEST_FACTORY_SOURCES}
+        ${HAKO_RUNTIME_ACTUATOR_MANIFEST_SOURCES}
+        ${HAKO_RUNTIME_MOBILE_BASE_MANIFEST_SOURCES}
+        ${HAKO_RUNTIME_ASYNC_PIPELINE_SOURCES}
+        ${HAKO_RUNTIME_ROBOT_PLUGIN_SOURCES}
+    )
+else()
+    include(cmake/DobotLegacySources.cmake)
+endif()
+
 add_library(hako-robot-arm-runtime STATIC
-    ${HAKO_ROBOT_RUNTIME_SRC_DIR}/runtime/actuator_runtime.cpp
-    ${HAKO_ROBOT_RUNTIME_SRC_DIR}/runtime/runtime_factory.cpp
-    ${HAKO_ROBOT_RUNTIME_SRC_DIR}/runtime/source/scalar_pdu_command_source.cpp
-    ${HAKO_ROBOT_RUNTIME_SRC_DIR}/runtime/source/joint_trajectory_command_source.cpp
-    ${HAKO_ROBOT_RUNTIME_SRC_DIR}/runtime/source/joy_command_source.cpp
-    ${HAKO_ROBOT_RUNTIME_SRC_DIR}/runtime/controller/scalar_pdu_command_controller.cpp
-    ${HAKO_ROBOT_RUNTIME_SRC_DIR}/runtime/controller/joint_trajectory_controller.cpp
-    ${HAKO_ROBOT_RUNTIME_SRC_DIR}/runtime/controller/manual_controller.cpp
-    ${HAKO_ROBOT_RUNTIME_SRC_DIR}/runtime/controller/hold_controller.cpp
-    ${HAKO_ROBOT_RUNTIME_SRC_DIR}/runtime/arbiter/priority_command_arbiter.cpp
-    ${HAKO_ROBOT_RUNTIME_SRC_DIR}/runtime/publisher/joint_state_publisher.cpp
-    # The Runtime's mobile-base switch (as Urban): MultiDOF body-state outputs
-    # (an object's pose, e.g. for a viewer) and the Ackermann parts it brings.
-    # A manifest without those components runs as before.
-    ${HAKO_ROBOT_RUNTIME_SRC_DIR}/runtime/publisher/multi_dof_joint_state_publisher.cpp
-    ${HAKO_ROBOT_RUNTIME_SRC_DIR}/runtime/source/ackermann_drive_command_source.cpp
-    ${HAKO_ROBOT_RUNTIME_SRC_DIR}/runtime/controller/ackermann_controller.cpp
+    ${arm_runtime_sources}
 )
 target_compile_features(hako-robot-arm-runtime PUBLIC cxx_std_20)
 target_compile_definitions(hako-robot-arm-runtime PUBLIC HAKONIWA_ROBOT_RUNTIME_ENABLE_MOBILE_BASE=1)
@@ -75,7 +92,7 @@ target_include_directories(hako-robot-arm-runtime PUBLIC
 option(HAKO_ROBOT_ARM_CONTROLLER_PLUGIN "Build the Runtime controller plugin loader" OFF)
 if(HAKO_ROBOT_ARM_CONTROLLER_PLUGIN)
     target_sources(hako-robot-arm-runtime PRIVATE
-        ${HAKO_ROBOT_RUNTIME_SRC_DIR}/plugin/plugin_library.cpp
+        ${arm_legacy_plugin_loader}
         ${HAKO_ROBOT_RUNTIME_SRC_DIR}/runtime/controller/plugin_controller.cpp
     )
     # PUBLIC: the switch changes RuntimeDefinition, so every library that
@@ -332,12 +349,7 @@ target_link_libraries(hako-robot-arm-mujoco-adapter PUBLIC
 )
 
 add_library(hako-robot-arm-endpoint-adapter STATIC
-    ${HAKO_ROBOT_RUNTIME_SRC_DIR}/adapters/endpoint/float64_pdu_event_reader.cpp
-    ${HAKO_ROBOT_RUNTIME_SRC_DIR}/adapters/endpoint/joint_state_pdu_writer.cpp
-    ${HAKO_ROBOT_RUNTIME_SRC_DIR}/adapters/endpoint/joint_trajectory_pdu_event_reader.cpp
-    ${HAKO_ROBOT_RUNTIME_SRC_DIR}/adapters/endpoint/joy_pdu_event_reader.cpp
-    ${HAKO_ROBOT_RUNTIME_SRC_DIR}/adapters/endpoint/multi_dof_joint_state_pdu_writer.cpp
-    ${HAKO_ROBOT_RUNTIME_SRC_DIR}/adapters/endpoint/ackermann_drive_pdu_event_reader.cpp
+    ${arm_endpoint_adapter_sources}
 )
 if(HAKO_ROBOT_ARM_ENABLE_SENSOR)
     target_sources(hako-robot-arm-endpoint-adapter PRIVATE
@@ -379,9 +391,7 @@ target_link_libraries(hako-robot-arm-endpoint-adapter PRIVATE
 )
 
 add_library(hako-robot-arm-hakoniwa-runner STATIC
-    ${HAKO_ROBOT_RUNTIME_SRC_DIR}/runner/runner_factory.cpp
-    ${HAKO_ROBOT_RUNTIME_SRC_DIR}/runner/hakoniwa/hakoniwa_asset_driver.cpp
-    ${HAKO_ROBOT_RUNTIME_SRC_DIR}/runner/hakoniwa/hakoniwa_runner.cpp
+    ${arm_hakoniwa_runner_sources}
 )
 target_compile_features(hako-robot-arm-hakoniwa-runner PUBLIC cxx_std_20)
 target_include_directories(hako-robot-arm-hakoniwa-runner PUBLIC
@@ -407,14 +417,7 @@ target_link_libraries(hako-robot-arm-hakoniwa-runner PRIVATE
 )
 
 add_library(hako-robot-arm-manifest-factory STATIC
-    ${HAKO_ROBOT_RUNTIME_SRC_DIR}/factory/manifest_factory.cpp
-    ${HAKO_ROBOT_RUNTIME_SRC_DIR}/factory/manifest_factory_manifest.cpp
-    ${HAKO_ROBOT_RUNTIME_SRC_DIR}/runtime/runtime_factory_manifest.cpp
-    ${HAKO_ROBOT_RUNTIME_SRC_DIR}/runtime/runtime_factory_actuator.cpp
-    ${HAKO_ROBOT_RUNTIME_SRC_DIR}/runtime/runtime_factory_trajectory.cpp
-    ${HAKO_ROBOT_RUNTIME_SRC_DIR}/runtime/runtime_factory_manual.cpp
-    ${HAKO_ROBOT_RUNTIME_SRC_DIR}/runtime/runtime_factory_state_output.cpp
-    ${HAKO_ROBOT_RUNTIME_SRC_DIR}/runtime/runtime_factory_ackermann.cpp
+    ${arm_manifest_factory_sources}
 )
 if(HAKO_ROBOT_ARM_CONTROLLER_PLUGIN)
     target_sources(hako-robot-arm-manifest-factory PRIVATE
@@ -430,6 +433,7 @@ target_include_directories(hako-robot-arm-manifest-factory PUBLIC
     ${HAKO_ROBOT_RUNTIME_INCLUDE_DIR}
 )
 target_include_directories(hako-robot-arm-manifest-factory PRIVATE
+    ${HAKO_PDU_TYPES_INCLUDE_DIR_IMPORTED}
     ${HAKO_ROBOT_RUNTIME_SRC_DIR}
     ${HAKONIWA_FOUNDATION_PREFIX}/include
 )
@@ -444,6 +448,7 @@ target_link_libraries(hako-robot-arm-manifest-factory PUBLIC
     hako-robot-arm-runtime
 )
 target_link_libraries(hako-robot-arm-manifest-factory PRIVATE
+    ${CMAKE_DL_LIBS}
     ${HAKO_PDU_ENDPOINT_LINK_TARGET_IMPORTED}
 )
 
