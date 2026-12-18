@@ -6,6 +6,10 @@
     "hakoniwa-pdu-bridge-core": "e07190258c1790b37c3b3974fef1930340d8fce0",
     "hakoniwa-pdu-python": "7f160cd274a659986591ccf917afb31778aff334"
   },
+  "runtime": {
+    "url": "https://github.com/hakoniwalab/hakoniwa-robot-runtime.git",
+    "revision": "d94af22ef81b8dae52b8094518146673a6846d06"
+  },
   "recipe": {
     "hakoniwa-mujoco-robots": "4fa33d8740a65b7b45468ab5e12b07bdb0515ac4",
     "hakoniwa-mbody-registry": "c43a36e47477eebd5666be037332ceaa9e6a1d7e"

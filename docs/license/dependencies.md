@@ -13,7 +13,7 @@
 | [`hakoniwa-pdu-endpoint`](https://github.com/hakoniwalab/hakoniwa-pdu-endpoint) | SHM／TCP Endpoint、Python binding | FoundationとROS 2 workspace | MIT | Foundation receipt。ROS 2側は`tools/recipe/ros2_workspace.py`の`SOURCES` |
 | [`hakoniwa-pdu-bridge-core`](https://github.com/hakoniwalab/hakoniwa-pdu-bridge-core) | SHMとTCPのBridge | Foundation | MIT | Business PackのFoundation解決結果 |
 | [`hakoniwa-pdu-python`](https://github.com/hakoniwalab/hakoniwa-pdu-python) | Python PDU API、Launcher | FoundationとROS 2 workspace | MIT | Runtime Recipeは`>=1.6.5`、ROS 2 Recipeは`hakoniwa-pdu==1.6.9` |
-| [`hakoniwa-robot-runtime`](https://github.com/hakoniwalab/hakoniwa-robot-runtime) | Manifest駆動Robot Runtime | C++ build | MIT | Nova5 Recipeの固定revision |
+| [`hakoniwa-robot-runtime`](https://github.com/hakoniwalab/hakoniwa-robot-runtime) | Manifest駆動Robot Runtime | C++ build | MIT | `versions/standalone.json`。Nova5 の ROS 2 構成のみ [fork](https://github.com/teras-project/hakoniwa-robot-runtime) を使用 |
 | [`hakoniwa-mujoco-robots`](https://github.com/hakoniwalab/hakoniwa-mujoco-robots) | MuJoCo共通実装とViewer | ForgeとC++ build | MIT | 各Model／Runtime Recipeの固定revision |
 | [`hakoniwa-mbody-registry`](https://github.com/hakoniwalab/hakoniwa-mbody-registry) | URDF／MJCF変換ツール | Model Forge | MIT | Model Forge Recipeの固定revision |
 | [`hakoniwa-pdu-ros`](https://github.com/hakoniwalab/hakoniwa-pdu-ros) | ROS 2 topicとPDUの変換 | ROS 2 workspace | MIT | `tools/recipe/ros2_workspace.py`の`SOURCES` |
@@ -39,7 +39,7 @@ Docker imageにはUbuntu／ROS 2のOS packageが追加されます。再配布�
 
 ## revisionの確認場所
 
-- Model ForgeとRuntimeの固定revision: `recipes/<robot>/*.yaml`
+- Model Forge と Runtime の固定版は[依存バージョンの確認と更新](../development/dependencies.md)を参照
 - ROS 2側の固定revision: `tools/recipe/ros2_workspace.py`
 - Foundationの実構築revision: `$HAKONIWA_WORK_DIR/foundation/install/share/hakoniwa/receipts/`
 - Python packageの実version: 各workのPython環境で`python -m pip freeze`

@@ -122,6 +122,13 @@ class RosInstaller:
                     pass
         self.installer.check_identity_file(marker)
 
+    @staticmethod
+    def dobot_runtime():
+        return {
+            "url": "https://github.com/teras-project/hakoniwa-robot-runtime.git",
+            "revision": ros2_workspace.SOURCES["hakoniwa-robot-runtime"],
+        }
+
     def prepare_sources(self):
         # ROS uses its own core-free Endpoint, separate from the Foundation pin.
         names = ["hakoniwa-pdu-endpoint", "hakoniwa-pdu-ros"]

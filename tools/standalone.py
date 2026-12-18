@@ -277,7 +277,7 @@ class Installer:
         self.validate_pin("model", model.get("revision"))
         self.model = {"url": model["repo"], "revision": model["revision"]}
         self.prepare_foundation(pins, composer)
-        self.prepare_recipes({COMPOSER: pins[COMPOSER], **pins["recipe"]})
+        self.prepare_recipes({COMPOSER: pins[COMPOSER], **pins["recipe"]}, pins["runtime"])
         if self.ros:
             self.ros.prepare_sources()
         if self.report.is_file():
@@ -304,9 +304,8 @@ class Installer:
                 self.mismatch(name, self.composer.parent / name, path)
             self.checkout(name, path, component["repository"], pin)
 
-    def prepare_recipes(self, shared):
-        # The recipes own the URLs, environment variables and per-arm Runtime.
-        # The standalone pins replace only floating refs shared by the arms.
+    def prepare_recipes(self, shared, runtime):
+        # Verify the manual recipes against the common installer source.
         for recipe in (self.runtime, self.forge):
             data = json.loads(
                 self.run(
@@ -326,10 +325,20 @@ class Installer:
                 )
             for name, spec in data["recipe_local_requirements"].items():
                 source = spec["source"]
-                pin = source.get("revision") if name == RUNTIME else shared.get(name)
+                if name == RUNTIME:
+                    if source["url"] != runtime["url"]:
+                        self.mismatch(name, runtime["url"], source["url"])
+                    pin = runtime["revision"]
+                else:
+                    pin = shared.get(name)
                 self.validate_pin(name, pin)
                 if source.get("revision") not in (None, "main", pin):
                     self.mismatch(name, pin, source["revision"])
+                if name == RUNTIME and self.ros and self.ros.dobot:
+                    # Only the Nova5 ROS profile needs configure_runtime until #64.
+                    source = self.ros.dobot_runtime()
+                    pin = source["revision"]
+                    self.validate_pin(name, pin)
                 if name in self.sources:
                     if self.sources[name][1:] != (source["url"], pin):
                         self.mismatch(name, self.sources[name][1:], (source["url"], pin))

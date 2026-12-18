@@ -46,7 +46,7 @@ recipe_local_requirements:
       - {path: src/CMakeLists.txt, kind: file}
   hakoniwa-robot-runtime:
     root: {default_path: ../hakoniwa-robot-runtime, override_env: HAKONIWA_ROBOT_RUNTIME_ROOT, relative_to: recipe_repository}
-    source: {type: git, url: "https://github.com/hakoniwalab/hakoniwa-robot-runtime.git", revision: 11019fd9a6eff621400370dce8c88ba8b1225fe4}
+    source: {type: git, url: "https://github.com/hakoniwalab/hakoniwa-robot-runtime.git", revision: main}
     required_artifacts:
       - {path: include/hakoniwa/robot_runtime/factory/manifest_factory.hpp, kind: file}
       - {path: src/runtime/actuator_runtime.cpp, kind: file}
