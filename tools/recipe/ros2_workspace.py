@@ -105,6 +105,7 @@ def build(root, distro, endpoint, pdu_ros, rpc=None, registry=None, owner=None):
     root.mkdir(parents=True, exist_ok=True)
     marker.write_text(json.dumps({"identity": identity, "status": "building"}, indent=2) + "\n")
     env = os.environ.copy()
+    env.setdefault("CMAKE_BUILD_PARALLEL_LEVEL", "2")
     for key in ("PYTHONHOME", "PYTHONPATH", "VIRTUAL_ENV", "HAKO_PDU_ENDPOINT_LIB_DIR", "HAKONIWA_PDU_ENDPOINT_PYTHON_PATH"):
         env.pop(key, None)
     run(["/usr/bin/python3", "-m", "venv", "--system-site-packages", root / "venv"], env=env)
@@ -120,7 +121,7 @@ def build(root, distro, endpoint, pdu_ros, rpc=None, registry=None, owner=None):
          "-DHAKO_PDU_ENDPOINT_ENABLE_HAKONIWA_CORE=OFF",
          "-DHAKO_PDU_ENDPOINT_BUILD_TESTS=OFF", "-DHAKO_PDU_ENDPOINT_BUILD_EXAMPLES=OFF",
          "-DHAKO_PDU_ENDPOINT_BUILD_TOOLS=OFF", "-DHAKO_PDU_ENDPOINT_BUILD_BENCHMARKS=OFF"], env=env)
-    run(["cmake", "--build", root / "build/endpoint", "--parallel", "2"], env=env)
+    run(["cmake", "--build", root / "build/endpoint"], env=env)
     run(["cmake", "--install", root / "build/endpoint"], env=env)
     library = root / "native/lib/libhakoniwa_pdu_endpoint.so"
     if not library.is_file():
@@ -137,7 +138,7 @@ def build(root, distro, endpoint, pdu_ros, rpc=None, registry=None, owner=None):
              f"-DCMAKE_INSTALL_PREFIX={root / 'native'}", "-DCMAKE_INSTALL_LIBDIR=lib",
              f"-DHAKONIWA_PDU_REGISTRY_DIR={registry}",
              "-DHAKO_PDU_RPC_BUILD_TESTS=OFF", "-DHAKO_PDU_RPC_BUILD_EXAMPLES=OFF"], env=env)
-        run(["cmake", "--build", root / "build/rpc", "--parallel", "2"], env=env)
+        run(["cmake", "--build", root / "build/rpc"], env=env)
         run(["cmake", "--install", root / "build/rpc"], env=env)
     env["HAKO_PDU_ENDPOINT_SHARED_LIB"] = str(library)
     env["HAKO_PDU_ENDPOINT_PYTHON_BUILD_DIR"] = str(root / "build/endpoint-python")

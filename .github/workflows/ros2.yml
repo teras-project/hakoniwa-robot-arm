@@ -115,23 +115,36 @@ jobs:
             check_arm_namespaces
           fi
       - name: Restore compiler cache
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        id: compiler-cache
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ${{ env.CCACHE_DIR }}
           key: ${{ matrix.distro }}-ccache-v1-${{ matrix.codename }}-${{ runner.arch }}-${{ matrix.robot }}-${{ github.sha }}
           restore-keys: |
             ${{ matrix.distro }}-ccache-v1-${{ matrix.codename }}-${{ runner.arch }}-${{ matrix.robot }}-
       - name: Build the virtual arm and ROS workspace
+        id: build
         timeout-minutes: 48
         env:
           CMAKE_C_COMPILER_LAUNCHER: ccache
           CMAKE_CXX_COMPILER_LAUNCHER: ccache
         run: |
+          ccache --zero-stats
           ./hakoniwa-robot-arm/install.sh --robot "$ROBOT" --ros2 "$ROS_TEST_DISTRO" --check 2>&1 | tee "$LOG_DIR/check.log"
           ./hakoniwa-robot-arm/install.sh --robot "$ROBOT" --ros2 "$ROS_TEST_DISTRO" --headless --non-interactive \
             2>&1 | tee "$LOG_DIR/install.log"
           cp "$HAKONIWA_WORK_DIR/standalone-versions.json" "$LOG_DIR/"
-          ccache --show-stats
+      - name: Report compiler cache statistics
+        if: ${{ !cancelled() && (steps.build.outcome == 'success' || steps.build.outcome == 'failure') }}
+        run: ccache --show-stats | tee "$LOG_DIR/ccache.log"
+      - name: Save compiler cache after the initial build
+        if: >-
+          ${{ !cancelled() && (steps.build.outcome == 'success' || steps.build.outcome == 'failure') &&
+          steps.compiler-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ${{ steps.compiler-cache.outputs.cache-primary-key }}${{ steps.build.outcome == 'failure' && format('-partial-{0}-{1}', github.run_id, github.run_attempt) || '' }}
       - name: Repeat the same installation on Ubuntu 22.04
         if: matrix.distro == 'humble'
         timeout-minutes: 16
@@ -164,6 +177,7 @@ jobs:
           retention-days: 7
           path: |
             ${{ env.LOG_DIR }}/host.log
+            ${{ env.LOG_DIR }}/ccache.log
             ${{ env.LOG_DIR }}/check.log
             ${{ env.LOG_DIR }}/smoke.log
             ${{ env.LOG_DIR }}/standalone-versions.json

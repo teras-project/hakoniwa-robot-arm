@@ -260,6 +260,7 @@ class RosInstaller:
 
     def build_native(self, types, services, registry):
         self.installer.stage = "Native RPC and virtual Dobot asset"
+        self.installer.env.setdefault("CMAKE_BUILD_PARALLEL_LEVEL", "2")
         run = self.installer.run
         build = self.work / "dobot-rpc-build"
         prefix = self.work / "dobot-rpc-native"
@@ -276,7 +277,7 @@ class RosInstaller:
             "-DHAKO_PDU_RPC_BUILD_TESTS=OFF",
             "-DHAKO_PDU_RPC_BUILD_EXAMPLES=OFF",
         )
-        run("cmake", "--build", build, "--parallel", "2")
+        run("cmake", "--build", build)
         run("cmake", "--install", build)
         asset = self.recipe / "build"
         run(
@@ -289,7 +290,7 @@ class RosInstaller:
             f"-DHAKO_DOBOT_PDU_DIR={types}",
             f"-Dhakoniwa_pdu_rpc_DIR={prefix / 'lib/cmake/hakoniwa_pdu_rpc'}",
         )
-        run("cmake", "--build", asset, "--target", "robot-arm-dobot-asset", "--parallel", "2")
+        run("cmake", "--build", asset, "--target", "robot-arm-dobot-asset")
         run(
             PYTHON,
             self.root / "tools/dobot/adapt_launcher.py",
