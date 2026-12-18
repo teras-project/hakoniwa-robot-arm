@@ -341,7 +341,17 @@ The Windows 11 native Runtime with ROS 2 Jazzy in Docker Desktop. The Dobot virt
 
 #### Ubuntu / macOS / Windows host: docker-only
 
-Choose docker-only to check with Git and Docker only, without installing CPython 3.12, CMake or ROS 2 on the host. Nova5 and ROS 2 run in the same single Ubuntu container.
+On a Linux host with Git and Docker Engine, use the [automated Docker-only installer](docs/procedures/docker-only/installer.md) for a headless ROS 2 Jazzy test of Nova5, FR5 or SO-101. Run these commands from the repository root.
+
+```bash
+./docker/create-docker-image.bash jazzy
+robot=fr5  # nova5 / fr5 / so101
+./docker/arm.bash check --robot "$robot"
+./docker/arm.bash install --robot "$robot"
+./docker/arm.bash test --robot "$robot"
+```
+
+For interactive use, the following steps run Nova5 and ROS 2 in the same Ubuntu container.
 
 1. [docker-only setup](docs/procedures/docker-only/setup.md)
 2. [docker-only build](docs/procedures/docker-only/build.md)
