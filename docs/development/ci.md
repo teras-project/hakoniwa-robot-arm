@@ -34,11 +34,27 @@ PR、push、手動実行、キャンセルは自動起票の対象外です。�
 Ubuntu 24.04 で次を実行すると、[GitHub Actions](../../.github/workflows/standalone.yml) の `lightweight` ジョブと同じテストを再現できます。
 
 ```bash
-sudo apt install -y git ruby cmake python3.12 python3-pytest python3-yaml
+sudo apt install -y git ruby cmake python3.12 python3-pytest python3-yaml python3-markdown-it
 ./tools/tests/run_lightweight.sh
 ```
 
 対象は CI のテスト選択・週次報告、インストーラ、起動・停止コマンド、3機種の Recipe と関節設定、FR5 の正規化、SO-101 のモデル検査、動作と停止の判定、CMake 設定、ROS 2 と Dobot のオフラインテストです。対象ファイルは [実行スクリプト](../../tools/tests/run_lightweight.sh) に列挙し、スキップ時は理由を表示します。Foundation、取得済みモデル、ROS 2 の実行環境、実機は不要です。
+
+### 文書のリンクと索引を確認する
+
+軽量テストには[文書の検査](../../tools/tests/test_ci_docs.py)も含まれます。Git で管理する Markdown のリンクと画像を検査し、リンク先が Markdown の場合は見出しや HTML のアンカーも確認します。外部 URL には接続しません。
+
+新しい文書や画像は `git add` で登録し、`docs/` 内の Markdown は[総合索引](../README.md)から同じ `docs/` 内のリンクをたどって開けるようにしてください。リポジトリのルートで文書だけを検査できます。
+
+```bash
+python3.12 -m pytest -q tools/tests/test_ci_docs.py
+```
+
+| 表示 | 確認すること |
+| --- | --- |
+| `missing target` | ファイル名の大文字・小文字、相対パス、Git への追加漏れ |
+| `missing anchor` | 見出しの変更や同名の見出しに付く連番 |
+| `unreachable` | 総合索引または関連するガイドから新しい文書へのリンクがあるか |
 
 ## 箱庭単体の GitHub Actions と失敗時の調査
 
