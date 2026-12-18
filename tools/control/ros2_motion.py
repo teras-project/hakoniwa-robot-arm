@@ -6,6 +6,7 @@ from contextlib import ExitStack
 import math
 import os
 from pathlib import Path
+import signal
 import socket
 import subprocess
 import sys
@@ -164,6 +165,83 @@ def joint_state_topic(config):
     return outputs[0]
 
 
+def verify_launch_shutdown(code, log):
+    if code or any(marker in log for marker in (
+        "Traceback (most recent call last)", "KeyboardInterrupt", "rcl_shutdown already called",
+        "process has died", "escalating to SIGTERM", "escalating to SIGKILL",
+    )):
+        raise RuntimeError(f"Unclean ROS launch shutdown (exit {code})")
+    for name in ("bridge", "service-server"):
+        if not any(f"[{name}-" in line and "process has finished cleanly" in line
+                   for line in log.splitlines()):
+            raise RuntimeError(f"No clean shutdown for {name}")
+
+
+def check_virtual_restart(work, recipe, joints):
+    """Exercise the installed launch file twice while the isolated plant stays up."""
+    import rclpy
+    from dobot_msgs_v4.srv import RobotMode
+    from hakoniwa_dobot.interfaces import DEFAULT_API, service_name
+    from rclpy.executors import SingleThreadedExecutor
+    from rclpy.qos import qos_profile_sensor_data
+    from sensor_msgs.msg import JointState
+
+    check_isolation()
+    command = [
+        "ros2", "launch", "hakoniwa_dobot", "dobot.launch.py", "backend:=virtual",
+        f"service_binding:={work}/dobot-services/dobot-services.json",
+        f"offset_dir:={work}/dobot-types/pdu/offset",
+        "rpc_output:=/run/launch-rpc",
+        f"topic_binding:={recipe}/config/ros2-tcp/ros/binding.json",
+    ]
+    for attempt in (1, 2):
+        path = Path(f"/run/virtual-launch-{attempt}.log")
+        with path.open("w") as stream:
+            launch = subprocess.Popen(command, start_new_session=True,
+                                      stdout=stream, stderr=subprocess.STDOUT)
+        try:
+            with ExitStack() as stack:
+                rclpy.init(args=[])
+                stack.callback(rclpy.try_shutdown)
+                node = rclpy.create_node("virtual_restart_probe")
+                stack.callback(node.destroy_node)
+                executor = SingleThreadedExecutor()
+                executor.add_node(node)
+                stack.callback(executor.shutdown)
+                samples = []
+                node.create_subscription(JointState, "/joint_states_robot", samples.append,
+                                         qos_profile_sensor_data)
+                client = node.create_client(RobotMode, service_name(DEFAULT_API, "RobotMode"))
+
+                def ready():
+                    if launch.poll() is not None:
+                        raise RuntimeError("Virtual launch exited during startup")
+                    return samples and client.service_is_ready()
+
+                wait_until(executor, ready, 15, "launched JointState and RobotMode")
+                get_positions(samples[-1], joints)
+                response = client.call_async(RobotMode.Request())
+                wait_until(executor, response.done, 5, "RobotMode response")
+                if response.result().res != 0 or response.result().robot_return != "{4}":
+                    raise RuntimeError("Expected a disabled virtual arm after the motion test")
+            # Reproduce terminal Ctrl+C, including both child processes.
+            os.killpg(launch.pid, signal.SIGINT)
+            code = launch.wait(timeout=12)
+            verify_launch_shutdown(code, path.read_text(errors="replace"))
+        finally:
+            try:
+                os.killpg(launch.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            else:
+                launch.wait(timeout=5)
+                if sys.exc_info()[0] is None:
+                    raise RuntimeError("Virtual ROS launch left processes behind")
+            finally:
+                print(path.read_text(errors="replace")[-6000:], flush=True)
+        print(f"[OK] virtual launch {attempt}: JointState, RobotMode and clean SIGINT")
+
+
 def main(robot):
     check_isolation()
     from collections import deque
@@ -225,6 +303,8 @@ def main(robot):
         else:
             trajectory_test(executor, probe, samples, joints, points)
     print(f"[OK] {robot} ROS nodes stopped")
+    if dobot:
+        check_virtual_restart(work, recipe, joints)
 
 
 if __name__ == "__main__":

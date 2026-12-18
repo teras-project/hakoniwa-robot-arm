@@ -29,7 +29,7 @@ def setup(context):
         if not binding or not offsets: raise ValueError('service_binding and offset_dir are required for virtual mode')
         target = VIRTUAL_API if mode == 'both' else api
         remaps = [(service_name(VIRTUAL_API, n), service_name(target, n)) for n in SERVICES]
-        actions.append(Node(package='hakoniwa_pdu_ros', executable='service-server',
+        actions.append(Node(package='hakoniwa_dobot', executable='service-server',
             name='dobot_virtual_services', output='screen', arguments=['--config', binding,
                 '--offset-dir', offsets, '--output-dir', get('rpc_output')], remappings=remaps))
     if mode in ('virtual', 'both') and get('topic_binding'):

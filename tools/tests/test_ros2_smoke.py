@@ -202,3 +202,14 @@ def test_viewer_allowed_only_for_manual_virtual_operation(nova):
     write(path, data)
     with pytest.raises(RuntimeError, match="virtual RPC"):
         smoke.validate_install(nova, require_headless=False)
+
+
+def test_virtual_launch_requires_both_clean_exits():
+    service = "[INFO] [service-server-1]: process has finished cleanly [pid 101]"
+    bridge = "[INFO] [bridge-2]: process has finished cleanly [pid 102]"
+    clean = service + "\n" + bridge
+    motion.verify_launch_shutdown(0, clean)
+    for code, log in [(1, clean), (0, service), (0, bridge), (0, clean + "\nKeyboardInterrupt"),
+                      (0, clean + "\nprocess has died"), (0, clean + "\nescalating to SIGTERM")]:
+        with pytest.raises(RuntimeError):
+            motion.verify_launch_shutdown(code, log)
