@@ -1,55 +1,21 @@
-# Host ROS 2連携セットアップ
+# Ubuntu・macOS の手動構築でホストを準備する
 
-> [手動構築](../README.md)を選んだ場合の手順です。通常の導入は[インストーラ](../../installation/ros2.md)、導入後の操作は [run コマンド](../../operation/standalone.md)を使います。
+このページは [Nova5 の手動構築](README.md#手動構築)に共通の準備です。SO-101 の把持デモでは手順3までを使います。通常の [インストーラ](../installation/README.md)を使う場合は不要です。
 
-Nova5 Runtime、MuJoCo Viewer、Dobot 公式サービスに接続する ROS 2 Bridge と sample node を同じ Ubuntu Host 上で実行する準備手順です。Ubuntu 24.04／ROS 2 Jazzy を使用します。Ubuntu 22.04／Humble の Dobot 経路は現時点で[対応待ち](../dobot-build.md)です。ROS launch の既定は箱庭で、実機の `real`／`both` は箱庭確認後の[追加手順](../../advanced/real-robot.md)で扱います。公式 Dobot ソースとメッセージは[ビルド手順](build.md)で取得・生成します。
+## 1. ホストの前提を準備する
 
-手順: [一覧](../README.md) → **セットアップ** → [ビルド](build.md) → [起動・動作確認](operation.md)
+[Ubuntu](../installation/standalone.md#ubuntu-2404) または [macOS](../installation/standalone.md#macosapple-silicon) の OS パッケージを準備します。インストーラ用の「共通の手順」に進む前にこのページに戻り、通常のホスト端末でツールを確認します。
 
-| 端末 | 実行場所・Python環境 |
-| --- | --- |
-| 通常のHost terminal | パッケージの準備。箱庭Workspaceは有効にしない。 |
-| `host-hako` | Foundation／Forge／Runtime用。初回のFoundation構築はCPython 3.12、構築後はFoundationの`python`を使用。 |
-| `host-ros-*` | ROS 2用の別端末。箱庭Workspaceには入らず、ROS 2のシステムPythonと専用venvを使用。 |
-
-コードブロックと端末切替は[手順の読み方](../conventions.md#コードブロックと端末の読み方)を参照してください。
-
-各手順の直後に正常時の出力例とNG条件を示します。実際のログを照合し、NG条件に該当した場合はその段階で止めてください。
-
-## 1. Hostの前提を準備する
-
-| 項目 | 内容 |
-| --- | --- |
-| 実行端末 | 通常のHost terminal |
-| 実行ディレクトリ | 任意 |
-| この作業の入力成果物 | 同じ親ディレクトリへclone済みの`hakoniwa-business-pack`と`hakoniwa-robot-arm` |
-| この作業のゴール | Nova5 Runtimeのconfigureとbuildに必要なHostコマンドに加え、ROS 2とcolconが使用できる。 |
-
-UbuntuへHost用パッケージを導入します。FoundationにはCPython 3.12とそのvenv作成機能が必要です。
-
-実行するコマンド（通常のHost terminal）:
 ```bash
-sudo apt update
-sudo apt install -y \
-  git ruby python3.12 python3.12-venv \
-  build-essential cmake libboost-dev libgl1-mesa-dev libglfw3-dev
-
 python3.12 --version
 cmake --version
 ```
 
-両方のversionが表示されればHost用パッケージはOKです。command not foundになればNGです。
+両方のバージョンを確認したら、[手動構築用の2リポジトリを取得](manual-build.md#cloneと依存リポジトリ)します。準備済みならその親ディレクトリから始めます。
 
-使用するROS distributionとcolconを確認します。以下はUbuntu 24.04／Jazzyの例です。
-
-実行するコマンド（通常のHost terminal）:
 ```bash
-sudo apt install -y python3-colcon-common-extensions python3-venv python3-pip
-ls -l /opt/ros/jazzy/setup.bash
-/usr/bin/python3 -m colcon --help
+cd hakoniwa-robot-arm
 ```
-
-`setup.bash`のファイル情報とcolconのhelpが表示されればOKです。`No such file or directory`またはPython errorになればNGです。
 
 ## 2. `host-hako`端末を開く
 
@@ -59,8 +25,6 @@ ls -l /opt/ros/jazzy/setup.bash
 | 実行ディレクトリ | cloneした`hakoniwa-robot-arm`のrepository root |
 | この作業の入力成果物 | 前段で確認済みのHostコマンドと、clone済みの2リポジトリ |
 | この作業のゴール | Foundation、Forge、Runtimeの操作に使用する`host-hako`端末が開く。 |
-
-`/absolute/path/to/hakoniwa-robot-arm`は、実際にcloneしたディレクトリへ置き換えます。
 
 通常のHost terminalで`hakoniwa-robot-arm`のrepository rootへ移動し、`pwd`で確認してください。次のコマンドだけを実行し、新しいプロンプトを待ちます。
 
@@ -116,7 +80,9 @@ Foundation: SATISFIED
 [SATISFIED] Recipe runtime: ...
 ```
 
-`[NG]`、`MISSING`、`error:`が一つもなければOKです。
+両方の doctor に `[NG]`、`MISSING`、`error:` がなければ成功です。初回の plan では構築前の成果物が `MISSING` でも構いません。
+
+ここまでの手順は Nova5 の Recipe で Foundation を用意しています。**SO-101 の場合**はここで [把持デモの手順1](../examples/so101-grasp.md#1-so-101のモデルを生成する)へ戻ってください。
 
 ## 4. Model Forge Recipeを準備する
 
@@ -158,6 +124,6 @@ python tools/recipe/nova5.py forge
 ls -l ../work-host/model-forge/nova5/install/nova5.contact.xml
 ```
 
-Forgeログに`Nova5 output`と`.../work-host/model-forge/nova5/install/nova5.contact.xml`が表示され、最後の`ls`で同じファイルを確認できればOKです。`No such file or directory`ならNGです。変換内容は[Nova5 Model Forge](../../reference/model-forge.md)を参照してください。
+Forgeログに`Nova5 output`と`.../work-host/model-forge/nova5/install/nova5.contact.xml`が表示され、最後の`ls`で同じファイルを確認できればOKです。`No such file or directory`ならNGです。変換内容は[Nova5 Model Forge](../reference/model-forge.md)を参照してください。
 
-次は[Host ROS 2連携ビルド](build.md)へ進みます。
+この端末は開いたまま、[箱庭単体](standalone.md#ビルド)、[ROS 2 Jazzy](ros2.md#ビルド)、[Host + Docker](../advanced/host-docker/macos-linux.md#準備) または [DualSense](../examples/gamepad.md#準備) の手順に戻ります。

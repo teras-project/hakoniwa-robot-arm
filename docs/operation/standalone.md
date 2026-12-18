@@ -44,6 +44,6 @@ $robot = 'fr5'
 
 ## Viewer の操作
 
-`p` で一時停止と再開、`r` でリセット、`q` または Esc で Viewer を閉じます。終了時は上記の停止コマンドで Launcher の状態も確認してください。
+`p` で一時停止と再開、`r` でリセット、`q` または Esc で Viewer を閉じます。Viewer を閉じた後も `stop` を実行し、`status` で Launcher の状態を確認してください。
 
 [動かないとき](troubleshooting.md) · [ROS 2 Jazzy から操作する場合](ros2.md)

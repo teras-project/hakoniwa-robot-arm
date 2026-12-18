@@ -1,6 +1,6 @@
 # 依存バージョンの確認と更新
 
-構築に成功すると生成先に `standalone-versions.json` ができます。Robot Arm の HEAD、依存リポジトリの指定 URL と実際の SHA、モデルの取得定義、MuJoCo の版を記録します。Robot Arm 自体は現在の checkout を維持します。ローカルの未コミット変更は HEAD に含まれません。
+[インストーラ](../installation/README.md)での構築に成功すると生成先に `standalone-versions.json` ができます。Robot Arm の HEAD、依存リポジトリの指定 URL と実際の SHA、モデルの取得定義、MuJoCo の版を記録します。Robot Arm 自体は現在の checkout を維持します。ローカルの未コミット変更は HEAD に含まれません。
 
 | 対象 | 固定値や取得元の管理場所 |
 | --- | --- |

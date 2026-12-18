@@ -25,7 +25,7 @@ robot=nova5  # fr5 または so101 も選択可能
 ./install.sh --robot "$robot" --ros2 jazzy --check
 ```
 
-**Viewer で操作する場合**は次のコマンドで構築し、[端末ごとの起動手順](../operation/ros2.md#手動で起動と受信を確認する)へ進みます。
+**Viewer で操作する場合**は次のコマンドで構築し、[端末ごとの起動手順](../operation/ros2.md)へ進みます。
 
 ```bash
 ./install.sh --robot "$robot" --ros2 jazzy

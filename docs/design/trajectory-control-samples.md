@@ -1,6 +1,6 @@
 # 箱庭単体 JointTrajectory と ROS 2 Dobot サンプル
 
-箱庭単体の JointTrajectory PDU と、Nova5 の ROS 2 Dobot サービス操作は別の経路です。環境のsetup、build、起動順序は[実行手順](../installation/README.md)を使用してください。
+箱庭単体の JointTrajectory PDU と、Nova5 の ROS 2 Dobot サービス操作は別の経路です。環境のsetup、build、起動順序は[利用ガイド](../README.md)を使用してください。
 
 ## 1. 2つの操作経路
 

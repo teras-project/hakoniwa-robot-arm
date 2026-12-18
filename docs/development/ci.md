@@ -40,7 +40,7 @@ sudo apt install -y git ruby cmake python3.12 python3-pytest python3-yaml
 
 対象は CI のテスト選択・週次報告、インストーラ、起動・停止コマンド、3機種の Recipe と関節設定、FR5 の正規化、SO-101 のモデル検査、動作と停止の判定、CMake 設定、ROS 2 と Dobot のオフラインテストです。対象ファイルは [実行スクリプト](../../tools/tests/run_lightweight.sh) に列挙し、スキップ時は理由を表示します。Foundation、取得済みモデル、ROS 2 の実行環境、実機は不要です。
 
-## 機種別の GitHub Actions と失敗時の調査
+## 箱庭単体の GitHub Actions と失敗時の調査
 
 PR では軽量テストと影響先を選択し、`main` への push と週次実行では Ubuntu 24.04 および macOS 15（Apple Silicon、arm64）の全3機種を検証します。OS と機種ごとに専用の runner を割り当て、空の作業領域から4並列でビルドします。失敗した場合も他の試験は続行します。各ジョブの `Record host tools and resolved revisions` に OS と CPU の情報を記録します。macOS では `sw_vers` と `sysctl` の出力でバージョンと CPU 名を確認できます。
 

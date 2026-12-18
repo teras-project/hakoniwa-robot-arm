@@ -1,8 +1,8 @@
 # ROS 2によるアーム操作
 
-この文書は Nova5 の Dobot 公式 ROS 2 API を使う操作を説明します。[host-ros2](../development/host-ros2/operation.md)、[host+docker](../advanced/host-docker/operation.md)、[docker-only](../development/docker-only/operation.md)、[Windows host+Docker](../advanced/windows-host-docker/operation.md) のいずれかの起動手順を先に完了してください。これらの箱庭手順では launch の既定モードを使い、モード選択は不要です。実機への追加手順は [Ubuntu host-ros2](../advanced/real-robot.md) に限ります。Windows native Host の Dobot Asset はビルド・結合が未検証です。
+この文書は Nova5 の Dobot 公式 ROS 2 API を使う操作を説明します。[host-ros2](../development/ros2.md#起動と停止)、[host+docker](../advanced/host-docker/macos-linux.md#起動と停止)、[docker-only](../development/docker.md#起動と停止)、[Windows host+Docker](../advanced/host-docker/windows.md#起動と停止) のいずれかの起動手順を先に完了してください。これらの箱庭手順では launch の既定モードを使い、モード選択は不要です。実機への追加手順は [Ubuntu host-ros2](../advanced/real-robot.md) に限ります。Windows native Host の Dobot Asset はビルド・結合が未検証です。
 
-[手順一覧](../installation/README.md)に戻る。各 ROS 端末では `/opt/ros/<distro>/setup.bash`、`$DOBOT_WORK/ros2/activate.bash`、`$DOBOT_WORK/dobot-ros/install/setup.bash`、`$DOBOT_WORK/dobot-types/activate.bash`、`$DOBOT_WORK/dobot-apps/install/setup.bash` を順に source し、同じ `ROS_DOMAIN_ID`（既定 73）を使います。
+各 ROS 端末では `/opt/ros/<distro>/setup.bash`、`$DOBOT_WORK/ros2/activate.bash`、`$DOBOT_WORK/dobot-ros/install/setup.bash`、`$DOBOT_WORK/dobot-types/activate.bash`、`$DOBOT_WORK/dobot-apps/install/setup.bash` を順に source し、同じ `ROS_DOMAIN_ID`（既定 73）を使います。
 
 ## 入力とゴール
 

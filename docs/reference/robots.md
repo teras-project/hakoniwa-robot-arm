@@ -2,7 +2,7 @@
 
 ## 対応状況
 
-[インストーラ](../installation/README.md)と [run コマンド](../operation/standalone.md)では次の3機種を選択できます。Ubuntu・macOS・Windows の箱庭単体、Ubuntu の ROS 2 Jazzy、Linux の Docker-only で画面なしの試験を行います。Docker-only は専用の `docker/arm.bash` を使います。[CI の検証範囲](../development/ci.md)も参照してください。
+[インストーラ](../installation/README.md)と [run コマンド](../operation/README.md)では次の3機種を選択できます。Ubuntu・macOS・Windows の箱庭単体、Ubuntu の ROS 2 Jazzy、Linux の Docker-only で画面なしの試験を行います。Docker-only は専用の `docker/arm.bash` を使います。[CI の検証範囲](../development/ci.md)も参照してください。
 
 | 機種 | `--robot` | モデル | ROS 2 の指令と関節状態 |
 | --- | --- | --- | --- |

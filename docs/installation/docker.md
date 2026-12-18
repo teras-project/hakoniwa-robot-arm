@@ -1,6 +1,6 @@
 # Linux の Docker で3機種の ROS 2 Jazzy 連携を自動検証する
 
-Nova5、FR5、SO-101 のうち1機種を選び、モデル生成から仮想環境での動作確認と停止までをホストの1つの端末から実行します。ホストには Git、Bash、ローカルの Docker Engine が必要です。ホスト側の ROS 2、Python、Foundation、実機は使いません。Viewer や個別の端末で操作する場合は[手動セットアップ](../development/docker-only/setup.md)を参照してください。
+Nova5、FR5、SO-101 のうち1機種を選び、モデル生成から仮想環境での動作確認と停止までをホストの1つの端末から実行します。ホストには Git、Bash、ローカルの Docker Engine が必要です。ホスト側の ROS 2、Python、Foundation、実機は使いません。Viewer や個別の端末で操作する場合は[手動セットアップ](../development/docker.md#準備)を参照してください。
 
 ## 構築と動作確認
 

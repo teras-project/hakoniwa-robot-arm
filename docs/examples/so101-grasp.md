@@ -2,11 +2,11 @@
 
 SO-101 が床の上のキューブ（一辺3 cm、30 g）をつかんで持ち上げ、手首を回してから横へ置くデモです。箱庭単体で実行し、ROS 2は使用しません。
 
-手順: [一覧](../README.md) → [セットアップ](../development/host-standalone/setup.md) → **SO-101 キューブ把持デモ**
+通常の [SO-101 デモ](../operation/standalone.md)では関節が動きます。キューブ把持には別の環境を用意してください。
 
 ## 前提
 
-- [箱庭単体セットアップ](../development/host-standalone/setup.md)の「FoundationとRuntime Recipeを準備する」までが完了している。
+- [ホストの準備](../development/host-setup.md)の「FoundationとRuntime Recipeを準備する」までが完了している。
 - このページのコマンドはすべて`host-hako`で実行し、Foundation管理の`python`を使用する。
 
 ## 仕組み

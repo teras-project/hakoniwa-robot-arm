@@ -1,12 +1,12 @@
 # 発展：Ubuntu host-ros2 で実機にも接続する
 
-[箱庭のセットアップ](../development/host-ros2/setup.md)・[ビルド](../development/host-ros2/build.md)・[起動と公式デモの確認](../development/host-ros2/operation.md)を完了した環境への**追加手順**です。`dobot_msgs_v4`、`dobot_demo`、`dobot-types`、箱庭 Asset を作り直す必要はありません。Ubuntu Native で `real`／`both` の実機動作を確認済みです。ただし、ロボットの周囲、可動域、初期姿勢、実機の非常停止手段は毎回確認し、安全監督者のもとで進めてください。ROS サービスの `Stop` は非常停止ではありません。
+[箱庭のセットアップ](../development/ros2.md#準備)・[ビルド](../development/ros2.md#ビルド)・[起動と公式デモの確認](../development/ros2.md#起動と停止)を完了した環境への**追加手順**です。`dobot_msgs_v4`、`dobot_demo`、`dobot-types`、箱庭 Asset を作り直す必要はありません。Ubuntu Native で `real`／`both` の実機動作を確認済みです。ただし、ロボットの周囲、可動域、初期姿勢、実機の非常停止手段は毎回確認し、安全監督者のもとで進めてください。ROS サービスの `Stop` は非常停止ではありません。
 
 **無改変の公式 `dobot_demo demo` を実機へ送らないでください。** デモは J1=50°・J2=-8°への絶対移動を含みます。箱庭で同じ公式サービスを使えることと、その軌道を実機で安全に実行できることは別です。実機では現在角を確認してから安全な小動作だけを検討します。
 
 ## 1. ROS 端末で公式実機 driver を追加ビルドする
 
-箱庭 Runtime と ROS launch を停止してから、`host-hako` ではない通常の Ubuntu ROS 端末で `hakoniwa-robot-arm` ルートへ移動します。箱庭用の公式 checkout と ROS overlay を再利用します。Ubuntu 22.04 では `jazzy` を `humble` に替えてください。
+箱庭 Runtime と ROS launch を停止してから、`host-hako` ではない通常の Ubuntu ROS 端末で `hakoniwa-robot-arm` ルートへ移動します。箱庭用の公式 checkout と ROS overlay を再利用します。この手順は Ubuntu 24.04 と Jazzy 用です。[Humble の制約](../development/dobot-build.md)も参照してください。
 
 ```bash
 export DOBOT_WORK="$(realpath ../work-host)"
@@ -27,7 +27,7 @@ ros2 pkg executables dobot_bringup_v4
 
 ## 2. 実機接続とモードを選ぶ
 
-実機の IP アドレスを確認し、ROS 端末の network から到達できるよう準備します。`192.168.5.1` は以下の例であり、実際の IP を確認せず使用しないでください。`hakoniwa-robot-arm` ルートの新しい通常 Host terminal で[箱庭手順の bridge 端末](../development/host-ros2/operation.md#2-dobot-サービスと状態-topic-を起動する)と同じ環境を読み込み、**追加ビルドした driver の overlay も読み直します**。
+実機の IP アドレスを確認し、ROS 端末の network から到達できるよう準備します。`192.168.5.1` は以下の例であり、実際の IP を確認せず使用しないでください。`hakoniwa-robot-arm` ルートの新しい通常 Host terminal で[箱庭手順の bridge 端末](../development/ros2.md#2-dobot-サービスと状態-topic-を起動する)と同じ環境を読み込み、**追加ビルドした driver の overlay も読み直します**。
 
 ```bash
 source ../work-host/profiles/activate-host-ros-bridge.bash
@@ -45,7 +45,7 @@ source "$DOBOT_WORK/dobot-apps/install/setup.bash"
   ros2 launch hakoniwa_dobot dobot.launch.py backend:=real robot_ip:=192.168.5.1
   ```
 
-- **`both`**：箱庭 Runtime を[箱庭手順](../development/host-ros2/operation.md#1-runtimeとhost-tcp-bridgeを起動する)どおり起動し、実機と箱庭の初期姿勢を事前に合わせます。service/topic binding は段階2のビルドで生成済みのものを再利用します。
+- **`both`**：箱庭 Runtime を[箱庭手順](../development/ros2.md#1-runtimeとhost-tcp-bridgeを起動する)どおり起動し、実機と箱庭の初期姿勢を事前に合わせます。service/topic binding は段階2のビルドで生成済みのものを再利用します。
 
   ```bash
   ros2 launch hakoniwa_dobot dobot.launch.py backend:=both robot_ip:=192.168.5.1 \
