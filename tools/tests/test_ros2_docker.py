@@ -14,8 +14,13 @@ def docker(tmp_path, monkeypatch):
     program = tmp_path / "docker"
     program.write_text("""#!/usr/bin/env bash
 printf '%s\\n' "$@" >> "$TRACE"
-if [[ $1 == run ]]; then
-    echo container-id > "$3"
+if [[ $1 == "${INTERRUPT:-}" ]]; then
+    kill -TERM "$PPID"
+    sleep 0.05
+fi
+if [[ $1 == create ]]; then
+    echo container-id
+elif [[ $1 == start ]]; then
     exit "${RESULT:-0}"
 fi
 """)
@@ -44,7 +49,7 @@ def test_arm_build_and_smoke(docker, robot, monkeypatch):
     assert f"type=bind,src={slot},dst=/workspace" in build
     assert f"{os.getuid()}:{os.getgid()}" in build
     assert build[build.index("--network") + 1] == "bridge"
-    assert build[build.index("./install.sh") + 1 : -3] == [
+    assert build[build.index("./install.sh") + 1 : build.index("start")] == [
         *args,
         "--ros2",
         "jazzy",
@@ -65,15 +70,24 @@ def test_arm_build_and_smoke(docker, robot, monkeypatch):
     assert f"/workspace/work/recipes/{robot}-joint-trajectory-control/runtime:mode=1777" in test
     assert f"HAKO_DOCKER_PARENT_NETNS={os.readlink('/proc/self/ns/net')}" in test
     assert "/existing/host/work" not in trace.read_text()
-    assert test[test.index("./test.sh") + 1 :] == [
+    assert test[test.index("./test.sh") + 1 : test.index("start")] == [
         *args,
         "--ros2",
         "jazzy",
         "--smoke",
-        "rm",
-        "-f",
-        "container-id",
     ]
+    assert test[-6:] == ["start", "--attach", "container-id", "rm", "-f", "container-id"]
+
+
+@pytest.mark.parametrize("stage", ["create", "start"])
+def test_interruption_removes_only_the_created_container(docker, monkeypatch, stage):
+    _, trace = docker
+    monkeypatch.setenv("INTERRUPT", stage)
+    result = subprocess.run([SCRIPT, "install", "--robot", "fr5"], timeout=5)
+    assert result.returncode == 143
+    commands = trace.read_text().splitlines()
+    assert ("start" in commands) == (stage == "start")
+    assert commands[-3:] == ["rm", "-f", "container-id"]
 
 
 def test_invalid_or_shared_directory_never_runs_docker(docker):

@@ -83,18 +83,30 @@ case $action in
         ;;
 esac
 
-# --rm handles normal exits. On interruption stop only this invocation's container.
-state=$(mktemp -d)
+# Do not start the workload until its ID is known. Let the foreground create
+# finish recording it even when the terminal interrupts the whole process group.
+cid=
+client=
 cleanup() {
-    if [[ -s $state/cid ]]; then
-        docker rm -f "$(cat "$state/cid")" >/dev/null 2>&1 || true
+    trap '' INT TERM
+    if [[ -n $cid ]]; then
+        docker rm -f "$cid" >/dev/null 2>&1 || true
     fi
-    rm -f "$state/cid"
-    rmdir "$state"
+    if [[ -n $client ]]; then
+        wait "$client" 2>/dev/null || true
+    fi
 }
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-docker run --cidfile "$state/cid" "${opts[@]}" "${IMAGE_NAME:-hakoniwa-arm-dev}:jazzy" \
-    "${environment[@]}" "${command[@]}" &
-wait "$!"
+cid=$(
+    trap '' INT TERM
+    exec docker create "${opts[@]}" "${IMAGE_NAME:-hakoniwa-arm-dev}:jazzy" \
+        "${environment[@]}" "${command[@]}"
+)
+docker start --attach "$cid" &
+client=$!
+wait "$client"
+# Docker's --rm already removed the container on success.
+cid=
+client=
