@@ -18,6 +18,8 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+INSTALL = ".\\install.ps1" if sys.platform == "win32" else "./install.sh"
+TEST = ".\\test.ps1" if sys.platform == "win32" else "./test.sh"
 ROBOTS = ("nova5", "fr5", "so101")
 COMPOSER = "hakoniwa-business-pack"
 RUNTIME = "hakoniwa-robot-runtime"
@@ -26,8 +28,8 @@ RUNTIME = "hakoniwa-robot-runtime"
 def arguments(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
-    install = commands.add_parser("install", prog="./install.sh", help="install a robot arm")
-    test = commands.add_parser("test", prog="./test.sh", help="check an installed arm")
+    install = commands.add_parser("install", prog=INSTALL, help="install a robot arm")
+    test = commands.add_parser("test", prog=TEST, help="check an installed arm")
     test.add_argument(
         "--smoke", action="store_true", required=True, help="check headless motion and shutdown"
     )
@@ -126,7 +128,10 @@ class Installer:
         self.composer = ROOT.parent / COMPOSER
         base = "work-ros2" if args.ros2 else "work-standalone"
         self.work = path_from_env("HAKONIWA_WORK_DIR", ROOT.parent / base / args.robot)
-        self.python = self.work / "foundation/install/python/bin/python"
+        self.windows = platform.system() == "Windows"
+        executable = "Scripts/python.exe" if self.windows else "bin/python"
+        self.python = self.work / "foundation/install/python" / executable
+        self.vcpkg = None
         self.report = self.work / "standalone-versions.json"
         self.cli = ROOT / "tools/recipe" / f"{args.robot}.py"
         directory = ROOT / "recipes" / args.robot
@@ -140,6 +145,8 @@ class Installer:
         )
         for name in ("PYTHONHOME", "PYTHONPATH", "VIRTUAL_ENV"):
             self.env.pop(name, None)
+        if self.windows:
+            self.env.update(PYTHONUTF8="1", CMAKE_GENERATOR="Visual Studio 17 2022")
         if args.non_interactive:
             self.env.update(GIT_TERMINAL_PROMPT="0", PIP_NO_INPUT="1")
         self.stage = "setup"
@@ -245,7 +252,7 @@ class Installer:
             self.check_previous_install()
         elif self.args.action == "test":
             raise RuntimeError(
-                f"Missing {self.report}. Run ./install.sh --robot {self.args.robot} --headless first."
+                f"Missing {self.report}. Run {INSTALL} --robot {self.args.robot} --headless first."
             )
 
     def prepare_foundation(self, pins, composer):
@@ -365,13 +372,18 @@ class Installer:
             "robot-arm-dobot-asset" if self.ros and self.ros.dobot else "robot-arm-hakoniwa-asset"
         )
         binary = self.work / "recipes" / self.runtime.stem / "build/bin" / target
-        if platform.system() == "Darwin":
-            dynamic = self.run("otool", "-L", binary, capture=True)
-            linked = re.search(r"(?:/|\s)libmujoco\.([0-9.]+)\.dylib\s", dynamic)
+        if self.windows:
+            import standalone_windows
+
+            actual = standalone_windows.mujoco_version(binary.with_suffix(".exe"), self.run)
         else:
-            dynamic = self.run("readelf", "-d", binary, capture=True)
-            linked = re.search(r"\[libmujoco\.so\.([^\]]+)\]", dynamic)
-        actual = linked.group(1) if linked else "no versioned libmujoco"
+            if platform.system() == "Darwin":
+                dynamic = self.run("otool", "-L", binary, capture=True)
+                linked = re.search(r"(?:/|\s)libmujoco\.([0-9.]+)\.dylib\s", dynamic)
+            else:
+                dynamic = self.run("readelf", "-d", binary, capture=True)
+                linked = re.search(r"\[libmujoco\.so\.([^\]]+)\]", dynamic)
+            actual = linked.group(1) if linked else "no versioned libmujoco"
         if actual != mujoco:
             self.mismatch("linked MuJoCo", mujoco, actual)
         requirements = (self.forge.parent / "model-forge-requirements.txt").read_text()
@@ -416,6 +428,17 @@ class Installer:
 
     def install(self):
         print(f"Robot: {self.args.robot}\nComposer: {self.composer}\nWork: {self.work}")
+        if self.vcpkg:
+            self.stage = "Register Windows Foundation toolchain"
+            self.run(
+                sys.executable,
+                self.composer / "tools/foundation.py",
+                "toolchain",
+                "--recipe-id",
+                self.runtime.stem,
+                "--vcpkg-root",
+                self.vcpkg,
+            )
         for action in ("plan", "configure"):
             self.inside(
                 f"Runtime {action}", self.recipe, action, "--recipe", self.runtime, bootstrap=True
@@ -453,7 +476,7 @@ def main(argv=None):
         if args.action == "test":
             if not installer.python.is_file():
                 ros = f" --ros2 {args.ros2}" if args.ros2 else ""
-                raise RuntimeError(f"Run ./install.sh --robot {args.robot}{ros} --headless first.")
+                raise RuntimeError(f"Run {INSTALL} --robot {args.robot}{ros} --headless first.")
             if installer.ros:
                 installer.ros.check_host()
             installer.prepare_sources()
@@ -466,7 +489,12 @@ def main(argv=None):
             else:
                 installer.inside("Motion smoke test", installer.cli, "smoke", "--verify-motion")
         else:
-            check_host()
+            if installer.windows:
+                import standalone_windows
+
+                installer.vcpkg = standalone_windows.check_host(installer.work)
+            else:
+                check_host()
             if installer.ros:
                 installer.ros.check_host()
             if not args.check:
