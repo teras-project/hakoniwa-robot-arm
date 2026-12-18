@@ -1,0 +1,91 @@
+name: Docker-only Jazzy arms
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docker-only-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  docker:
+    name: Docker-only Jazzy (${{ matrix.robot }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        robot: [nova5, fr5, so101]
+    env:
+      ROBOT: ${{ matrix.robot }}
+      HAKONIWA_DOCKER_ROOT: ${{ github.workspace }}/work-docker-arms
+      SLOT: ${{ github.workspace }}/work-docker-arms/${{ matrix.robot }}
+      LOG_DIR: ${{ github.workspace }}/diagnostics
+    defaults:
+      run:
+        shell: bash
+        working-directory: hakoniwa-robot-arm
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          path: hakoniwa-robot-arm
+          persist-credentials: false
+      - name: Build the Jazzy development image
+        run: |
+          mkdir -p "$LOG_DIR"
+          test ! -e "$SLOT"
+          {
+            cat /etc/os-release
+            uname -srm
+            id
+            docker version
+          } | tee "$LOG_DIR/host.log"
+          ./docker/create-docker-image.bash jazzy 2>&1 | tee "$LOG_DIR/image.log"
+          ./docker/arm.bash check --robot "$ROBOT" 2>&1 | tee "$LOG_DIR/check.log"
+      - name: Restore compiler cache
+        if: github.event_name != 'workflow_dispatch'
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ env.SLOT }}/.ccache
+          key: docker-jazzy-v1-${{ runner.arch }}-${{ matrix.robot }}-${{ github.sha }}
+          restore-keys: |
+            docker-jazzy-v1-${{ runner.arch }}-${{ matrix.robot }}-
+      - name: Install from scratch
+        run: |
+          ./docker/arm.bash install --robot "$ROBOT" 2>&1 | tee "$LOG_DIR/install.log"
+          cp "$SLOT/work/standalone-versions.json" "$LOG_DIR/"
+          cat "$LOG_DIR/standalone-versions.json"
+      - name: Repeat installation and compare revisions
+        timeout-minutes: 12
+        run: |
+          ./docker/arm.bash install --robot "$ROBOT" 2>&1 | tee "$LOG_DIR/reinstall.log"
+          diff -u "$LOG_DIR/standalone-versions.json" "$SLOT/work/standalone-versions.json"
+      - name: Verify virtual ROS motion and shutdown offline
+        timeout-minutes: 4
+        run: ./docker/arm.bash test --robot "$ROBOT" 2>&1 | tee "$LOG_DIR/smoke.log"
+      - name: Check ownership and container cleanup
+        if: always()
+        run: |
+          containers=$(docker ps -aq --filter ancestor=hakoniwa-arm-dev:jazzy)
+          test -z "$containers"
+          if [[ -d "$SLOT" ]]; then
+            unexpected=$(find "$SLOT" ! -uid "$(id -u)" -print -quit)
+            test -z "$unexpected" || { echo "Unexpected owner: $unexpected"; exit 1; }
+          fi
+      - name: Upload diagnostics
+        if: failure()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: docker-jazzy-${{ matrix.robot }}-diagnostics
+          retention-days: 7
+          path: |
+            ${{ env.LOG_DIR }}/*.log
+            ${{ env.LOG_DIR }}/standalone-versions.json
+            ${{ env.SLOT }}/ros2-test-*/*.out
+            ${{ env.SLOT }}/ros2-test-*/*.err
