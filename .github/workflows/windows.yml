@@ -1,0 +1,108 @@
+name: Windows standalone arms
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    name: Native Windows (${{ matrix.robot }})
+    runs-on: windows-2025
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        robot: [nova5, fr5, so101]
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      ROBOT: ${{ matrix.robot }}
+      CMAKE_BUILD_PARALLEL_LEVEL: "4"
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f735447658e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Check clean runner and record versions
+        run: |
+          $work = Join-Path $env:RUNNER_TEMP "w\$env:ROBOT"
+          if (Test-Path $work) { throw "Work directory already exists" }
+          if (Test-Path ..\hakoniwa-business-pack) { throw "Business Pack already exists" }
+          "HAKONIWA_WORK_DIR=$work" >> $env:GITHUB_ENV
+          "VCPKG_ROOT=$env:VCPKG_INSTALLATION_ROOT" >> $env:GITHUB_ENV
+          "VCPKG_DEFAULT_BINARY_CACHE=$env:RUNNER_TEMP\vcpkg-cache" >> $env:GITHUB_ENV
+          New-Item -ItemType Directory "$env:RUNNER_TEMP\vcpkg-cache"
+          Get-CimInstance Win32_OperatingSystem | Format-List Caption,Version,OSArchitecture
+          Get-CimInstance Win32_Processor | Format-List Name,NumberOfLogicalProcessors
+          $PSVersionTable.PSVersion
+          git --version
+          python --version
+          ruby --version
+          cmake --version
+          & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" version
+      - name: Restore vcpkg binary cache
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+          key: arms-windows-2025-x64-vcpkg-v1-${{ github.sha }}
+          restore-keys: |
+            arms-windows-2025-x64-vcpkg-v1-
+      - name: Prepare Boost and GLFW
+        run: |
+          & "$env:VCPKG_ROOT\vcpkg.exe" install boost-asio:x64-windows boost-beast:x64-windows glfw3:x64-windows
+      - name: Check MSVC, install from scratch and repeat
+        timeout-minutes: 40
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products '*' -version '[17.0,18.0)' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (!$vs) { throw 'Visual Studio 2022 not found' }
+          Import-Module "$vs\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
+          Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments '-arch=amd64 -host_arch=amd64'
+          $env:VCPKG_ROOT = $env:VCPKG_INSTALLATION_ROOT
+          (Get-Command cl.exe).FileVersionInfo.FileVersion
+          .\install.ps1 --robot $env:ROBOT --check
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          .\install.ps1 --robot $env:ROBOT --headless --non-interactive
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $report = "$env:HAKONIWA_WORK_DIR\standalone-versions.json"
+          Get-Content $report
+          $first = (Get-FileHash $report).Hash
+          .\install.ps1 --robot $env:ROBOT --headless --non-interactive
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if ($first -ne (Get-FileHash $report).Hash) { throw 'Installation revisions changed' }
+      - name: Verify motion and shutdown
+        timeout-minutes: 5
+        run: .\test.ps1 --robot $env:ROBOT --smoke
+      - name: Stop any remaining test session
+        if: (failure() || cancelled()) && env.HAKONIWA_WORK_DIR != ''
+        timeout-minutes: 1
+        run: |
+          $session = "$env:HAKONIWA_WORK_DIR\recipes\$env:ROBOT-joint-trajectory-control\runtime\launcher-session.json"
+          if (Test-Path $session) {
+            $python = "$env:HAKONIWA_WORK_DIR\foundation\install\python\Scripts\python.exe"
+            & $python ..\hakoniwa-business-pack\tools\workspace.py run -- $python "$PWD\tools\recipe\$env:ROBOT.py" stop
+          }
+      - name: Upload failure diagnostics
+        if: failure() && env.HAKONIWA_WORK_DIR != ''
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: windows-${{ matrix.robot }}-diagnostics
+          retention-days: 7
+          path: |
+            ${{ env.HAKONIWA_WORK_DIR }}/standalone-versions.json
+            ${{ env.HAKONIWA_WORK_DIR }}/recipes/*/logs/*-plant.out
+            ${{ env.HAKONIWA_WORK_DIR }}/recipes/*/logs/*-plant.err
+            ${{ env.HAKONIWA_WORK_DIR }}/recipes/*/logs/*-trajectory-sender.out
+            ${{ env.HAKONIWA_WORK_DIR }}/recipes/*/logs/*-trajectory-sender.err
