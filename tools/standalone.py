@@ -56,14 +56,23 @@ def arguments(argv=None):
     return parser.parse_args(argv)
 
 
+def supports_foundation_python():
+    return sys.implementation.name == "cpython" and sys.version_info[:2] >= (3, 12)
+
+
+def missing_python_build_requirements():
+    missing = []
+    if not all(importlib.util.find_spec(module) for module in ("venv", "ensurepip")):
+        missing.append("venv")
+    if not (Path(sysconfig.get_path("include")) / "Python.h").is_file():
+        missing.append("dev")
+    return missing
+
+
 def check_host():
     system = platform.system()
     mac = system == "Darwin"
-    if (
-        system not in ("Linux", "Darwin")
-        or sys.implementation.name != "cpython"
-        or sys.version_info[:2] < (3, 12)
-    ):
+    if system not in ("Linux", "Darwin") or not supports_foundation_python():
         raise RuntimeError("Use Ubuntu or macOS (Apple Silicon) with CPython 3.12 or later.")
     if mac and platform.machine() != "arm64":
         raise RuntimeError("Use native arm64 Python on Apple Silicon (disable Rosetta).")
@@ -82,10 +91,10 @@ def check_host():
     major, minor = sys.version_info[:2]
     python_package = f"python{major}.{minor}"
     brew_python = f"python@{major}.{minor}"
-    if not all(importlib.util.find_spec(module) for module in ("venv", "ensurepip")):
-        missing.add(brew_python if mac else f"{python_package}-venv")
-    if not (Path(sysconfig.get_path("include")) / "Python.h").is_file():
-        missing.add(brew_python if mac else f"{python_package}-dev")
+    missing.update(
+        brew_python if mac else f"{python_package}-{requirement}"
+        for requirement in missing_python_build_requirements()
+    )
     if shutil.which("c++"):
         for header, package in (
             ("boost/version.hpp", "boost" if mac else "libboost-dev"),
@@ -151,6 +160,7 @@ class Installer:
         self.python = self.work / "foundation/install/python" / executable
         self.vcpkg = None
         self.report = self.work / "standalone-versions.json"
+        self.ros_work_identity = self.work / "ros-install.json"
         self.cli = ROOT / "tools/recipe" / f"{args.robot}.py"
         directory = ROOT / "recipes" / args.robot
         self.runtime = directory / f"{args.robot}-joint-trajectory-control.yaml"
@@ -344,9 +354,12 @@ class Installer:
             if actual != expected:
                 self.mismatch(f"{name} (installed)", expected, actual)
 
-    def check_identity(self, installed):
+    def check_identity_file(self, path):
+        self.check_identity(json.loads(path.read_text()), path=path)
+
+    def check_identity(self, installed, *, path=None):
         if not isinstance(installed, dict):
-            raise ValueError(f"Invalid installation report: {self.report}")
+            raise ValueError(f"Invalid installation identity: {path or self.report}")
         if installed.get("ros2") and not self.ros:
             raise RuntimeError(
                 f"Select a standalone HAKONIWA_WORK_DIR or specify --ros2 {installed['ros2']}."
@@ -377,7 +390,7 @@ class Installer:
         # Allow stopping a session even if a checkout or pin changed since start.
         # Use only the installed launcher and its own work directory.
         self.stage = f"Simulator {operation}"
-        self.check_identity(json.loads(self.report.read_text()))
+        self.check_identity_file(self.report)
         session = self.work / "recipes" / self.runtime.stem / "runtime/launcher-session.json"
         if not session.is_file():
             raise RuntimeError(f"No launcher session for {self.args.robot} in {self.work}.")
@@ -561,7 +574,11 @@ def main(argv=None):
                 check_host()
             if installer.ros:
                 installer.ros.check_host()
+            elif installer.ros_work_identity.exists():
+                installer.check_identity_file(installer.ros_work_identity)
             if not args.check:
+                if installer.ros:
+                    installer.ros.reserve_work_dir()
                 installer.prepare_sources()
                 installer.install()
     except (OSError, KeyError, ValueError, RuntimeError, subprocess.CalledProcessError) as exc:

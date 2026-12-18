@@ -1,6 +1,7 @@
 """Check the host ROS installer plan without ROS or network access."""
 
 import json
+import subprocess
 import sys
 from pathlib import Path
 from unittest.mock import Mock
@@ -41,22 +42,7 @@ def installer(robot, distro="jazzy"):
 
 @pytest.mark.parametrize(("distro", "python_version"), [("humble", (3, 10)), ("jazzy", (3, 12))])
 def test_offline_check_distinguishes_dobot_packages(host, monkeypatch, capsys, distro, python_version):
-    prefix = host / distro
-    prefix.mkdir()
-    (prefix / "setup.bash").touch()
-    for package in (
-        "rclpy",
-        "ros2cli",
-        "ros2pkg",
-        "ros2run",
-        "sensor_msgs",
-        "trajectory_msgs",
-        "geometry_msgs",
-        "std_msgs",
-    ):
-        directory = prefix / "share" / package
-        directory.mkdir(parents=True)
-        (directory / "package.xml").touch()
+    prefix = fake_ros_prefix(host, distro)
     probe = Mock(return_value=Mock(returncode=0))
     monkeypatch.setattr(install_ros2.subprocess, "run", probe)
     args = ["install", "--check", "--ros2", distro, "--robot"]
@@ -73,10 +59,131 @@ def test_offline_check_distinguishes_dobot_packages(host, monkeypatch, capsys, d
     probe.return_value.returncode = 0
     inst = installer("fr5", distro)
     inst.report.parent.mkdir(parents=True)
+    inst.report.write_text(json.dumps({"robot": "fr5", "ros2": distro}))
+    inst.ros.check_host()
+    assert not inst.ros_work_identity.exists()
     other = "humble" if distro == "jazzy" else "jazzy"
     inst.report.write_text(json.dumps({"robot": "fr5", "ros2": other}))
     with pytest.raises(RuntimeError, match="ROS 2"):
         inst.ros.check_host()
+
+
+def fake_ros_prefix(host, distro, *, dobot=False):
+    prefix = host / distro
+    prefix.mkdir()
+    (prefix / "setup.bash").touch()
+    packages = [
+        "rclpy",
+        "ros2cli",
+        "ros2pkg",
+        "ros2run",
+        "sensor_msgs",
+        "trajectory_msgs",
+        "geometry_msgs",
+        "std_msgs",
+    ]
+    if dobot:
+        packages.extend([
+            "ament_cmake", "rclcpp", "ros2launch", "launch_ros",
+            "rosidl_default_generators", "rosidl_default_runtime",
+        ])
+    for package in packages:
+        directory = prefix / "share" / package
+        directory.mkdir(parents=True)
+        (directory / "package.xml").touch()
+    return prefix
+
+
+def test_humble_check_requires_system_python_headers(host, monkeypatch, capsys):
+    fake_ros_prefix(host, "humble")
+    include = host / "python3.10-include"
+    include.mkdir()
+    real_run = subprocess.run
+
+    def run_probe(command, **kwargs):
+        assert command[0] == Path("/usr/bin/python3")
+        setup = (
+            "import sys, sysconfig, types\n"
+            "sys.version_info = (3, 10, 0)\n"
+            f"sysconfig.get_path = lambda name: {str(include)!r}\n"
+            "for module in ('colcon_core', 'colcon_ros', 'ensurepip'):\n"
+            "    sys.modules[module] = types.ModuleType(module)\n"
+        )
+        return real_run([sys.executable, "-I", "-B", "-c", setup + command[-1]], **kwargs)
+
+    monkeypatch.setattr(install_ros2.subprocess, "run", run_probe)
+    command = ["install", "--check", "--robot", "fr5", "--ros2", "humble"]
+    assert standalone.main(command) == 1
+    assert "python3-dev" in capsys.readouterr().err
+    (include / "Python.h").touch()
+    assert standalone.main(command) == 0
+
+
+def test_interrupted_install_can_retry_but_rejects_another_configuration(host, monkeypatch, capsys):
+    for distro in ("humble", "jazzy"):
+        fake_ros_prefix(host, distro, dobot=True)
+    monkeypatch.setattr(install_ros2.subprocess, "run", Mock(return_value=Mock(returncode=0)))
+    work = host / "shared work"
+    monkeypatch.setenv("HAKONIWA_WORK_DIR", str(work))
+    command = ["install", "--robot", "nova5", "--ros2", "humble"]
+    assert standalone.main([*command, "--check"]) == 0
+    assert not work.exists()
+
+    marker = work / "ros-install.json"
+    identity = {"robot": "nova5", "ros2": "humble"}
+    leftover = work / "dobot-ros/build/CMakeCache.txt"
+    attempts = []
+
+    def prepare_sources(inst):
+        assert json.loads(marker.read_text()) == identity
+        assert not inst.report.exists()
+        attempts.append((inst.args.robot, inst.args.ros2))
+
+    def install(inst):
+        if len(attempts) == 1:
+            leftover.parent.mkdir(parents=True)
+            leftover.write_text("partial Humble build")
+            raise RuntimeError("interrupted during Dobot colcon")
+        assert leftover.read_text() == "partial Humble build"
+
+    monkeypatch.setattr(standalone.Installer, "prepare_sources", prepare_sources)
+    monkeypatch.setattr(standalone.Installer, "install", install)
+    assert standalone.main(command) == 1
+    assert "interrupted during Dobot colcon" in capsys.readouterr().err
+    assert not (work / "ros2/ros-workspace.json").exists()
+    assert not (work / "standalone-versions.json").exists()
+    assert standalone.main(command) == 0
+    assert attempts == [("nova5", "humble"), ("nova5", "humble")]
+
+    monkeypatch.setenv("HAKONIWA_ROS2_WS", str(host / "different ros workspace"))
+    for other, message in (
+        (["--robot", "nova5", "--ros2", "jazzy"], "expected jazzy, got humble"),
+        (["--robot", "fr5", "--ros2", "humble"], "expected fr5, got nova5"),
+        (["--robot", "nova5"], "Select a standalone HAKONIWA_WORK_DIR"),
+    ):
+        assert standalone.main(["install", *other]) == 1
+        assert message in capsys.readouterr().err
+    assert attempts == [("nova5", "humble"), ("nova5", "humble")]
+    assert json.loads(marker.read_text()) == identity
+    assert leftover.read_text() == "partial Humble build"
+
+
+def test_check_preserves_legacy_work_with_a_matching_identity(host, monkeypatch, capsys):
+    fake_ros_prefix(host, "humble", dobot=True)
+    monkeypatch.setattr(install_ros2.subprocess, "run", Mock(return_value=Mock(returncode=0)))
+    inst = installer("nova5", "humble")
+    (inst.work / "dobot-ros").mkdir(parents=True)
+    args = ["install", "--robot", "nova5", "--ros2", "humble", "--check"]
+    assert standalone.main(args) == 1
+    assert "Unidentified build files" in capsys.readouterr().err
+    assert not inst.ros_work_identity.exists()
+
+    ws = inst.ros.workspace
+    ws.mkdir()
+    identity = install_ros2.ros2_workspace.check_workspace(ws, "humble", inst.ros.recipe)
+    (ws / "ros-workspace.json").write_text(json.dumps({"identity": identity, "status": "building"}))
+    assert standalone.main(args) == 0
+    assert not inst.ros_work_identity.exists()
 
 
 @pytest.mark.parametrize("key", ["ROS_DISTRO", "VIRTUAL_ENV", "HAKONIWA_WORKSPACE_ACTIVE"])

@@ -5,6 +5,7 @@ import os
 import platform
 import shlex
 import subprocess
+import tempfile
 from pathlib import Path
 
 from recipe import ros2_workspace
@@ -16,6 +17,10 @@ ROS_HOSTS = {
     "humble": ("22.04", (3, 10)),
     "jazzy": ("24.04", (3, 12)),
 }
+WORK_OUTPUTS = (
+    "foundation", "recipes", "profiles", "dobot-ros", "dobot-apps", "dobot-types",
+    "dobot-services", "dobot-rpc-build", "dobot-rpc-native",
+)
 
 
 class RosInstaller:
@@ -67,8 +72,10 @@ class RosInstaller:
                 "-I",
                 "-B",
                 "-c",
-                "import sys, colcon_core, colcon_ros, ensurepip; "
-                f"sys.exit(sys.version_info[:2] != {self.python_version})",
+                "import sys, sysconfig, colcon_core, colcon_ros, ensurepip\n"
+                "from pathlib import Path\n"
+                f"sys.exit(sys.version_info[:2] != {self.python_version}\n"
+                '         or not (Path(sysconfig.get_path("include")) / "Python.h").is_file())',
             ],
             capture_output=True,
         )
@@ -76,19 +83,44 @@ class RosInstaller:
             raise RuntimeError(
                 f"Use Ubuntu {self.ubuntu}'s /usr/bin/python3 "
                 f"(Python {'.'.join(map(str, self.python_version))}) for ROS 2 {label}. "
-                "Install python3-colcon-common-extensions and python3-venv."
+                "Install python3-colcon-common-extensions, python3-venv and python3-dev."
             )
         ws = ros2_workspace.resolve_workdir(self.workspace)
         # Never let colcon or the ROS venv write into native builds or source checkouts.
-        reserved = ["foundation", "recipes", "sources", "profiles"]
-        reserved.extend(["dobot-ros", "dobot-apps", "dobot-types", "dobot-services"])
-        reserved.extend(["dobot-rpc-build", "dobot-rpc-native"])
-        if self.work.is_relative_to(ws) or any(ws.is_relative_to(self.work / d) for d in reserved):
+        reserved = (
+            *WORK_OUTPUTS, "sources", self.installer.ros_work_identity.name, self.installer.report.name,
+        )
+        if self.work.is_relative_to(ws) or any(ws.is_relative_to(self.work / name) for name in reserved):
             raise ValueError("Select a separate generated directory for HAKONIWA_ROS2_WS.")
         ros2_workspace.check_workspace(ws, self.distro, self.recipe)
-        if self.installer.report.is_file():
-            self.installer.check_identity(json.loads(self.installer.report.read_text()))
+        identities = [
+            path for path in (self.installer.ros_work_identity, self.installer.report) if path.exists()
+        ]
+        for path in identities:
+            self.installer.check_identity_file(path)
+        if (
+            not identities
+            and not (ws / "ros-workspace.json").is_file()
+            and any((self.work / name).exists() for name in WORK_OUTPUTS)
+        ):
+            raise ValueError(
+                "Unidentified build files in HAKONIWA_WORK_DIR. Select a fresh work directory."
+            )
         print(f"[OK] ROS 2 {label} ({self.robot}), workspace: {ws}")
+
+    def reserve_work_dir(self):
+        marker = self.installer.ros_work_identity
+        if not marker.exists():
+            self.work.mkdir(parents=True, exist_ok=True)
+            with tempfile.TemporaryDirectory(dir=self.work, prefix=".ros-install-") as temporary:
+                identity = Path(temporary) / marker.name
+                identity.write_text(json.dumps({"robot": self.robot, "ros2": self.distro}) + "\n")
+                try:
+                    # Publish the complete record without replacing a competing installer's claim.
+                    os.link(identity, marker)
+                except FileExistsError:
+                    pass
+        self.installer.check_identity_file(marker)
 
     def prepare_sources(self):
         # ROS uses its own core-free Endpoint, separate from the Foundation pin.

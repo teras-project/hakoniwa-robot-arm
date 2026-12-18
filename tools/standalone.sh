@@ -32,12 +32,30 @@ else
     done
 fi
 
+entrypoint="$(dirname -- "${BASH_SOURCE[0]}")/standalone.py"
+probe='
+import runpy
+import sys
+
+checks = runpy.run_path(sys.argv[1])
+if not checks["supports_foundation_python"]():
+    sys.exit(1)
+if sys.argv[2] == "install" and checks["missing_python_build_requirements"]():
+    sys.exit(2)
+'
+
+fallback=
 for python in "${python_candidates[@]}"; do
-    if command -v "$python" >/dev/null && "$python" -I -B -c \
-        'import sys; sys.exit(sys.implementation.name != "cpython" or sys.version_info[:2] < (3, 12))' \
-        >/dev/null 2>&1; then
-        exec "$python" -I -B "$(dirname -- "${BASH_SOURCE[0]}")/standalone.py" "$@"
+    command -v "$python" >/dev/null || continue
+    if "$python" -I -B -c "$probe" "$entrypoint" "${1:-}" >/dev/null 2>&1; then
+        exec "$python" -I -B "$entrypoint" "$@"
+    elif [[ "$?" == 2 && -z "$fallback" ]]; then
+        fallback=$python
     fi
 done
+if [[ -n "$fallback" ]]; then
+    # Let check_host explain which packages are missing.
+    exec "$fallback" -I -B "$entrypoint" "$@"
+fi
 echo "Install CPython 3.12 or later with venv support and development headers." >&2
 exit 1

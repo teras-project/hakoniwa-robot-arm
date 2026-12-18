@@ -134,6 +134,32 @@ def test_linux_bootstrap_can_use_side_by_side_python(tmp_path, monkeypatch):
     assert output.strip() == "install"
 
 
+@pytest.mark.parametrize(
+    ("action", "complete_candidate", "selected"),
+    [("install", True, "complete"), ("install", False, "incomplete"), ("test", True, "incomplete")],
+)
+def test_linux_bootstrap_prefers_build_ready_python_only_for_install(
+    tmp_path, monkeypatch, action, complete_candidate, selected
+):
+    stub_executable(tmp_path / "uname", "echo Linux")
+    for command in ("bash", "dirname"):
+        (tmp_path / command).symlink_to(Path(subprocess.check_output(
+            ["/bin/bash", "-c", f"command -v {command}"], text=True
+        ).strip()))
+    stub_executable(
+        tmp_path / "python3",
+        'if [[ "$3" == -c ]]; then\n'
+        '    [[ "$6" != install ]] || exit 2\n'
+        'else\n'
+        '    echo incomplete\n'
+        'fi',
+    )
+    if complete_candidate:
+        stub_executable(tmp_path / "python3.12", '[[ "$3" == -c ]] || echo complete')
+    monkeypatch.setenv("PATH", str(tmp_path))
+    assert subprocess.check_output([TOOLS.parent / f"{action}.sh"], text=True).strip() == selected
+
+
 def test_macos_prerequisites(workspace, monkeypatch, capsys):
     monkeypatch.setattr(cli.platform, "system", lambda: "Darwin")
     monkeypatch.setattr(cli.platform, "machine", lambda: "x86_64")
