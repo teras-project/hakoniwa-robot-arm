@@ -1,6 +1,6 @@
 # ROS 2 Bridge基盤環境の成果物と接続関係
 
-この文書は、ROS 2連携用Recipeがworkディレクトリへ生成する成果物と、箱庭Runtimeまでの接続関係を説明します。Nova5 の標準 procedure は[Dobot Service Bridge と JointState topic Bridge](../procedures/ros2/dobot-build.md)を併用します。ここで説明する `/joint_trajectory` は生成済みの生bindingには残りますが、標準制御経路では使いません。
+この文書は、ROS 2連携用Recipeがworkディレクトリへ生成する成果物と、箱庭Runtimeまでの接続関係を説明します。Nova5 の標準 procedure は[Dobot Service Bridge と JointState topic Bridge](../development/dobot-build.md)を併用します。ここで説明する `/joint_trajectory` は生成済みの生bindingには残りますが、標準制御経路では使いません。
 
 EndpointのCMake option、Python環境、Python接続モジュールの生成手順を利用者が個別に設定する必要はありません。これらはRecipeと構成ツールの責務です。
 
@@ -173,4 +173,4 @@ ros2 run hakoniwa_pdu_ros bridge --config "$HAKONIWA_ROS_BINDING"
 /usr/bin/python3 tools/recipe/ros2_workspace.py doctor
 ```
 
-付属サンプルと独自ROS 2 nodeのbuild方法は[独自ROS 2 nodeの作成とbuild](../procedures/ros2/custom-nodes.md)を参照してください。
+付属サンプルと独自ROS 2 nodeのbuild方法は[独自ROS 2 nodeの作成とbuild](../examples/custom-ros2-nodes.md)を参照してください。

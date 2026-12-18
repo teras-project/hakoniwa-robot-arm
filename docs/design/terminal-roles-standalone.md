@@ -12,4 +12,4 @@ Robot Arm repositoryの通常Host terminalから次を実行すると、`host-ha
 source profiles/tool-env/enter-host-hako.bash
 ```
 
-セットアップから終了まで、この端末で操作します。具体的な実行順序は[箱庭単体手順](../procedures/host-standalone/setup.md)を参照してください。
+セットアップから終了まで、この端末で操作します。具体的な実行順序は[箱庭単体手順](../development/host-standalone/setup.md)を参照してください。

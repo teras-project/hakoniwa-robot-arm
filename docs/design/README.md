@@ -1,6 +1,6 @@
 # 設計文書
 
-このディレクトリには、Recipe、生成物、端末環境、ROS 2接続の責務とデータフローを配置します。コマンドを順番に実行する手順は[実行手順](../procedures/README.md)を参照してください。
+このディレクトリには、Recipe、生成物、端末環境、ROS 2接続の責務とデータフローを配置します。コマンドを順番に実行する手順は[実行手順](../installation/README.md)を参照してください。
 
 - [シミュレータの構成と仕組み](architecture.md)（[English](architecture.en.md)）
 - [設定変更と反映方法](configuration-workflow.md): Forge、configure、buildの責務と生成先

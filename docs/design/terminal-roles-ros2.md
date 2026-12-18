@@ -26,4 +26,4 @@ ROS 2 workspaceをbuildする段階では、通常のHost terminalに`host-ros-b
 source profiles/tool-env/enter-host-hako.bash
 ```
 
-`nova5.py configure --ros2-tcp`が完了すると、`$HAKONIWA_WORK_DIR/profiles/`へ各ROS 2端末のprofileが生成されます。具体的なsource手順と実行順序は[Host ROS 2連携手順](../procedures/host-ros2/operation.md)を参照してください。
+`nova5.py configure --ros2-tcp`が完了すると、`$HAKONIWA_WORK_DIR/profiles/`へ各ROS 2端末のprofileが生成されます。具体的なsource手順と実行順序は[Host ROS 2連携手順](../development/host-ros2/operation.md)を参照してください。

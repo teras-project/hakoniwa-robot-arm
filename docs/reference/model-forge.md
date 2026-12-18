@@ -27,7 +27,7 @@ Forgeの対象外であるEnvironment、Asset Manifest、PDU、Endpoint、Runtim
 
 ## 2. Forge環境の準備
 
-いずれかの[環境別セットアップ](../procedures/setup.md)に従い、Business Packの`(hako)` Workspaceへ入ります。操作起点はComposerのルートです。
+いずれかの[環境別セットアップ](../development/setup.md)に従い、Business Packの`(hako)` Workspaceへ入ります。操作起点はComposerのルートです。
 
 ```text
 (hako) .../hakoniwa-business-pack $
@@ -153,7 +153,7 @@ python tools/recipe.py configure \
 
 ### 4.2 調整後の確認
 
-最初は小さな変更幅と低速の小動作で確認してください。[環境別の動作確認手順](../procedures/operation.md)に従い、少なくとも次を確認します。
+最初は小さな変更幅と低速の小動作で確認してください。[環境別の動作確認手順](../development/operation.md)に従い、少なくとも次を確認します。
 
 - `GetAngle`から現在角を読み、`MovJ`の小さな目標へ各jointが追従する（ROS 2構成）。
 - `/joint_states_robot`の値が滑らかに変化する（ROS 2構成）。
@@ -213,7 +213,7 @@ python "$ARM_PACK/tools/recipe/nova5.py" configure \
 $HAKONIWA_WORK_DIR/model-forge/nova5/install/nova5.environment.xml
 ```
 
-元の`nova5.contact.xml`は変更しません。ROS 2 TCPやheadlessなど、実際に使用する利用構成のoptionは各[動作確認手順](../procedures/operation.md)に従って追加してください。
+元の`nova5.contact.xml`は変更しません。ROS 2 TCPやheadlessなど、実際に使用する利用構成のoptionは各[動作確認手順](../development/operation.md)に従って追加してください。
 
 ## 7. ライセンスと再配布
 
