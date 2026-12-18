@@ -1,8 +1,10 @@
 # 箱庭単体セットアップ
 
+> [手動構築](../manual.md)を選んだ場合の手順です。通常の導入は[インストーラ](installer.md)、導入後の操作は [run コマンド](../run.md)を使います。
+
 Ubuntu／macOS Host上でNova5 RuntimeとMuJoCo Viewerを実行し、ROS 2を使わずに箱庭単体で動作確認するための準備手順です。
 
-手順: [一覧](../README.md) → **セットアップ** → [ビルド](build.md) → [起動・動作確認](operation.md)
+手順: [一覧](../manual.md) → **セットアップ** → [ビルド](build.md) → [起動・動作確認](operation.md)
 
 通常のHost terminalで前提ソフトウェアを用意し、`host-hako`でFoundation、Forge、Runtimeを操作します。初回のFoundation構築にはCPython 3.12を使用し、構築後はFoundationのvenvの`python`を使用します。ROS 2環境や別のvenvは使いません。コードブロックと端末切替は[手順の読み方](../conventions.md#コードブロックと端末の読み方)を参照してください。
 

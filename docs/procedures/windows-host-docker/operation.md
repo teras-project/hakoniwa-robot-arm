@@ -1,5 +1,7 @@
 # Windows host+Docker：Dobot 仮想サービスの起動・動作確認
 
+> [Host + Docker](../manual.md) はインストーラの対象外です。ホストでシミュレータ、コンテナで ROS 2 を起動します。
+
 [ビルド](build.md)のWindows Native PDU-RPC／専用Asset、Container内の公式ROSメッセージ・PDU型・service/topic binding、Launcherの切り替えが**すべて成功した場合のみ**実行します。**Windows Host + DockerのDobot結合は未検証です。** ROS launch は既定で箱庭だけに接続します。この手順では実機に接続しません。
 
 | 端末 | 環境・実行するもの |
@@ -9,7 +11,7 @@
 | `docker-ros-monitor` | 別のHost PowerShellから`docker exec`したContainer Bash：JointState |
 | `docker-ros-control` | 別のHost PowerShellから`docker exec`したContainer Bash：安全なdry-run／小動作 |
 
-[実行手順の索引](../README.md) | [セットアップ](setup.md) | [ビルド](build.md) | [安全上の警告](../ros2/arm-operations.md)
+[実行手順の索引](../manual.md) | [セットアップ](setup.md) | [ビルド](build.md) | [安全上の警告](../ros2/arm-operations.md)
 
 ## 1. Windows HostでDobot Assetを起動
 

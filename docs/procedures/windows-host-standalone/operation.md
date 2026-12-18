@@ -1,10 +1,12 @@
 # Windows native箱庭単体の起動・動作確認
 
+> [手動構築](../manual.md)を選んだ場合の手順です。通常の導入は[インストーラ](installer.md)、導入後の操作は [run コマンド](../run.md)を使います。
+
 [Windows native箱庭単体ビルド](build.md)の完了後、PowerShellで実行します。実行ディレクトリは`hakoniwa-business-pack`のrepository rootです。
 
 端末: Windows HostのPowerShell（`hakoniwa-business-pack`のrepository root）。`powershell`ブロックは実行コマンド、表示結果と`text`ブロックは手順の成功条件やログを確認するためのものです。
 
-[実行手順の索引](../README.md) | [セットアップ](setup.md) | [ビルド](build.md) | [起動・動作確認](operation.md)
+[実行手順の索引](../manual.md) | [セットアップ](setup.md) | [ビルド](build.md) | [起動・動作確認](operation.md)
 
 ## 1. Nova5とMuJoCo Viewerを起動する
 

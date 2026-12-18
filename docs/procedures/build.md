@@ -1,8 +1,10 @@
-# ビルド手順
+# 手動構築用のビルド手順
+
+> 3機種の通常の導入・操作は [インストーラ](README.md) と [run コマンド](run.md)を使います。以下は[手動構築](manual.md)を選んだ場合の手順です。
 
 セットアップ時に選んだ利用構成と同じ行の手順を使用してください。
 
-[手順一覧](README.md) → [セットアップ](setup.md) → **ビルド** → [起動・動作確認](operation.md)
+[手動手順の一覧](manual.md) → [セットアップ](setup.md) → **ビルド** → [起動・動作確認](operation.md)
 
 | 利用構成 | ビルド手順 |
 | --- | --- |
@@ -11,8 +13,8 @@
 | windows-host-standalone | [Windows nativeビルド](windows-host-standalone/build.md) |
 | windows-host-docker | [Windows host+Dockerビルド](windows-host-docker/build.md) |
 | host-ros2 | [Host ROS 2連携ビルド](host-ros2/build.md) |
-| host+docker | [build-host-docker.md](host-docker/build.md) |
-| docker-only | [build-docker-only.md](docker-only/build.md) |
+| host+docker | [build](host-docker/build.md) |
+| docker-only | [build](docker-only/build.md) |
 
 ## 共通ビルド契約
 

@@ -1,5 +1,7 @@
 # Windows host+Docker：Dobot 仮想サービスのビルド
 
+> [Host + Docker](../manual.md) はインストーラの対象外です。ホストでシミュレータ、コンテナで ROS 2 を起動します。
+
 [セットアップ](setup.md)でWindows native Foundation／Nova5 MJCFとDocker Desktopを準備してから実行します。**ROS launch の既定は箱庭**です。Windows HostはPowerShell、ROS 2 Jazzy ContainerはBashです。WindowsでのNative PDU-RPC／専用AssetのCMakeビルドと結合は**未検証の手順**です。各段階の確認に失敗したら先へ進まず、旧topic経路を代わりに起動しないでください。
 
 | 端末 | 作業ディレクトリ | 役割 |
@@ -9,7 +11,7 @@
 | `docker-ros-bridge` | Containerの`/workspace/hakoniwa-robot-arm` | 公式Dobot ROS／PDU型／bindingの構築 |
 | 別のHost PowerShell | `hakoniwa-robot-arm`ルート | Windows native RPC／専用Assetの構築 |
 
-[実行手順の索引](../README.md) | [セットアップ](setup.md) | [起動・動作確認](operation.md)
+[実行手順の索引](../manual.md) | [セットアップ](setup.md) | [起動・動作確認](operation.md)
 
 ## 1. Windows HostでLauncherと基礎Runtimeを構築
 

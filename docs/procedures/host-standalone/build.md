@@ -1,10 +1,12 @@
 # 箱庭単体ビルド
 
+> [手動構築](../manual.md)を選んだ場合の手順です。通常の導入は[インストーラ](installer.md)、導入後の操作は [run コマンド](../run.md)を使います。
+
 [箱庭単体セットアップ](setup.md)でNova5 MJCFを生成してから実行します。この手順ではROS 2連携を構成しません。
 
 PS5コントローラー（DualSense）で操作する場合は、このページの代わりに[箱庭単体・ゲームパッドビルド](build-gamepad.md)を使用してください。
 
-手順: [一覧](../README.md) → [セットアップ](setup.md) → **ビルド** → [起動・動作確認](operation.md)
+手順: [一覧](../manual.md) → [セットアップ](setup.md) → **ビルド** → [起動・動作確認](operation.md)
 
 このページのコマンドはすべて`host-hako`で実行し、Foundation管理の`python`を使用します。
 

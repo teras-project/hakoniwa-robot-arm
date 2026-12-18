@@ -1,8 +1,10 @@
 # docker-only起動・動作確認
 
+> 対話操作向けの[手動構築](../manual.md)です。Linux の自動試験は [docker/arm.bash](installer.md) を使います。
+
 [docker-onlyビルド](build.md)の完了が前提です。基本経路は Dobot 仮想サービスです。同じContainer内に4つのshellを開きます。
 
-手順: [一覧](../README.md) → [セットアップ](setup.md) → [ビルド](build.md) → **起動・動作確認**
+手順: [一覧](../manual.md) → [セットアップ](setup.md) → [ビルド](build.md) → **起動・動作確認**
 
 `docker-hako`はFoundationの`python`、追加の`docker-ros-*` shellはROS 2専用環境を使います。Hostでattachを実行したらContainerのプロンプトを待ってから次のブロックを実行してください。
 

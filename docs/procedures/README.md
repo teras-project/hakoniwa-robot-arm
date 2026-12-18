@@ -1,40 +1,66 @@
-# 実行手順
+# インストーラの使い方
 
-このディレクトリには、利用者が上から順に実行する手順だけを配置します。内部構造や責務の説明は[設計文書](../design/README.md)、機種別情報は[参照資料](../reference/README.md)に分離しています。
+インストーラは指定した1機種の依存リポジトリとモデルを取得し、Foundation、モデル変換、Launcher 生成、ビルド、診断まで実行します。画面表示や ROS 2 ノードの起動は、構築が終わってから行います。
 
-## 段階1：箱庭単体（ROS 2なし）
+## 環境と機種を選ぶ
 
-| 利用構成 | setup | build | operation |
+各ガイドの最初に OS 側で準備するパッケージと clone 手順があります。OS のパッケージはインストーラで変更しません。ホスト上の各コマンドは `hakoniwa-robot-arm` のルートで実行します。
+
+| 構成・前提条件 | 構築 | 操作または試験 | 既定の生成先 |
 | --- | --- | --- | --- |
-| host-standalone（Ubuntu／macOS） | [setup](host-standalone/setup.md) | [build](host-standalone/build.md) | [operation](host-standalone/operation.md) |
-| host-standalone + PS5 gamepad（Ubuntu／macOS） | [setup](host-standalone/setup-gamepad.md) | [build](host-standalone/build-gamepad.md) | [operation](host-standalone/operation-gamepad.md) |
-| windows-host-standalone（Windows native） | [setup](windows-host-standalone/setup.md) | [build](windows-host-standalone/build.md) | [operation](windows-host-standalone/operation.md) |
-| Excavator host-standalone（macOS／Ubuntu 24.04／WSL2） | [setup](excavator/host-standalone/setup.md) | [build](excavator/host-standalone/build.md) | [operation](excavator/host-standalone/operation.md) |
-| Excavator windows-host-standalone | [setup](excavator/windows-host-standalone/setup.md) | [build](excavator/windows-host-standalone/build.md) | [operation](excavator/windows-host-standalone/operation.md) |
+| [Ubuntu 24.04・macOS Apple Silicon](host-standalone/installer.md) | `./install.sh` | `./run.sh`・`./test.sh` | `../work-standalone/<robot>` |
+| [Windows native x64](windows-host-standalone/installer.md) | `.\install.ps1` | `.\run.ps1`・`.\test.ps1` | `..\work-standalone\<robot>` |
+| [Ubuntu 24.04・ROS 2 Jazzy](host-ros2/installer.md) | `./install.sh` | `./run.sh`・`./test.sh`（3コマンドに `--ros2 jazzy` を指定） | `../work-ros2/<robot>` |
+| [Linux・ローカル Docker Engine](docker-only/installer.md) | `./docker/arm.bash install` | `./docker/arm.bash test` | `../work-docker-arms/<robot>/work` |
 
-## 段階2：ROS 2から箱庭を操作
+`--robot` で DOBOT Nova5（`nova5`）、FAIRINO FR5（`fr5`）、SO-101 follower（`so101`）を選びます。機種を切り替える前に起動中のシミュレータを停止してください。
 
-環境を1つ選び、setup → build → operation の順に進みます。各環境とも箱庭上で無改変の公式 `dobot_demo demo` を確認することがゴールです。
+## ホスト用コマンドの指定
 
-| 利用構成 | setup | build | operation |
-| --- | --- | --- | --- |
-| host-ros2（Ubuntu） | [setup](host-ros2/setup.md) | [build](host-ros2/build.md) | [operation](host-ros2/operation.md) |
-| host+docker（macOS） | [setup](host-docker/setup.md) | [build](host-docker/build.md) | [operation](host-docker/operation.md) |
-| windows-host-docker | [setup](windows-host-docker/setup.md) | [build](windows-host-docker/build.md) | [operation](windows-host-docker/operation.md) |
-| docker-only（Ubuntu／macOS／Windows） | [setup](docker-only/setup.md) | [build](docker-only/build.md) | [operation](docker-only/operation.md) |
+| 指定 | 使い方 |
+| --- | --- |
+| `--robot <robot>` | 省略時は `nova5`。構築・起動・停止・試験に同じ値を使う |
+| `--ros2 jazzy` | Ubuntu の ROS 2 連携用。省略時は箱庭単体を選択 |
+| `--check` | install 専用。前提ツールなどをオフラインで調べて終了。構築は行わない |
+| `--headless` | install 専用。Viewer を無効にする。画面表示へ戻すには停止後にこの指定を外して再構築 |
+| `--non-interactive` | install 専用。Git と pip の対話入力を無効にする。依存のダウンロードには通信が必要 |
+| `start`・`status`・`stop` | run 専用。インストール済みのシミュレータを操作する |
+| `--smoke` | test 専用。画面なしの構成で起動・動作確認・終了をまとめて実行する |
 
-ROS launch の既定は箱庭（`virtual`）です。Windows native Host + Docker の[専用 Asset 手順](windows-host-docker/build.md)は未検証なので、各段階の成功判定を確認してください。環境をまだ選んでいない場合は[セットアップ手順](setup.md)から開始してください。各作業の入力、ゴール、成功判定の読み方は[手順の読み方と進行ゲート](conventions.md)にまとめています。
+Docker-only は専用のイメージを作成してから `check` → `install` → `test` の順に実行します。`--robot` は必須です。上記のホスト用オプションは渡しません。
 
-## 段階3：Ubuntu host-ros2 で実機にも接続（発展）
+## FR5 でデモと自動試験を選ぶ
 
-段階2の host-ros2 を完了後、[実機 driver の追加と `real`／`both` への切り替え](host-ros2/real.md)へ進みます。公式デモの絶対角移動を実機へ送らないでください。
+以下は Ubuntu の箱庭単体で FR5 を使う例です。各コマンドが成功してから次へ進みます。
 
-## デモ
+### 自分で起動して見る
 
-- [SO-101 キューブ把持デモ](so101-grasp-demo.md)（host-standalone。キューブをつかんで持ち上げ、横へ置く）
+```bash
+./install.sh --robot fr5 --check
+./install.sh --robot fr5
+./run.sh --robot fr5 start
+./run.sh --robot fr5 status
+```
 
-## ROS 2操作
+`RUNNING` と Viewer 上のデモを確認したら、`./run.sh --robot fr5 stop` で終了します。次回は [run コマンド](run.md)だけで起動できます。
 
-- [ROS 2によるアーム操作](ros2/arm-operations.md)
-- [Dobot 仮想サービスの共通ビルド手順](ros2/dobot-build.md)
-- [独自ROS 2 nodeの作成とbuild](ros2/custom-nodes.md)
+### 画面なしで自動試験する
+
+```bash
+./install.sh --robot fr5 --headless --non-interactive
+./test.sh --robot fr5 --smoke
+```
+
+`observed motion` に6関節が並び、`Launcher TERMINATED` と表示されて終了コードが 0 なら成功です。実機や Viewer の確認は含みません。
+
+## 作業先を変更する場合
+
+同じ作業先で Viewer の有無を切り替えると、最後に構築した設定が使われます。両方を保持する場合も作業先を分けてください。
+
+ホスト用の `HAKONIWA_WORK_DIR` は機種・構成ごとに別の絶対パスを指定します。別端末でも同じ値を復元してください。Jazzy の ROS workspace は既定でその下の `ros2/` です。Docker-only では別に `HAKONIWA_DOCKER_ROOT` を使います。
+
+インストールの記録は作業先の `standalone-versions.json` にあります。[依存の照合と再実行](host-standalone/installer.md#生成先と再実行)と[起動できない場合の確認点](run.md#動かないとき)を参照してください。手動構築の `work-host` はインストーラの既定の生成先とは異なります。
+
+## ROS 2 から箱庭を操作する
+
+[Jazzy の操作例](host-ros2/installer.md#手動で起動と受信を確認する)でシミュレータと Bridge を起動し、Nova5 は仮想サービス、FR5 と SO-101 は topic で動かします。実機接続、ゲームパッド、独自ノード、Host + Docker、Excavator は[専用手順](manual.md)に分けています。

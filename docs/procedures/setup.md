@@ -1,8 +1,10 @@
-# セットアップ手順
+# 手動構築用のセットアップ手順
 
-この文書は利用構成を選ぶための入口です。初回のclone方法と前提ソフトウェアは[トップREADME](../../README.ja.md#クイックスタート)を参照してください。環境変数の責務とprofileの仕組みは[環境profile](../design/environment-profiles.md)を正本とします。
+> 3機種の通常の導入・操作は [インストーラ](README.md) と [run コマンド](run.md)を使います。以下は[手動構築](manual.md)を選んだ場合の手順です。
 
-[手順一覧](README.md) → **セットアップ** → [ビルド](build.md) → [起動・動作確認](operation.md)。コマンドと出力例、シェル切替の区別は[手順の読み方](conventions.md#コードブロックと端末の読み方)を参照してください。
+ここでは個別の工程を確認するために、手動構築用の親ディレクトリを用意します。環境変数の責務とprofileの仕組みは[環境profile](../design/environment-profiles.md)を正本とします。
+
+[手動手順の一覧](manual.md) → **セットアップ** → [ビルド](build.md) → [起動・動作確認](operation.md)。コマンドと出力例、シェル切替の区別は[手順の読み方](conventions.md#コードブロックと端末の読み方)を参照してください。
 
 ## 利用構成を選ぶ
 
@@ -14,8 +16,8 @@
 | Excavator windows-host-standalone | Windows nativeでExcavatorをheadless確認する | Windows Host | 使用しない | [setup](excavator/windows-host-standalone/setup.md) |
 | windows-host-docker | WindowsでMuJoCo ViewerとROS 2連携を確認する | Windows Host | Docker Desktop | [setup](windows-host-docker/setup.md) |
 | host-ros2 | Ubuntu HostだけでROS 2連携まで確認する | Host | 同じUbuntu Host | [setup](host-ros2/setup.md) |
-| host+docker | macOSからROS 2を使う、またはUbuntuでROS 2環境を分離する | Host | Docker Container | [setup-host-docker.md](host-docker/setup.md) |
-| docker-only | HostへPython、CMake、ROS 2などを導入せず試す | Container | 同じContainer | [setup-docker-only.md](docker-only/setup.md) |
+| host+docker | macOSからROS 2を使う、またはUbuntuでROS 2環境を分離する | Host | Docker Container | [setup](host-docker/setup.md) |
+| docker-only | HostへPython、CMake、ROS 2などを導入せず試す | Container | 同じContainer | [setup](docker-only/setup.md) |
 
 ## 共通原則
 

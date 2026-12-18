@@ -1,8 +1,10 @@
 # Host ROS 2連携の起動・動作確認
 
+> [手動構築](../manual.md)を選んだ場合の手順です。通常の導入は[インストーラ](installer.md)、導入後の操作は [run コマンド](../run.md)を使います。
+
 [Host ROS 2連携ビルド](build.md)の完了が前提です。基本経路は Dobot 仮想サービスです。この構成では4端末を同時に使用します。
 
-手順: [一覧](../README.md) → [セットアップ](setup.md) → [ビルド](build.md) → **起動・動作確認**
+手順: [一覧](../manual.md) → [セットアップ](setup.md) → [ビルド](build.md) → **起動・動作確認**
 
 `host-hako`はFoundationの`python`を使用します。各`host-ros-*`端末は別の通常Host terminalから開始し、それぞれのprofileでROS 2環境を有効にします。`host-hako`の中からROS 2 profileを読み込まないでください。
 

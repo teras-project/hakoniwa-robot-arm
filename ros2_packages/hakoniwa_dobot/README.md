@@ -4,7 +4,7 @@ Nova5 の公式 `dobot_msgs_v4/srv/*` を変更せずに使用します。`virtu
 
 ## 利用手順
 
-まず[環境別の段階2手順](../../docs/procedures/README.md#段階2ros-2から箱庭を操作)に従い、箱庭だけで公式 `dobot_demo demo` を確認してください。[共通ビルド手順](../../docs/procedures/ros2/dobot-build.md)は各環境のページで指定された端末・設定の後に実行します。実機 driver は[Ubuntu host-ros2 の追加手順](../../docs/procedures/host-ros2/real.md)でのみビルドします。
+Ubuntu 24.04 では [Jazzy インストーラの手順](../../docs/procedures/host-ros2/installer.md)で Nova5 を選び、仮想サービスと関節状態を確認します。[手動構築](../../docs/procedures/manual.md)で [Dobot 共通ビルド手順](../../docs/procedures/ros2/dobot-build.md)を使う場合は、各環境の端末と作業先を先に準備してください。実機 driver は[Ubuntu host-ros2 の追加手順](../../docs/procedures/host-ros2/real.md)でのみビルドします。
 
 `hakoniwa_arm_samples control` と公式デモは同じ公開サービスを呼び、箱庭専用の宛先には固定されていません。同じ ROS domain に実機の同名サービスがある場合の競合や、実機での安全確認は[操作手順](../../docs/procedures/ros2/arm-operations.md)を参照してください。**公式デモの 50° 絶対移動は実機・`both` に送らないでください。**
 
