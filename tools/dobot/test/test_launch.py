@@ -78,7 +78,7 @@ def test_both_mode_separates_driver_and_virtual_services(monkeypatch):
 
 
 def test_service_server_only_handles_shutdown(monkeypatch):
-    from hakoniwa_dobot import service_server
+    from hakoniwa_dobot import virtual_nodes
     import pytest
 
     class ExternalShutdownException(Exception):
@@ -95,6 +95,30 @@ def test_service_server_only_handles_shutdown(monkeypatch):
         server.main = stop
         if error is RuntimeError:
             with pytest.raises(RuntimeError):
-                service_server.main()
+                virtual_nodes.service_server()
         else:
-            assert service_server.main() == 0
+            assert virtual_nodes.service_server() == 0
+
+
+def test_bridge_teardown_survives_forwarded_sigint(monkeypatch):
+    import signal
+    from hakoniwa_dobot import virtual_nodes
+
+    upstream = ModuleType("hakoniwa_pdu_ros.__main__")
+    monkeypatch.setitem(sys.modules, upstream.__name__, upstream)
+    original = signal.getsignal(signal.SIGINT)
+    events = []
+
+    def run():
+        try:
+            signal.raise_signal(signal.SIGINT)
+        except KeyboardInterrupt:
+            events.append("stopping")
+        finally:
+            signal.raise_signal(signal.SIGINT)
+            events.append("stopped")
+
+    upstream.main = run
+    virtual_nodes.bridge()
+    assert events == ["stopping", "stopped"]
+    assert signal.getsignal(signal.SIGINT) is original

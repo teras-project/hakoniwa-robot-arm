@@ -6,5 +6,6 @@ setup(name='hakoniwa_dobot', version='0.1.0', packages=find_packages(),
       install_requires=['setuptools'], zip_safe=True,
       maintainer='Hakoniwa contributors', maintainer_email='tmori@hakoniwa-lab.net',
       description='Dobot ROS service compatible Hakoniwa backend and launch wiring', license='Apache-2.0',
-      entry_points={'console_scripts': ['service-server = hakoniwa_dobot.service_server:main',
+      entry_points={'console_scripts': ['service-server = hakoniwa_dobot.virtual_nodes:service_server',
+                                        'bridge = hakoniwa_dobot.virtual_nodes:bridge',
                                         'configure = hakoniwa_dobot.configure:main', 'mirror = hakoniwa_dobot.mirror:main', 'jog = hakoniwa_dobot.jog:main']})
