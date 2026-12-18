@@ -2,7 +2,7 @@ name: fr5
 
 repo: https://github.com/FAIR-INNOVATION/frcobot_ros2
 branch: main
-revision: 60755d44d521a5ad6bee8494cc19522f8801aa20
+revision: 867cb32bc24a73c1e60bef4e6c16762e7357c5e1
 
 files:
   - fairino_description/

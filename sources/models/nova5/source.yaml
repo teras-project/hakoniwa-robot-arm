@@ -1,8 +1,8 @@
 name: nova5
 
 repo: https://github.com/Dobot-Arm/DOBOT_6Axis_ROS2_V4
-branch: feature/v4-optimization
-revision: 0f21e9839888f188ac06b0a9fea622d13a29a74f
+branch: main
+revision: 7807ef8fb31e8f86a76cd474a4a9cddffef6eca9
 
 files:
   - LICENSE

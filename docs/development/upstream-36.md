@@ -37,3 +37,17 @@
 - [#59 後の standalone](https://github.com/teras-project/hakoniwa-robot-arm/actions/runs/50263578619) で Ubuntu の3機種が成功しました。環境付きの既定構成で初回構築、再実行、記録の一致、doctor、6関節と終了を比較します。
 - [#57 のホスト試験](https://github.com/teras-project/hakoniwa-robot-arm/actions/runs/50243201551) と [#59 後のホスト試験](https://github.com/teras-project/hakoniwa-robot-arm/actions/runs/50263578387) は Humble・Jazzy の3機種で成功しました。Nova5 は仮想サービスの往復と JointState、FR5・SO-101 は軌道指令と6関節の動作、全機種で停止を比較します。
 - [既知の制約](https://github.com/teras-project/hakoniwa-robot-arm/issues/36#issuecomment-7826273039) も同じ条件で調べます。肩の指令 −8° に対する約 −10.27° の偏差は重力と許容値を保って記録し、順次実行の回帰試験には `--base-axis-only` を使います。ノードを直接管理する試験とは別に、`ros2 launch` の SIGINT 終了と再起動を確認します。
+
+## モデルの採用結果（#65）
+
+| 対象 | 採用版と理由 |
+| --- | --- |
+| Nova5 モデル | main の `7807ef8f`。従来の feature/v4-optimization と Xacro、メッシュ、関節制限が一致し、取得する LICENSE は行末の違いだけでした。 |
+| Dobot メッセージとデモ | [jazzy の先頭](https://github.com/Dobot-Arm/DOBOT_6Axis_ROS2_V4/tree/89d47c66a6e0c654dbbe6819f2291132ad0ce979) を維持。main のメッセージは同じですが、[デモ](https://github.com/Dobot-Arm/DOBOT_6Axis_ROS2_V4/blob/7807ef8fb31e8f86a76cd474a4a9cddffef6eca9/dobot_demo/dobot_demo/demo.py) は初期化を呼ばずに MovJ を送ります。仮想サービスは無効状態で起動するため、公式デモが有効化と速度設定を行う版を追跡します。 |
+| FR5 | [FR5WM.urdf が削除された変更](https://github.com/FAIR-INNOVATION/frcobot_ros2/commit/3df2c4fd344223d1c03afbbdb57c04188d0433ff) の直前の `867cb32b`。従来版と FR5WM の URDF とメッシュが一致します。FR5WML は質量・慣性・形状が異なります。FR5WM の復活または別モデルへの明示的な移行まで固定します。更新時は手動調整を保護するため新しい作業先が必要です。 |
+| SO-101 | main の `141aea7b`。カメラやリーダー用など5個の STL が増え、Forge の対象は18個です。使用中の follower の URDF、MJCF と参照メッシュに差分はありません。 |
+
+### 物理挙動の比較
+
+- MuJoCo 3.16.0 で Nova5 の `nova5.contact.xml` を読み、初期状態から第2軸だけ −8° を指令して重力ありで5,000ステップ進めると、新旧とも約 −10.27° でした。重力と到達判定は維持しました。
+- SO-101 は新旧それぞれで Forge と作業空間生成を行いました。`so101.environment.xml` はバイト単位で一致しました。[把持試験](../examples/so101-grasp.md)の `--verify` は新旧とも持ち上げ量 0.0 mm、配置誤差 219.4 mm で失敗しました。通常の6関節の動作試験とは別の既知の制約です。
