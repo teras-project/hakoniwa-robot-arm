@@ -1,4 +1,4 @@
-"""Jazzy side of the isolated headless integration test."""
+"""ROS 2 side of the isolated headless integration test."""
 
 from __future__ import annotations
 
@@ -16,11 +16,15 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def check_isolation():
     parent = os.environ.get("HAKO_PARENT_NETNS")
+    localhost = (
+        os.environ.get("ROS_LOCALHOST_ONLY") == "1"
+        or os.environ.get("ROS_AUTOMATIC_DISCOVERY_RANGE") == "LOCALHOST"
+    )
     if (
         not parent
         or parent == os.readlink("/proc/self/ns/net")
         or {name for _, name in socket.if_nameindex()} != {"lo"}
-        or os.environ.get("ROS_AUTOMATIC_DISCOVERY_RANGE") != "LOCALHOST"
+        or not localhost
     ):
         raise RuntimeError("No private loopback network. Refusing to send commands.")
 

@@ -1,4 +1,4 @@
-name: ROS 2 Jazzy arms
+name: ROS 2 host arms
 
 on:
   workflow_dispatch:
@@ -17,22 +17,33 @@ permissions:
   contents: read
 
 concurrency:
-  group: jazzy-${{ github.event_name }}-${{ github.ref }}
+  group: ros2-host-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   integration:
-    name: Virtual Jazzy (${{ matrix.robot }})
-    runs-on: ubuntu-24.04
+    name: Virtual ${{ matrix.distro }} (${{ matrix.robot }})
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         robot: ${{ fromJSON(inputs.robots || '["nova5","fr5","so101"]') }}
+        distro: [humble, jazzy]
+        include:
+          - distro: humble
+            os: ubuntu-22.04
+            codename: jammy
+            apt_sha: 110b9a462d55252decb8b7c816f61c2ba0d9890ce5fb93ac504e97cae5860d76
+          - distro: jazzy
+            os: ubuntu-24.04
+            codename: noble
+            apt_sha: f31d84adf5054c7d60ded0e82c0f776a77ea33af53d08f40b9ad7c94cca55296
     env:
       ROBOT: ${{ matrix.robot }}
-      HAKONIWA_WORK_DIR: ${{ github.workspace }}/work-ros2/${{ matrix.robot }}
-      HAKONIWA_ROS2_WS: ${{ github.workspace }}/work-ros2/${{ matrix.robot }}/ros2
+      ROS_TEST_DISTRO: ${{ matrix.distro }}
+      HAKONIWA_WORK_DIR: ${{ github.workspace }}/work-ros2-${{ matrix.distro }}/${{ matrix.robot }}
+      HAKONIWA_ROS2_WS: ${{ github.workspace }}/work-ros2-${{ matrix.distro }}/${{ matrix.robot }}/ros2
       LOG_DIR: ${{ github.workspace }}/diagnostics-${{ matrix.robot }}
       MAKEFLAGS: "-j4"
       CMAKE_BUILD_PARALLEL_LEVEL: "4"
@@ -47,18 +58,40 @@ jobs:
         with:
           path: hakoniwa-robot-arm
           persist-credentials: false
-      - name: Prepare Ubuntu 24.04 and ROS 2 Jazzy
+      - name: Install ROS 2 and host prerequisites
+        env:
+          UBUNTU_CODENAME: ${{ matrix.codename }}
+          APT_SHA: ${{ matrix.apt_sha }}
         run: |
           mkdir -p "$LOG_DIR"
           test ! -e "$HAKONIWA_WORK_DIR"
           curl --fail --location --retry 3 -o ros2-apt-source.deb \
-            https://github.com/ros-infrastructure/ros-apt-source/releases/download/1.3.0/ros2-apt-source_1.3.0.noble_all.deb
-          echo 'f31d84adf5054c7d60ded0e82c0f776a77ea33af53d08f40b9ad7c94cca55296  ros2-apt-source.deb' | sha256sum -c -
+            "https://github.com/ros-infrastructure/ros-apt-source/releases/download/1.3.0/ros2-apt-source_1.3.0.${UBUNTU_CODENAME}_all.deb"
+          echo "$APT_SHA  ros2-apt-source.deb" | sha256sum -c -
           sudo dpkg -i ros2-apt-source.deb
           sudo apt-get update
-          sudo apt-get install -y git ruby python3.12 python3.12-venv python3.12-dev \
+          sudo apt-get install -y git ruby python3-venv python3-dev \
             build-essential binutils cmake ccache libboost-dev libgl1-mesa-dev libglfw3-dev \
-            ros-jazzy-ros-base python3-colcon-common-extensions bubblewrap apparmor
+            "ros-${ROS_TEST_DISTRO}-ros-base" python3-colcon-common-extensions bubblewrap apparmor
+      - name: Set up Foundation CPython on Ubuntu 22.04
+        if: matrix.distro == 'humble'
+        uses: actions/setup-python@83679a892e2d95755f2dac6acb0bfd1e9ac5d548 # v6.1.0
+        with:
+          python-version: '3.12'
+      - name: Set up a CMake with Stable ABI support on Ubuntu 22.04
+        if: matrix.distro == 'humble'
+        run: python3 -m pip install --disable-pip-version-check cmake==3.28.3
+      - name: Record host and interpreter versions
+        run: |
+          {
+            cat /etc/os-release
+            uname -m
+            printf 'Foundation: '
+            python3 --version
+            printf 'ROS 2: '
+            /usr/bin/python3 --version
+            cmake --version
+          } | tee "$LOG_DIR/host.log"
       - name: Check private loopback before building
         run: |
           check_arm_namespaces() {
@@ -66,6 +99,10 @@ jobs:
               --ro-bind / / --dev /dev --proc /proc -- /usr/bin/true
           }
           if ! check_arm_namespaces; then
+            if [[ "$ROS_TEST_DISTRO" != jazzy ]]; then
+              check_arm_namespaces
+              exit $?
+            fi
             # Ubuntu 24.04 restricts capabilities inside unprivileged user namespaces.
             # Allow only the packaged bwrap executable on this ephemeral runner.
             sudo apparmor_parser --add <<'PROFILE'
@@ -81,31 +118,52 @@ jobs:
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ${{ env.CCACHE_DIR }}
-          key: jazzy-ccache-v1-noble-${{ runner.arch }}-${{ matrix.robot }}-${{ github.sha }}
+          key: ${{ matrix.distro }}-ccache-v1-${{ matrix.codename }}-${{ runner.arch }}-${{ matrix.robot }}-${{ github.sha }}
           restore-keys: |
-            jazzy-ccache-v1-noble-${{ runner.arch }}-${{ matrix.robot }}-
+            ${{ matrix.distro }}-ccache-v1-${{ matrix.codename }}-${{ runner.arch }}-${{ matrix.robot }}-
       - name: Build the virtual arm and ROS workspace
         timeout-minutes: 48
         env:
           CMAKE_C_COMPILER_LAUNCHER: ccache
           CMAKE_CXX_COMPILER_LAUNCHER: ccache
         run: |
-          ./hakoniwa-robot-arm/install.sh --robot "$ROBOT" --ros2 jazzy --check 2>&1 | tee "$LOG_DIR/check.log"
-          ./hakoniwa-robot-arm/install.sh --robot "$ROBOT" --ros2 jazzy --headless --non-interactive \
+          ./hakoniwa-robot-arm/install.sh --robot "$ROBOT" --ros2 "$ROS_TEST_DISTRO" --check 2>&1 | tee "$LOG_DIR/check.log"
+          ./hakoniwa-robot-arm/install.sh --robot "$ROBOT" --ros2 "$ROS_TEST_DISTRO" --headless --non-interactive \
             2>&1 | tee "$LOG_DIR/install.log"
           cp "$HAKONIWA_WORK_DIR/standalone-versions.json" "$LOG_DIR/"
           ccache --show-stats
+      - name: Repeat the same installation on Ubuntu 22.04
+        if: matrix.distro == 'humble'
+        timeout-minutes: 16
+        env:
+          CMAKE_C_COMPILER_LAUNCHER: ccache
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
+        run: |
+          ./hakoniwa-robot-arm/install.sh --robot "$ROBOT" --ros2 "$ROS_TEST_DISTRO" --headless --non-interactive \
+            2>&1 | tee "$LOG_DIR/reinstall.log"
+          diff -u "$LOG_DIR/standalone-versions.json" "$HAKONIWA_WORK_DIR/standalone-versions.json"
       - name: Verify ROS commands, joint states and shutdown
         timeout-minutes: 4
         run: |
-          ./hakoniwa-robot-arm/test.sh --robot "$ROBOT" --ros2 jazzy --smoke 2>&1 | tee "$LOG_DIR/smoke.log"
+          ./hakoniwa-robot-arm/test.sh --robot "$ROBOT" --ros2 "$ROS_TEST_DISTRO" --smoke 2>&1 | tee "$LOG_DIR/smoke.log"
+      - name: Start, inspect and stop the installed simulator
+        timeout-minutes: 3
+        run: |
+          ctl=(./hakoniwa-robot-arm/run.sh --robot "$ROBOT" --ros2 "$ROS_TEST_DISTRO")
+          trap '"${ctl[@]}" stop || true' EXIT
+          "${ctl[@]}" start
+          "${ctl[@]}" status | grep '"RUNNING"'
+          "${ctl[@]}" stop
+          "${ctl[@]}" status | grep '"TERMINATED"'
+          trap - EXIT
       - name: Upload test logs and revisions
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
-          name: jazzy-${{ matrix.robot }}-diagnostics
+          name: ${{ matrix.distro }}-${{ matrix.robot }}-diagnostics
           retention-days: 7
           path: |
+            ${{ env.LOG_DIR }}/host.log
             ${{ env.LOG_DIR }}/check.log
             ${{ env.LOG_DIR }}/smoke.log
             ${{ env.LOG_DIR }}/standalone-versions.json
@@ -115,6 +173,8 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
-          name: jazzy-${{ matrix.robot }}-build
+          name: ${{ matrix.distro }}-${{ matrix.robot }}-build
           retention-days: 7
-          path: ${{ env.LOG_DIR }}/install.log
+          path: |
+            ${{ env.LOG_DIR }}/install.log
+            ${{ env.LOG_DIR }}/reinstall.log

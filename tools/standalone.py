@@ -27,6 +27,8 @@ RUNTIME = "hakoniwa-robot-runtime"
 
 
 def arguments(argv=None):
+    from install_ros2 import ROS_HOSTS
+
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
     install = commands.add_parser("install", prog=INSTALL, help="install a robot arm")
@@ -45,7 +47,7 @@ def arguments(argv=None):
     run.set_defaults(non_interactive=True, check=False)
     for command in (install, test, run):
         command.add_argument("--robot", choices=ROBOTS, default="nova5", help="default: nova5")
-        command.add_argument("--ros2", choices=["jazzy"], help="use the host ROS 2 integration")
+        command.add_argument("--ros2", choices=ROS_HOSTS, help="use the host ROS 2 integration")
     install.add_argument("--check", action="store_true", help="check host tools only (offline)")
     install.add_argument("--headless", action="store_true", help="disable the MuJoCo viewer")
     install.add_argument(
@@ -57,8 +59,12 @@ def arguments(argv=None):
 def check_host():
     system = platform.system()
     mac = system == "Darwin"
-    if system not in ("Linux", "Darwin") or sys.version_info[:2] != (3, 12):
-        raise RuntimeError("Use Ubuntu 24.04 or macOS (Apple Silicon) with CPython 3.12.")
+    if (
+        system not in ("Linux", "Darwin")
+        or sys.implementation.name != "cpython"
+        or sys.version_info[:2] < (3, 12)
+    ):
+        raise RuntimeError("Use Ubuntu or macOS (Apple Silicon) with CPython 3.12 or later.")
     if mac and platform.machine() != "arm64":
         raise RuntimeError("Use native arm64 Python on Apple Silicon (disable Rosetta).")
     missing = {cmd for cmd in ("git", "ruby", "cmake") if not shutil.which(cmd)}
@@ -71,12 +77,15 @@ def check_host():
         missing.add("binutils")
     if "cmake" not in missing:
         version = subprocess.check_output(["cmake", "--version"], text=True).split()[2]
-        if tuple(map(int, version.split(".")[:2])) < (3, 21):
-            raise RuntimeError(f"CMake >= 3.21 required (found {version}).")
+        if tuple(map(int, version.split(".")[:2])) < (3, 26):
+            raise RuntimeError(f"CMake >= 3.26 required for Foundation's abi3 build (found {version}).")
+    major, minor = sys.version_info[:2]
+    python_package = f"python{major}.{minor}"
+    brew_python = f"python@{major}.{minor}"
     if not all(importlib.util.find_spec(module) for module in ("venv", "ensurepip")):
-        missing.add("python@3.12" if mac else "python3.12-venv")
+        missing.add(brew_python if mac else f"{python_package}-venv")
     if not (Path(sysconfig.get_path("include")) / "Python.h").is_file():
-        missing.add("python@3.12" if mac else "python3.12-dev")
+        missing.add(brew_python if mac else f"{python_package}-dev")
     if shutil.which("c++"):
         for header, package in (
             ("boost/version.hpp", "boost" if mac else "libboost-dev"),
@@ -135,7 +144,7 @@ class Installer:
         self.args = args
         self.sources = {}
         self.composer = ROOT.parent / COMPOSER
-        base = "work-ros2" if args.ros2 else "work-standalone"
+        base = {"jazzy": "work-ros2", "humble": "work-ros2-humble"}.get(args.ros2, "work-standalone")
         self.work = path_from_env("HAKONIWA_WORK_DIR", ROOT.parent / base / args.robot)
         self.windows = platform.system() == "Windows"
         executable = "Scripts/python.exe" if self.windows else "bin/python"
@@ -161,9 +170,9 @@ class Installer:
         self.stage = "setup"
         self.ros = None
         if args.ros2:
-            from install_ros2 import Jazzy
+            from install_ros2 import RosInstaller
 
-            self.ros = Jazzy(self, ROOT, path_from_env("HAKONIWA_ROS2_WS", self.work / "ros2"))
+            self.ros = RosInstaller(self, ROOT, path_from_env("HAKONIWA_ROS2_WS", self.work / "ros2"))
 
     def run(self, *cmd, capture=False, cwd=None):
         print("+", shlex.join(map(str, cmd)), flush=True)
@@ -339,7 +348,9 @@ class Installer:
         if not isinstance(installed, dict):
             raise ValueError(f"Invalid installation report: {self.report}")
         if installed.get("ros2") and not self.ros:
-            raise RuntimeError("Select a standalone HAKONIWA_WORK_DIR or specify --ros2 jazzy.")
+            raise RuntimeError(
+                f"Select a standalone HAKONIWA_WORK_DIR or specify --ros2 {installed['ros2']}."
+            )
         if installed.get("robot") != self.args.robot:
             self.mismatch("installed robot", self.args.robot, installed.get("robot"))
         if installed.get("ros2") != self.args.ros2:
@@ -523,8 +534,6 @@ def main(argv=None):
     args = arguments(argv)
     installer = None
     try:
-        if args.ros2 and platform.system() != "Linux":
-            raise RuntimeError("--ros2 jazzy requires an Ubuntu 24.04 host.")
         installer = Installer(args)
         if args.action == "run":
             installer.control()

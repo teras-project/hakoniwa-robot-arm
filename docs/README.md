@@ -11,6 +11,7 @@
 | Ubuntu 24.04・macOS（Apple Silicon） | [ホストの準備と構築](installation/standalone.md) | [Viewer でデモを再生する](operation/standalone.md) |
 | Windows x64 | [PowerShell で構築](installation/windows.md) | [run.ps1 で操作する](operation/standalone.md#windows-native-で操作する) |
 | Ubuntu 24.04・ROS 2 Jazzy | [仮想アームと Bridge の構築](installation/ros2.md) | [関節状態を読み、指令を送る](operation/ros2.md) |
+| Ubuntu 22.04・ROS 2 Humble | [仮想アームと Bridge の構築](installation/ros2.md#ubuntu-2204humble) | [関節状態を読み、指令を送る](operation/ros2.md) |
 | Linux・Docker Engine | [イメージ作成と構築](installation/docker.md) | コンテナ内で動作を自動確認する |
 
 すでにインストール済みなら [起動・状態確認・停止](operation/README.md)へ進みます。[動かないとき](operation/troubleshooting.md)は、作業先やログを確認してください。

@@ -128,7 +128,10 @@ def build(root, distro, endpoint, pdu_ros, rpc=None, registry=None, owner=None):
     if rpc is not None:
         ensure_source(rpc, "hakoniwa-pdu-rpc")
         ensure_source(registry, "hakoniwa-pdu-registry")
-        run([python, "-m", "pip", "install", rpc], env=env)
+        # Use the workspace's setuptools and wheel. Jammy's pip can otherwise
+        # build the local project as an empty UNKNOWN-0.0.0 distribution.
+        run([python, "-m", "pip", "install", "--no-build-isolation", rpc], env=env)
+        run([python, "-c", "from hakoniwa_pdu_rpc.service_config_generator import generate"], env=env)
         run(["cmake", "-S", rpc, "-B", root / "build/rpc",
              f"-DCMAKE_PREFIX_PATH={root / 'native'}",
              f"-DCMAKE_INSTALL_PREFIX={root / 'native'}", "-DCMAKE_INSTALL_LIBDIR=lib",

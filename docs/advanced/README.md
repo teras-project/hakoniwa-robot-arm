@@ -8,7 +8,6 @@ Host + Docker ではホストでシミュレータを動かし、コンテナ内
 | --- | --- | --- |
 | macOS Host + Docker | [ホストとコンテナの接続](host-docker/macos-linux.md)。Linux ホストの設定も併記 | [#44](https://github.com/teras-project/hakoniwa-robot-arm/issues/44) |
 | Windows Host + Docker | [PowerShell と Docker Desktop の手順](host-docker/windows.md)。Dobot 専用 Asset と RPC の結合は未検証 | [#45](https://github.com/teras-project/hakoniwa-robot-arm/issues/45) |
-| ROS 2 Humble | Dobot 経路は [Python 3.10 との互換性確認](https://github.com/teras-project/hakoniwa-robot-arm/issues/14)が必要 | [#46](https://github.com/teras-project/hakoniwa-robot-arm/issues/46) |
 | Excavator | [走行試験と実験的な掘削](excavator/README.md) | [#47](https://github.com/teras-project/hakoniwa-robot-arm/issues/47) |
 
 ## Nova5 の実機接続

@@ -381,7 +381,8 @@ def materialize_role_profiles(*, ros2_tcp: bool) -> list[Path]:
         '  echo "host-hako is already active; use this profile from a normal Host shell." >&2',
         "  return 1",
         "fi",
-        'python3.12 "$HAKONIWA_COMPOSER/tools/workspace.py" enter --workdir "$HAKONIWA_WORK_DIR"',
+        f'{shlex.quote(Path(sys.executable).as_posix())} '
+        '"$HAKONIWA_COMPOSER/tools/workspace.py" enter --workdir "$HAKONIWA_WORK_DIR"',
     ]))
     if not ros2_tcp:
         return generated

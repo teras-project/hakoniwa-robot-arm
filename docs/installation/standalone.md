@@ -23,7 +23,7 @@ uname -m  # arm64
 brew install ruby python@3.12 cmake boost glfw
 ```
 
-Git、コンパイラ、`otool` は Xcode Command Line Tools を利用できます。`install.sh` と `test.sh` は `brew --prefix` を基準に Homebrew の Ruby と CPython 3.12 を選び、Boost と GLFW の探索先を設定します。シェルの設定にライブラリのパスを追記する必要はありません。Foundation のライブラリは選択した作業領域から読み込みます。
+Git、コンパイラ、`otool` は Xcode Command Line Tools を利用できます。`install.sh`、`run.sh`、`test.sh` は `brew --prefix` を基準に Homebrew の Ruby と CPython 3.12 以上を選び、Boost と GLFW の探索先を設定します。シェルの設定にライブラリのパスを追記する必要はありません。Foundation のライブラリは選択した作業領域から読み込みます。
 
 ### 共通の手順
 

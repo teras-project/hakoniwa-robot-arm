@@ -1,4 +1,4 @@
-"""Run a headless arm and its Jazzy probes in a private Linux namespace."""
+"""Run a headless arm and its ROS 2 probes in a private Linux namespace."""
 
 from __future__ import annotations
 
@@ -18,7 +18,11 @@ def read(path):
 
 def validate_install(ros, *, require_headless=True):
     marker = read(ros.workspace / "ros-workspace.json")
-    if marker["status"] != "installed" or marker["identity"].get("owner") != str(ros.recipe):
+    if (
+        marker["status"] != "installed"
+        or marker["identity"].get("owner") != str(ros.recipe)
+        or marker["identity"].get("ros_distro") != ros.distro
+    ):
         raise RuntimeError("Select the completed ROS workspace for this arm with HAKONIWA_ROS2_WS.")
     assets = read(ros.recipe / "config/launcher.json")["assets"]
     by_name = {a["name"]: a for a in assets}
@@ -39,7 +43,9 @@ def validate_install(ros, *, require_headless=True):
             raise RuntimeError(
                 "Expected a headless virtual plant and ROS TCP bridge. Reinstall with --headless."
             )
-        raise RuntimeError("Expected a virtual plant and ROS TCP bridge. Reinstall with --ros2 jazzy.")
+        raise RuntimeError(
+            f"Expected a virtual plant and ROS TCP bridge. Reinstall with --ros2 {ros.distro}."
+        )
     server = read(tcp / "comm/tcp-server.json")["local"]
     client = read(tcp / "comm/tcp-client.json")["remote"]
     if server != client or server["address"] != "127.0.0.1":
@@ -132,10 +138,13 @@ def smoke(ros):
         TMPDIR="/run",
         PYTHONUNBUFFERED="1",
         PYTHONDONTWRITEBYTECODE="1",
-        ROS_AUTOMATIC_DISCOVERY_RANGE="LOCALHOST",
         ROS_DOMAIN_ID={"nova5": "81", "fr5": "82", "so101": "83"}[ros.robot],
         HAKO_PARENT_NETNS=docker_parent or os.readlink("/proc/self/ns/net"),
     )
+    if ros.distro == "humble":
+        env["ROS_LOCALHOST_ONLY"] = "1"
+    else:
+        env["ROS_AUTOMATIC_DISCOVERY_RANGE"] = "LOCALHOST"
     command = [ros.installer.python, Path(__file__).resolve(), ros.robot]
     if docker_parent is None:
         command = bubblewrap(ros, isolated, output) + command

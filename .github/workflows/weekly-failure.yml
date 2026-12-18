@@ -5,7 +5,7 @@ on:
     workflows:
       - Standalone arms
       - Windows standalone arms
-      - ROS 2 Jazzy arms
+      - ROS 2 host arms
       - Docker-only Jazzy arms
     types: [completed]
 

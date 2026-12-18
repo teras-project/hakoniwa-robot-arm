@@ -1,19 +1,30 @@
-"""Host Jazzy provisioning. Source ROS overlays only in child shells."""
+"""Provision ROS 2 on the host, sourcing ROS overlays only in child shells."""
 
+import json
 import os
+import platform
 import shlex
 import subprocess
 from pathlib import Path
 
 from recipe import ros2_workspace
 
-JAZZY = Path("/opt/ros/jazzy")
+ROS_PREFIX = Path("/opt/ros")
 PYTHON = Path("/usr/bin/python3")
 DOBOT = "DOBOT_6Axis_ROS2_V4"
+ROS_HOSTS = {
+    "humble": ("22.04", (3, 10)),
+    "jazzy": ("24.04", (3, 12)),
+}
 
 
-class Jazzy:
+class RosInstaller:
     def __init__(self, installer, root, workspace):
+        self.distro = installer.args.ros2
+        self.setup = ROS_PREFIX / self.distro / "setup.bash"
+        self.ubuntu, self.python_version = ROS_HOSTS[self.distro]
+        if platform.system() != "Linux":
+            raise RuntimeError(f"--ros2 {self.distro} requires an Ubuntu {self.ubuntu} host.")
         self.installer = installer
         self.root = root
         self.work = installer.work
@@ -29,7 +40,8 @@ class Jazzy:
         )
 
     def check_host(self):
-        self.installer.stage = "ROS 2 Jazzy prerequisites"
+        label = self.distro.capitalize()
+        self.installer.stage = f"ROS 2 {label} prerequisites"
         if os.environ.get("HAKONIWA_WORKSPACE_ACTIVE") == "1" or any(
             os.environ.get(key) for key in ("ROS_DISTRO", "AMENT_PREFIX_PATH", "VIRTUAL_ENV")
         ):
@@ -40,14 +52,14 @@ class Jazzy:
             packages.extend(["ament_cmake", "rclcpp", "ros2launch", "launch_ros"])
             packages.extend(["rosidl_default_generators", "rosidl_default_runtime"])
         missing = [
-            "ros-jazzy-" + name.replace("_", "-")
+            f"ros-{self.distro}-" + name.replace("_", "-")
             for name in packages
-            if not (JAZZY / "share" / name / "package.xml").is_file()
+            if not (self.setup.parent / "share" / name / "package.xml").is_file()
         ]
-        if not (JAZZY / "setup.bash").is_file() or missing:
+        if not self.setup.is_file() or missing:
             raise RuntimeError(
-                "Install ROS 2 Jazzy (ros-jazzy-ros-base). Missing: "
-                + ", ".join(missing or [str(JAZZY / "setup.bash")])
+                f"Install ROS 2 {label} (ros-{self.distro}-ros-base). Missing: "
+                + ", ".join(missing or [str(self.setup)])
             )
         probe = subprocess.run(
             [
@@ -56,13 +68,15 @@ class Jazzy:
                 "-B",
                 "-c",
                 "import sys, colcon_core, colcon_ros, ensurepip; "
-                "sys.exit(sys.version_info[:2] != (3, 12))",
+                f"sys.exit(sys.version_info[:2] != {self.python_version})",
             ],
             capture_output=True,
         )
         if probe.returncode:
             raise RuntimeError(
-                "Install python3-colcon-common-extensions and python3.12-venv for /usr/bin/python3.12."
+                f"Use Ubuntu {self.ubuntu}'s /usr/bin/python3 "
+                f"(Python {'.'.join(map(str, self.python_version))}) for ROS 2 {label}. "
+                "Install python3-colcon-common-extensions and python3-venv."
             )
         ws = ros2_workspace.resolve_workdir(self.workspace)
         # Never let colcon or the ROS venv write into native builds or source checkouts.
@@ -71,8 +85,10 @@ class Jazzy:
         reserved.extend(["dobot-rpc-build", "dobot-rpc-native"])
         if self.work.is_relative_to(ws) or any(ws.is_relative_to(self.work / d) for d in reserved):
             raise ValueError("Select a separate generated directory for HAKONIWA_ROS2_WS.")
-        ros2_workspace.check_workspace(ws, "jazzy", self.recipe)
-        print(f"[OK] ROS 2 Jazzy ({self.robot}), workspace: {ws}")
+        ros2_workspace.check_workspace(ws, self.distro, self.recipe)
+        if self.installer.report.is_file():
+            self.installer.check_identity(json.loads(self.installer.report.read_text()))
+        print(f"[OK] ROS 2 {label} ({self.robot}), workspace: {ws}")
 
     def prepare_sources(self):
         # ROS uses its own core-free Endpoint, separate from the Foundation pin.
@@ -109,6 +125,10 @@ class Jazzy:
             output / "install",
             "--packages-select",
             *packages,
+            "--cmake-args",
+            f"-DPython3_EXECUTABLE={PYTHON}",
+            # Humble's rosidl_generator_py still uses FindPythonInterp.
+            f"-DPYTHON_EXECUTABLE={PYTHON}",
         )
 
     def build(self):
@@ -119,7 +139,7 @@ class Jazzy:
             "--robot",
             self.robot,
         )
-        overlays = [JAZZY / "setup.bash"]
+        overlays = [self.setup]
         args = []
         if self.dobot:
             self.installer.stage = "Dobot ROS interfaces and demo"
@@ -146,7 +166,7 @@ class Jazzy:
             "--workdir",
             self.workspace,
             "--ros-distro",
-            "jazzy",
+            self.distro,
             "--owner",
             self.recipe,
             "--endpoint-src",

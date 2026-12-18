@@ -29,7 +29,7 @@ Simulate robot arms with Hakoniwa and MuJoCo. Watch a joint trajectory, inspect 
 The [installer](docs/installation/README.md) supports these configurations for [Nova5, FR5 and SO-101](docs/reference/robots.md). Most guides are in Japanese.
 
 - Standalone — [Ubuntu 24.04](docs/installation/standalone.md#ubuntu-2404), [macOS on Apple Silicon](docs/installation/standalone.md#macosapple-silicon) or [Windows 11 x64](docs/installation/windows.md)
-- ROS 2 — [Ubuntu 24.04 with Jazzy](docs/installation/ros2.md)
+- ROS 2 — [Ubuntu 22.04 with Humble or Ubuntu 24.04 with Jazzy](docs/installation/ros2.md)
 - Headless container tests — [Linux with a local Docker Engine](docs/installation/docker.md)
 
 ## Quick start
@@ -59,7 +59,7 @@ Next time, run `./run.sh --robot nova5 start` from the repository root. To try a
 
 **For an automated motion check**, build with `--headless`. For example, run `./install.sh --robot fr5 --headless` followed by `./test.sh --robot fr5 --smoke`. The test checks motion and shuts down the simulator. See [CI coverage](docs/development/ci.md).
 
-To [control the arm with ROS 2 Jazzy](docs/operation/ros2.md) on Ubuntu, add `--ros2 jazzy` to `install.sh` and `run.sh`, then start the ROS bridge in a separate terminal.
+To [control the arm with ROS 2](docs/operation/ros2.md) on Ubuntu, add `--ros2 humble` or `--ros2 jazzy` to `install.sh` and `run.sh`, then start the ROS bridge in a separate terminal.
 
 ## Explore further
 

@@ -17,7 +17,7 @@
 | --- | --- |
 | [Standalone arms](../../.github/workflows/standalone.yml) | Ubuntu・macOS、軽量テスト |
 | [Windows standalone arms](../../.github/workflows/windows.yml) | Windows native |
-| [ROS 2 Jazzy arms](../../.github/workflows/ros2.yml) | Ubuntu の ROS 2 Jazzy |
+| [ROS 2 host arms](../../.github/workflows/ros2.yml) | Ubuntu 22.04／Humble と Ubuntu 24.04／Jazzy |
 | [Docker-only Jazzy arms](../../.github/workflows/docker-only.yml) | Linux Docker Engine の ROS 2 Jazzy |
 
 ## 週次テストが失敗したら
