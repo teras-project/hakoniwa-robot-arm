@@ -1,0 +1,37 @@
+name: Report weekly test failure
+
+on:
+  workflow_run:
+    workflows:
+      - Standalone arms
+      - Windows standalone arms
+      - ROS 2 Jazzy arms
+      - Docker-only Jazzy arms
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  report:
+    if: >-
+      github.event.workflow_run.event == 'schedule' &&
+      contains(fromJSON('["failure","timed_out","startup_failure"]'), github.event.workflow_run.conclusion) &&
+      github.event.workflow_run.head_branch == github.event.repository.default_branch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    concurrency: weekly-report-${{ github.event.workflow_run.workflow_id }}
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    steps:
+      # Read only the default branch reporter and API metadata. Never run artifacts.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: tools/ci
+      - name: Open or update one issue per workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I tools/ci/report_weekly.py
