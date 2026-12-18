@@ -59,9 +59,10 @@ Install the [host prerequisites](docs/procedures/host-ros2/installer.md) and ope
 robot=nova5  # nova5 / fr5 / so101
 ./install.sh --robot "$robot" --ros2 jazzy --check
 ./install.sh --robot "$robot" --ros2 jazzy --headless --non-interactive
+./test.sh --robot "$robot" --ros2 jazzy --smoke
 ```
 
-Nova5 uses the virtual Dobot service backend. FR5 and SO-101 use the ROS 2 topic bridge. The installer builds in `../work-ros2/<robot>` by default and does not start the simulator or build a hardware driver. See the [Jazzy guide](docs/procedures/host-ros2/installer.md) for startup and diagnostics. The `./test.sh --smoke` command above is for standalone builds.
+Nova5 uses the virtual Dobot service backend. FR5 and SO-101 use the ROS 2 topic bridge. The installer builds in `../work-ros2/<robot>` by default. The test requires `bubblewrap` and runs the simulator and ROS nodes in a private network with only a loopback interface. See the [Jazzy guide](docs/procedures/host-ros2/installer.md) for requirements, motion checks and diagnostics.
 
 ### Manual setup and other environments
 

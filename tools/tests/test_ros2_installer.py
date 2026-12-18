@@ -150,3 +150,19 @@ def test_standalone_smoke_rejects_workdir_switched_to_ros(host):
     inst.report.write_text(json.dumps({"model_source": {}, "ros2": "jazzy"}))
     with pytest.raises(RuntimeError, match="standalone HAKONIWA_WORK_DIR"):
         inst.check_previous_install()
+
+
+def test_jazzy_smoke_rejects_standalone_or_old_ros_sources(host):
+    inst = standalone.Installer(standalone.arguments(["test", "--ros2", "jazzy", "--smoke"]))
+    assert inst.work == host / "work-ros2/nova5"
+    inst.work.mkdir(parents=True)
+    inst.model = {}
+    report = {"robot": "nova5", "model_source": {}, "repositories": {}}
+    inst.report.write_text(json.dumps(report))
+    with pytest.raises(RuntimeError, match="ROS 2"):
+        inst.check_previous_install()
+    report["ros2"] = "jazzy"
+    inst.report.write_text(json.dumps(report))
+    inst.sources["ros2/hakoniwa-pdu-ros"] = (host, "url", "pin")
+    with pytest.raises(RuntimeError, match="ros2/hakoniwa-pdu-ros"):
+        inst.check_previous_install()

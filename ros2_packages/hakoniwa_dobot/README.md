@@ -62,7 +62,9 @@ Python の設定・配送の試験:
 PYTHONPATH=ros2_packages/hakoniwa_dobot python3 -m pytest -q tools/dobot/test
 ```
 
-ROS 2 Jazzy の仮想 Service Bridge と Native Asset を起動した後、**同じ ROS domain に実機の同名サービスがないことを確認**してから結合試験を実行します。`real`／`both` では実行しません。
+Ubuntu 24.04 の headless 構築では、[Jazzy の自動確認](../../docs/procedures/host-ros2/installer.md#ros-2-経由で動きを自動確認する)を使えます。`./test.sh --robot nova5 --ros2 jazzy --smoke` が仮想環境を分離し、肩を中立に保つ `--base-axis-only` で試験します。
+
+手動試験では ROS 2 Jazzy の仮想 Service Bridge と Native Asset を起動した後、**同じ ROS domain に実機の同名サービスがないことを確認**してから結合試験を実行します。`real`／`both` では実行しません。以下の既定シナリオは肩を −8° に動かすため、重力補償のないモデルでは MovJ が到達待ちになることがあります。
 
 ```bash
 python3 tools/dobot/virtual_ros_roundtrip.py --confirm-virtual
