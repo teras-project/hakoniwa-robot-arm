@@ -57,45 +57,12 @@ def validate_install(ros):
             raise RuntimeError("Only a loopback virtual Dobot RPC endpoint is allowed.")
 
 
-def smoke(ros):
-    validate_install(ros)
+def bubblewrap(ros, isolated, output):
     if not shutil.which("bwrap", path="/usr/bin:/bin"):
         raise RuntimeError(
             "Install bubblewrap to isolate the ROS test (sudo apt install bubblewrap)."
         )
-    # Mask file-backed Hakoniwa shared memory and Launcher sessions as well as
-    # DDS shared memory. A test must never start, stop or reuse a host session.
-    mmap = ros.work / "foundation/runtime/mmap"
-    config = read(ros.work / "foundation/config/cpp_core_config.json")
-    if config.get("shm_type") != "mmap" or config.get("core_mmap_path") != str(mmap):
-        raise RuntimeError("Unexpected Foundation shared memory configuration")
-    isolated = [mmap, ros.recipe / "runtime"]
-    for directory in [*isolated, ros.recipe / "logs"]:
-        directory.mkdir(parents=True, exist_ok=True)
-    output = Path(tempfile.mkdtemp(prefix="ros2-test-", dir=ros.work))
-    print(f"ROS 2 test logs: {output}", flush=True)
-    env = {
-        key: ros.installer.env[key]
-        for key in (
-            "HAKONIWA_COMPOSER",
-            "HAKONIWA_WORK_DIR",
-            "HAKONIWA_ROS2_WS",
-            "HAKONIWA_MUJOCO_ROBOTS_ROOT",
-            "HAKONIWA_ROBOT_RUNTIME_ROOT",
-            "HAKONIWA_MBODY_REGISTRY_ROOT",
-        )
-    }
-    env.update(
-        PATH="/usr/bin:/bin",
-        HOME="/run",
-        TMPDIR="/run",
-        PYTHONUNBUFFERED="1",
-        PYTHONDONTWRITEBYTECODE="1",
-        ROS_AUTOMATIC_DISCOVERY_RANGE="LOCALHOST",
-        ROS_DOMAIN_ID={"nova5": "81", "fr5": "82", "so101": "83"}[ros.robot],
-        HAKO_PARENT_NETNS=os.readlink("/proc/self/ns/net"),
-    )
-    command = [
+    return [
         "bwrap",
         "--die-with-parent",
         "--unshare-user",
@@ -122,15 +89,60 @@ def smoke(ros):
         ros.recipe / "logs",
         "--chdir",
         ros.recipe / "logs",
-        ros.installer.python,
-        Path(__file__).resolve(),
-        ros.robot,
     ]
+
+
+def smoke(ros):
+    validate_install(ros)
+    # Mask file-backed Hakoniwa shared memory and Launcher sessions as well as
+    # DDS shared memory. A test must never start, stop or reuse a host session.
+    mmap = ros.work / "foundation/runtime/mmap"
+    config = read(ros.work / "foundation/config/cpp_core_config.json")
+    if config.get("shm_type") != "mmap" or config.get("core_mmap_path") != str(mmap):
+        raise RuntimeError("Unexpected Foundation shared memory configuration")
+    isolated = [mmap, ros.recipe / "runtime"]
+    for directory in [*isolated, ros.recipe / "logs"]:
+        directory.mkdir(parents=True, exist_ok=True)
+    docker_parent = os.environ.get("HAKO_DOCKER_PARENT_NETNS")
+    if docker_parent is None:
+        output = Path(tempfile.mkdtemp(prefix="ros2-test-", dir=ros.work))
+    else:
+        # docker/arm.bash supplies the private mounts and a fresh log directory.
+        # run_isolated checks the host namespace and loopback before launch.
+        if not Path("/.dockerenv").is_file() or not all(d.is_mount() for d in isolated):
+            raise RuntimeError("Missing Docker isolation. Run docker/arm.bash test.")
+        output = ros.recipe / "logs"
+    print(f"ROS 2 test logs: {output}", flush=True)
+    env = {
+        key: ros.installer.env[key]
+        for key in (
+            "HAKONIWA_COMPOSER",
+            "HAKONIWA_WORK_DIR",
+            "HAKONIWA_ROS2_WS",
+            "HAKONIWA_MUJOCO_ROBOTS_ROOT",
+            "HAKONIWA_ROBOT_RUNTIME_ROOT",
+            "HAKONIWA_MBODY_REGISTRY_ROOT",
+        )
+    }
+    env.update(
+        PATH="/usr/bin:/bin",
+        HOME="/run",
+        TMPDIR="/run",
+        PYTHONUNBUFFERED="1",
+        PYTHONDONTWRITEBYTECODE="1",
+        ROS_AUTOMATIC_DISCOVERY_RANGE="LOCALHOST",
+        ROS_DOMAIN_ID={"nova5": "81", "fr5": "82", "so101": "83"}[ros.robot],
+        HAKO_PARENT_NETNS=docker_parent or os.readlink("/proc/self/ns/net"),
+    )
+    command = [ros.installer.python, Path(__file__).resolve(), ros.robot]
+    if docker_parent is None:
+        command = bubblewrap(ros, isolated, output) + command
     log = output / "test.log"
     try:
         with log.open("w") as stream:
             subprocess.run(
                 command,
+                cwd=output,
                 env=env,
                 stdin=subprocess.DEVNULL,
                 stdout=stream,

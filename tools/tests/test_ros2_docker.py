@@ -1,0 +1,99 @@
+"""Exercise the Linux Docker entry point without a daemon or ROS installation."""
+
+import os
+from pathlib import Path
+import subprocess
+
+import pytest
+
+SCRIPT = Path(__file__).resolve().parents[2] / "docker/arm.bash"
+
+
+@pytest.fixture
+def docker(tmp_path, monkeypatch):
+    program = tmp_path / "docker"
+    program.write_text("""#!/usr/bin/env bash
+printf '%s\\n' "$@" >> "$TRACE"
+if [[ $1 == "${INTERRUPT:-}" ]]; then
+    kill -TERM "$PPID"
+    sleep 0.05
+fi
+if [[ $1 == create ]]; then
+    echo container-id
+elif [[ $1 == start ]]; then
+    exit "${RESULT:-0}"
+fi
+""")
+    program.chmod(0o755)
+    trace = tmp_path / "trace"
+    root = tmp_path / "generated arms"
+    monkeypatch.setenv("TRACE", str(trace))
+    monkeypatch.setenv("HAKONIWA_DOCKER_ROOT", str(root))
+    monkeypatch.setenv("PATH", f"{tmp_path}:/usr/bin:/bin")
+    monkeypatch.setenv("DOCKER_NETWORK", "host")
+    monkeypatch.setenv("HAKONIWA_WORK_DIR", "/existing/host/work")
+    return root, trace
+
+
+@pytest.mark.parametrize("robot", ["nova5", "fr5", "so101"])
+def test_arm_build_and_smoke(docker, robot, monkeypatch):
+    root, trace = docker
+    slot = root / robot
+    args = ["--robot", robot]
+    subprocess.run([SCRIPT, "check", *args], check=True)
+    assert not root.exists()
+    assert "--check" in trace.read_text().splitlines()
+    trace.write_text("")
+    subprocess.run([SCRIPT, "install", *args], check=True)
+    build = trace.read_text().splitlines()
+    assert f"type=bind,src={slot},dst=/workspace" in build
+    assert f"{os.getuid()}:{os.getgid()}" in build
+    assert build[build.index("--network") + 1] == "bridge"
+    assert build[build.index("./install.sh") + 1 : build.index("start")] == [
+        *args,
+        "--ros2",
+        "jazzy",
+        "--headless",
+        "--non-interactive",
+    ]
+    trace.write_text("")
+    (slot / "work").mkdir()
+    (slot / "work/standalone-versions.json").write_text("{}")
+    monkeypatch.setenv("RESULT", "37")
+    result = subprocess.run([SCRIPT, "test", *args])
+    assert result.returncode == 37
+    test = trace.read_text().splitlines()
+    assert test[test.index("--network") + 1] == "none"
+    assert "--ipc=private" in test
+    assert "--rm" in test and "--init" in test and "--read-only" in test
+    assert "/workspace/work/foundation/runtime/mmap:mode=1777" in test
+    assert f"/workspace/work/recipes/{robot}-joint-trajectory-control/runtime:mode=1777" in test
+    assert f"HAKO_DOCKER_PARENT_NETNS={os.readlink('/proc/self/ns/net')}" in test
+    assert "/existing/host/work" not in trace.read_text()
+    assert test[test.index("./test.sh") + 1 : test.index("start")] == [
+        *args,
+        "--ros2",
+        "jazzy",
+        "--smoke",
+    ]
+    assert test[-6:] == ["start", "--attach", "container-id", "rm", "-f", "container-id"]
+
+
+@pytest.mark.parametrize("stage", ["create", "start"])
+def test_interruption_removes_only_the_created_container(docker, monkeypatch, stage):
+    _, trace = docker
+    monkeypatch.setenv("INTERRUPT", stage)
+    result = subprocess.run([SCRIPT, "install", "--robot", "fr5"], timeout=5)
+    assert result.returncode == 143
+    commands = trace.read_text().splitlines()
+    assert ("start" in commands) == (stage == "start")
+    assert commands[-3:] == ["rm", "-f", "container-id"]
+
+
+def test_invalid_or_shared_directory_never_runs_docker(docker):
+    root, trace = docker
+    root.mkdir()
+    (root / "nova5").symlink_to(root / "fr5")
+    for action, robot in [("test", "fr5"), ("install", "../fr5"), ("install", "nova5")]:
+        assert subprocess.run([SCRIPT, action, "--robot", robot]).returncode
+    assert not trace.exists()
