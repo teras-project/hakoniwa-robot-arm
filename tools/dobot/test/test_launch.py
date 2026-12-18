@@ -75,3 +75,26 @@ def test_both_mode_separates_driver_and_virtual_services(monkeypatch):
     assert nodes[1].remappings[0] == (service_name(VIRTUAL_API, SERVICES[0]), service_name(VIRTUAL_API, SERVICES[0]))
     assert nodes[2].remappings == [('/pdu/joint_states', '/hakoniwa/joint_states_robot')]
     assert nodes[3].executable == 'mirror'
+
+
+def test_service_server_only_handles_shutdown(monkeypatch):
+    from hakoniwa_dobot import service_server
+    import pytest
+
+    class ExternalShutdownException(Exception):
+        pass
+
+    server = ModuleType("hakoniwa_pdu_ros.service_server_node")
+    executors = ModuleType("rclpy.executors")
+    executors.ExternalShutdownException = ExternalShutdownException
+    monkeypatch.setitem(sys.modules, server.__name__, server)
+    monkeypatch.setitem(sys.modules, executors.__name__, executors)
+    for error in (KeyboardInterrupt, ExternalShutdownException, RuntimeError):
+        def stop():
+            raise error()
+        server.main = stop
+        if error is RuntimeError:
+            with pytest.raises(RuntimeError):
+                service_server.main()
+        else:
+            assert service_server.main() == 0

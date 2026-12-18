@@ -161,7 +161,7 @@ def smoke(ros):
                 stdin=subprocess.DEVNULL,
                 stdout=stream,
                 stderr=subprocess.STDOUT,
-                timeout=150,
+                timeout=210 if ros.dobot else 150,
                 check=True,
             )
     except subprocess.CalledProcessError as exc:
@@ -215,7 +215,7 @@ def run_isolated(robot):
                 robot,
             ],
             check=True,
-            timeout=90,
+            timeout=160 if robot == "nova5" else 90,
         )
         if arm.state(status, env) != "RUNNING":
             raise RuntimeError("Launcher exited during ROS test")

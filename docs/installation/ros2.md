@@ -85,7 +85,7 @@ distro=humble
 
 Nova5 は `--base-axis-only` で肩を 0° に保ち、第1軸で MovJ の順次実行と MovL の関節目標を確認します。重力補償のない `nova5.contact.xml` では、従来のデモの肩指令 −8° に対して実測値が約 −10.27° に落ち着き、1件目の到達判定を満たさないためです。従来の肩を動かすシナリオは `virtual_ros_roundtrip.py` の既定として残しています。
 
-試験ではインストール済みの Bridge と仮想サービスのノードをテスト側で管理し、ノードを破棄してから ROS を終了します。手動起動用の `ros2 launch` のシグナル処理は試験の対象外です。`--ros2` を省略すると standalone 用の試験になります。
+試験ではインストール済みの Bridge と仮想サービスのノードをテスト側で管理し、ノードを破棄してから ROS を終了します。Nova5 では続けて `ros2 launch` で仮想サービスと Bridge を2回起動し、毎回 JointState の受信、RobotMode の応答、SIGINT での正常終了とプロセスの残存がないことを確認します。`--ros2` を省略すると standalone 用の試験になります。
 
 終了コードが 0 で、`ROS nodes stopped` と `Launcher TERMINATED` が表示されたら成功です。タイムアウトは ROS 側が90秒、分離環境全体が150秒です。失敗時は表示された作業先の `ros2-test-*/test.log`、Plant と TCP Bridge の `.out` と `.err` を確認してください。同じコマンドで再試験できます。
 
