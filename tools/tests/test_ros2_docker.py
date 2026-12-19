@@ -126,3 +126,26 @@ def test_desktop_compares_live_network_namespaces(monkeypatch):
     if sys.platform.startswith("linux"):
         monkeypatch.setattr(desktop.platform, "system", lambda: "Linux")
         assert desktop.Desktop.isolation_reference(host, "container") == str(Path("/proc/self/ns/net").readlink())
+
+
+def test_relay_keeps_concurrent_rpc_streams_separate(monkeypatch):
+    import io
+    import socket
+    from contextlib import ExitStack
+
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]))
+    from desktop_relay import HEADER, OPEN, Relay
+
+    frames = [(1, None), (2, None), (2, b"angle"), (1, b"mode"),
+              (1, b""), (2, b"\x00result"), (2, b"")]
+    data = b"".join(HEADER.pack(key, OPEN if data is None else len(data)) + (data or b"")
+                    for key, data in frames)
+    with ExitStack() as stack:
+        a, b, c, d = [stack.enter_context(s) for _ in range(2) for s in socket.socketpair()]
+        streams = iter([a, c])
+        monkeypatch.setattr(socket, "create_connection", lambda *args, **kw: next(streams))
+        Relay(io.BytesIO(data), io.BytesIO()).run(54020)
+        for peer, expected in ((b, b"mode"), (d, b"angle\x00result")):
+            peer.settimeout(2)
+            with peer.makefile("rb") as response:
+                assert response.read() == expected
