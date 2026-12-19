@@ -53,6 +53,7 @@ def arguments(argv=None):
             "--inherit-env", action="store_true", help="honor HAKONIWA_* and HAKO_* overrides"
         )
     mode = install.add_mutually_exclusive_group()
+    mode.add_argument("--update", action="store_true", help="reconcile pinned standalone sources")
     mode.add_argument("--dry-run", action="store_true", help="show required steps without writing")
     mode.add_argument("--force", action="store_true", help="run all installation steps")
     mode.add_argument("--doctor", action="store_true", help="validate an existing installation")
@@ -175,14 +176,25 @@ def checkout_revision(path):
 
 
 class Installer:
-    def __init__(self, args):
+    def __init__(self, args, *, generation=None):
         self.args = args
         self.sources = {}
         self.composer = ROOT.parent / COMPOSER
         base = {"jazzy": "work-ros2", "humble": "work-ros2-humble"}.get(args.ros2, "work-standalone")
         self.env = installer_environment(args.inherit_env)
         work = args.work_dir or self.env.get("HAKONIWA_WORK_DIR") or ROOT.parent / base / args.robot
-        self.work = Path(work).expanduser().resolve()
+        self.base = Path(work).expanduser().resolve()
+        self.pointer = self.base / "active-install.json"
+        self.work = self.base
+        if not args.ros2:
+            if generation is None and self.pointer.is_file():
+                generation = json.loads(self.pointer.read_text())["generation"]
+            if generation is not None:
+                if not isinstance(generation, str) or not re.fullmatch("[0-9a-f]{24}", generation):
+                    raise ValueError(f"Invalid generation in {self.pointer}")
+                self.work = self.base / "generations" / generation
+                if self.work.resolve() != self.work:
+                    raise ValueError(f"Redirected generation directory: {self.work}")
         self.windows = platform.system() == "Windows"
         executable = "Scripts/python.exe" if self.windows else "bin/python"
         self.python = self.work / "foundation/install/python" / executable
@@ -288,6 +300,46 @@ class Installer:
             self.mismatch(name, pin, f"{actual} at {path}")
         self.sources[name] = (path, url, pin)
         print(f"[OK] {name} {actual} ({path})")
+
+    def update_target(self):
+        """Select a separate destination before inspecting the old Foundation receipts."""
+        if self.ros or not self.report.is_file():
+            return self
+        from install_state import digest
+
+        installed = json.loads(self.report.read_text())
+        self.check_identity(installed)
+        pins = json.loads((ROOT / "versions/standalone.json").read_text())
+        model, = self.load_yaml(ROOT / "sources/models" / self.args.robot / "source.yaml")
+        wanted = {COMPOSER: pins[COMPOSER], **pins["foundation"], **pins["recipe"],
+                  RUNTIME: pins["runtime"]["revision"]}
+        actual = {name: spec["revision"] for name, spec in installed["repositories"].items()}
+        source = {"url": model["repo"], "revision": model["revision"]}
+        changes = [name for name in sorted(actual.keys() | wanted.keys())
+                   if actual.get(name) != wanted.get(name)]
+        if source != installed["model_source"]:
+            changes.append("model")
+        if not changes:
+            return self
+        key = digest([self.args.robot, pins, source])[:24]
+        target = Installer(self.args, generation=key)
+        if target.work == self.work:
+            raise RuntimeError(f"Inconsistent version report: {self.report}")
+        print(f"[UPDATE] {', '.join(changes)} -> {target.work}")
+        if not self.args.dry_run:
+            self.ensure_stopped()
+        return target
+
+    def activate(self, target):
+        if target is self:
+            return
+        self.ensure_stopped()
+        target.check_identity_file(target.report)
+        with tempfile.TemporaryDirectory(dir=self.base) as tmp:
+            marker = Path(tmp) / self.pointer.name
+            marker.write_text(json.dumps({"generation": target.work.name}) + "\n")
+            marker.replace(self.pointer)
+        print(f"[ACTIVE] {target.work}")
 
     def prepare_sources(self):
         self.stage = "Dependency selection"
@@ -670,6 +722,11 @@ def main(argv=None):
             else:
                 installer.inside("Motion smoke test", installer.cli, "smoke", "--verify-motion")
         else:
+            if args.update and installer.ros:
+                raise ValueError("--update requires standalone mode. Use a fresh --work-dir for ROS 2.")
+            active = installer
+            if not args.check:
+                installer = active.update_target()
             if installer.windows:
                 import standalone_windows
 
@@ -688,6 +745,8 @@ def main(argv=None):
                     installer.ros.reserve_work_dir()
                 installer.prepare_sources()
                 installer.install()
+                if not args.dry_run:
+                    active.activate(installer)
     except (OSError, KeyError, ValueError, RuntimeError, subprocess.CalledProcessError) as exc:
         stage = installer.stage if installer else "setup"
         print(f"error: {stage}: {exc}", file=sys.stderr)
