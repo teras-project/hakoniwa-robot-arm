@@ -61,7 +61,10 @@ def test_recipes_cover_the_standalone_pins(robot):
     runtime = yaml.safe_load(installer.runtime.read_text())
     forge = yaml.safe_load(installer.forge.read_text())
     requirements = runtime["recipe_local_requirements"] | forge["recipe_local_requirements"]
-    assert set(runtime["foundation_requirements"]) == set(pins["foundation"])
+    assert {
+        name: spec["source"]["revision"]
+        for name, spec in runtime["foundation_requirements"].items()
+    } == pins["foundation"]
     assert requirements[cli.RUNTIME]["source"]["url"] == pins["runtime"]["url"]
     assert requirements[cli.RUNTIME]["source"]["revision"] == "main"
     assert set(requirements) == {cli.COMPOSER, cli.RUNTIME, *pins["recipe"]}
@@ -324,7 +327,7 @@ def pinned_workspace(workspace, request):
     write_json(
         installer.runtime,
         {
-            "foundation_requirements": {"core": {}},
+            "foundation_requirements": {"core": {"source": {"revision": pin}}},
             "recipe_local_requirements": {
                 cli.COMPOSER: spec("HAKONIWA_COMPOSER"),
                 "hakoniwa-mujoco-robots": spec("HAKONIWA_MUJOCO_ROBOTS_ROOT"),
@@ -495,6 +498,16 @@ def test_reject_runtime_recipe_drift(pinned_workspace, field):
     write_json(installer.runtime, data)
     with pytest.raises(RuntimeError, match=f"{cli.RUNTIME}: expected .*got unexpected"):
         installer.prepare_sources()
+
+
+def test_reject_foundation_recipe_drift_before_checkout(pinned_workspace):
+    installer, _, _ = pinned_workspace
+    data = json.loads(installer.runtime.read_text())
+    data["foundation_requirements"]["core"]["source"]["revision"] = "unexpected"
+    write_json(installer.runtime, data)
+    with pytest.raises(RuntimeError, match="core: expected .*got unexpected"):
+        installer.prepare_sources()
+    assert not installer.sources
 
 
 def test_runtime_must_be_pinned(pinned_workspace):
@@ -761,6 +774,91 @@ def test_clean_only_stopped_matching_build(workspace, monkeypatch):
     build.symlink_to(workspace, target_is_directory=True)
     with pytest.raises(RuntimeError, match="redirected"):
         inst.clean_build()
+
+
+@pytest.mark.parametrize("robot", cli.ROBOTS)
+@pytest.mark.parametrize("filename", [
+    "forge.py", "actuator.yaml", "contact-excludes.yaml",
+    "config/actuator/runtime-limit-overrides.yaml", "config/actuator/joint/joint1.json",
+])
+def test_robot_forge_inputs_invalidate_model_and_launcher(workspace, robot, filename):
+    from install_state import inputs
+
+    inst = cli.Installer(cli.arguments(["install", "--robot", robot]))
+    path = inst.forge.parent / filename
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("before")
+    before = inputs(workspace, inst)
+    path.write_text("after")
+    after = inputs(workspace, inst)
+    assert {name for name in before if before[name] != after[name]} == {"forge", "configure"}
+
+
+@pytest.mark.parametrize(("relative", "expected"), [
+    ("foundation/install/lib/libhakoniwa_pdu_endpoint_core_callback.so", "foundation"),
+    ("foundation/install/bin/hako-cmd", "foundation"),
+    ("foundation/install/bin/endpoint.dll", "foundation"),
+    ("foundation/install/python/pyvenv.cfg", "foundation"),
+    ("foundation/install/python/lib/python3.12/site-packages/mujoco/__init__.py", "foundation"),
+    ("foundation/install/python/Lib/site-packages/mujoco/__init__.py", "foundation"),
+    ("model-forge/fr5/normalized/arm.urdf", "forge"),
+    ("recipes/fr5-joint-trajectory-control/build/_deps/mujoco_precompiled-src/lib/libmujoco.so", "runtime"),
+    ("profiles/activate-host-hako.bash", "configure"),
+    ("profiles/activate-host-ros-bridge.bash", "configure"),
+])
+def test_missing_or_changed_installed_files(workspace, relative, expected):
+    from install_state import Plan
+
+    inst = cli.Installer(cli.arguments(["install", "--robot", "fr5"]))
+    recipe = inst.work / "recipes" / inst.runtime.stem
+    artifact = inst.work / relative
+    for path in (inst.python, recipe / "config/launcher.json", recipe / "build/bin/asset",
+                 inst.work / "model-forge/fr5/install/model.xml", artifact):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+    write_json(inst.report, {"robot": "fr5"})
+    plan = Plan(workspace, inst)
+    plan.publish(workspace, inst)
+    assert not Plan(workspace, inst).steps
+    required = {
+        "foundation": set(plan.inputs),
+        "forge": {"forge", "configure"},
+        "configure": {"configure"},
+        "runtime": {"runtime"},
+    }[expected]
+    artifact.write_text("replaced")
+    assert Plan(workspace, inst).steps == required
+    artifact.unlink()
+    assert Plan(workspace, inst).steps == required
+
+
+def test_installer_validates_limits_without_changing_forge_inputs(workspace, monkeypatch):
+    from install_state import Plan
+
+    monkeypatch.setenv("HAKO_ARM_CHECK_JOINT_LIMITS", "0")
+    inst = cli.Installer(cli.arguments(["install", "--inherit-env"]))
+    urdf = workspace / "arm.urdf"
+    urdf.write_text(
+        '<robot><joint name="j" type="revolute"><limit lower="-1" upper="1"/></joint></robot>'
+    )
+    config = inst.forge.parent / "config/actuator"
+    joint = config / "joint/j.json"
+    write_json(joint, {"spec": {"type": "position", "joint_name": "j",
+                                "limit": {"lower": -1, "upper": 1}}})
+    override = config / "runtime-limit-overrides.yaml"
+    override.write_text("limits: {j: {lower: -0.5, upper: 0.5}}")
+    plan = Plan(workspace, inst)
+    before = joint.read_bytes()
+    result = subprocess.run(
+        [sys.executable, TOOLS / "sync_arm_joint_limits.py", urdf,
+         "--runtime-config-dir", joint.parent, "--runtime-limit-overrides", override],
+        env=inst.env, text=True, capture_output=True,
+    )
+    assert result.returncode == 1 and "Runtime limit" in result.stderr
+    assert joint.read_bytes() == before
+    joint.write_text("concurrent edit")
+    with pytest.raises(RuntimeError, match="inputs changed"):
+        plan.publish(workspace, inst)
 
 
 def test_install_diff_and_recovery(workspace, monkeypatch):
