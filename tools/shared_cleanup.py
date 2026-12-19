@@ -28,7 +28,7 @@ def read(path):
     return data
 
 
-def register(inst, native):
+def register(inst, native, *, forged):
     """Record the generation and model contents only after a verified build."""
     work = inst.work
     marker = checked(work / MARKER)
@@ -36,7 +36,8 @@ def register(inst, native):
     if data.get("work") != str(work):
         raise ValueError(f"Unrecognized generation: {work}")
     model = work / "model-forge" / inst.args.robot
-    data["models"][inst.args.robot] = files(model / "install", model / "build")
+    if forged or inst.args.robot not in data["models"]:
+        data["models"][inst.args.robot] = files(model / "install", model / "build")
     data["runtimes"] = sorted(set(data["runtimes"]) | {native.key})
     with tempfile.TemporaryDirectory(dir=work) as tmp:
         record = Path(tmp) / MARKER

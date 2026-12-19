@@ -761,7 +761,7 @@ class Installer:
                 native.publish()
                 from shared_cleanup import register
 
-                register(self, native)
+                register(self, native, forged="forge" in plan.steps)
         print(f"[OK] Installed {self.args.robot} in {self.work}")
 
 

@@ -1035,6 +1035,10 @@ def test_shared_runtime_reuse_and_isolation(workspace, monkeypatch):
     install("fr5")
     install("nova5")
     assert builds == ["nova5", "fr5", "fr5"]
+    edited = nova.work / "model-forge/nova5/build/manual.xml"
+    edited.parent.mkdir(parents=True)
+    edited.write_text("custom")
+    install("nova5")
     model = fr.work / "model-forge/fr5/install/model.xml"
     model.write_text("manual edit")
     checkout = nova.work / "sources/local/.git"
@@ -1043,6 +1047,7 @@ def test_shared_runtime_reuse_and_isolation(workspace, monkeypatch):
     assert nova.report.exists()
     assert cli.main([*cleanup, "--clean-all"]) == 0
     assert checkout.exists() and model.read_text() == "manual edit"
+    assert edited.read_text() == "custom"
     assert not nova.report.exists() and not fr.pointer.exists()
     install("nova5")
     assert builds[-1] == "nova5"
