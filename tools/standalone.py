@@ -47,19 +47,23 @@ def arguments(argv=None):
     run.set_defaults(non_interactive=True, check=False)
     for command in (install, test, run):
         selection = command.add_mutually_exclusive_group()
-        selection.add_argument("--robot", choices=ROBOTS, default="nova5", help="default: nova5")
+        selection.add_argument("--robot", choices=(*ROBOTS, "excavator"), help="default: nova5")
         if command is install:
-            selection.add_argument("--all", action="store_true", help="install all supported robots")
+            selection.add_argument("--all", action="store_true", help="install the three standard arms")
             selection.add_argument("--list", action="store_true", help="list local installations")
+        command.add_argument("--gamepad", action="store_true", help="use the standalone DualSense launcher")
         command.add_argument("--ros2", choices=ROS_HOSTS, help="use the host ROS 2 integration")
-        command.add_argument("--shared-root", type=Path, help="shared standalone workspace (POSIX)")
+        command.add_argument("--shared-root", type=Path, help="shared standalone workspace")
         command.add_argument("--work-dir", type=Path, help="override this robot's work directory")
         command.add_argument(
             "--inherit-env", action="store_true", help="honor HAKONIWA_* and HAKO_* overrides"
         )
     mode = install.add_mutually_exclusive_group()
+    for scope in ("common", "cache", "all"):
+        mode.add_argument(f"--clean-{scope}", dest="cleanup", action="store_const", const=scope,
+                          help=f"remove managed shared outputs ({scope}) and exit")
     mode.add_argument("--update", action="store_true", help="reconcile pinned standalone sources")
-    mode.add_argument("--dry-run", action="store_true", help="show required steps without writing")
+    install.add_argument("--dry-run", action="store_true", help="show required steps without writing")
     mode.add_argument("--force", action="store_true", help="run all installation steps")
     mode.add_argument("--doctor", action="store_true", help="validate an existing installation")
     mode.add_argument("--clean", action="store_true", help="rebuild this robot's CMake build tree")
@@ -73,11 +77,34 @@ def arguments(argv=None):
         "--non-interactive", action="store_true", help="disable input and Git/pip prompts"
     )
     args = parser.parse_args(argv)
+    if args.robot and getattr(args, "cleanup", None):
+        parser.error("shared cleanup affects every robot, omit --robot")
+    args.robot = args.robot or "nova5"
+    if args.action == "install":
+        if args.dry_run and (args.check or args.doctor or args.force or args.update or args.clean):
+            parser.error("--dry-run supports install or shared cleanup")
+        if args.cleanup and (not args.shared_root or args.ros2 or args.work_dir or args.inherit_env
+                             or args.all or args.list or sys.platform == "win32"):
+            parser.error("shared cleanup requires --shared-root on a standalone POSIX installation")
+    if args.gamepad:
+        from recipe.common.gamepad_profile import resolve_dualsense_profile
+
+        if args.ros2 or args.shared_root or args.robot == "excavator":
+            parser.error("--gamepad requires a standalone arm without --shared-root or --ros2")
+        try:
+            resolve_dualsense_profile(ROOT)
+        except ValueError as exc:
+            parser.error(str(exc))
     if args.action == "install" and (args.all or args.list):
         if args.work_dir or args.inherit_env or args.clean:
             parser.error("--all/--list require separate managed directories without --clean")
         if args.list and any((args.check, args.doctor, args.dry_run, args.force, args.update)):
             parser.error("--list cannot be combined with another installation mode")
+    if args.robot == "excavator":
+        if platform.system() not in ("Linux", "Darwin") or args.ros2 or args.shared_root:
+            parser.error("Excavator requires standalone Ubuntu or macOS without --shared-root")
+        if args.action == "install":
+            args.environment = "no"
     if args.action == "install" and args.doctor:
         args.action = "doctor"
     return args
@@ -191,14 +218,16 @@ class Installer:
         self.sources = {}
         self.composer = ROOT.parent / COMPOSER
         base = {"jazzy": "work-ros2", "humble": "work-ros2-humble"}.get(args.ros2, "work-standalone")
+        if args.gamepad:
+            base = "work-gamepad"
         self.env = installer_environment(args.inherit_env)
         self.env.pop("HAKO_ARM_SHARED_BUILD", None)
         work = args.work_dir or self.env.get("HAKONIWA_WORK_DIR") or ROOT.parent / base / args.robot
         self.base = Path(work).expanduser().resolve()
         self.shared = args.shared_root.expanduser().resolve() if args.shared_root else None
         if self.shared:
-            if platform.system() == "Windows" or args.ros2 or args.inherit_env or args.work_dir:
-                raise ValueError("--shared-root requires standalone POSIX without work/env overrides")
+            if args.ros2 or args.inherit_env or args.work_dir:
+                raise ValueError("--shared-root requires standalone POSIX or Windows without work/env overrides")
             self.base = self.shared / "robots" / args.robot
             if self.base.resolve() != self.base:
                 raise ValueError(f"Redirected robot directory: {self.base}")
@@ -533,6 +562,8 @@ class Installer:
     def check_identity(self, installed, *, path=None):
         if not isinstance(installed, dict):
             raise ValueError(f"Invalid installation identity: {path or self.report}")
+        if self.args.action != "install" and installed.get("gamepad", False) != self.args.gamepad:
+            raise RuntimeError("Launcher mode mismatch. Match --gamepad and --work-dir to the installation.")
         if installed.get("ros2") and not self.ros:
             raise RuntimeError(
                 f"Select a standalone HAKONIWA_WORK_DIR or specify --ros2 {installed['ros2']}."
@@ -541,6 +572,38 @@ class Installer:
             self.mismatch("installed robot", self.args.robot, installed.get("robot"))
         if installed.get("ros2") != self.args.ros2:
             self.mismatch("ROS 2", self.args.ros2, installed.get("ros2"))
+
+    def validate_gamepad(self):
+        if self.ros or self.args.robot == "excavator":
+            return
+        path = self.session.parents[1] / "config/launcher.json"
+        if not self.args.gamepad and not path.is_file():
+            return
+        assets = json.loads(path.read_text())["assets"]
+        robot = self.args.robot
+        names = [item["name"] for item in assets]
+        role = "gamepad-controller" if self.args.gamepad else "trajectory-sender"
+        if sorted(names) != sorted([f"{robot}-plant", f"{robot}-{role}"]):
+            raise RuntimeError("Unexpected launcher. Reinstall with the intended --gamepad setting.")
+        if not self.args.gamepad:
+            return
+        from recipe.common.gamepad_profile import resolve_dualsense_profile
+
+        sender = assets[names.index(f"{robot}-{role}")]
+        plant = assets[names.index(f"{robot}-plant")]
+        profile, _ = resolve_dualsense_profile(ROOT)
+        args = plant["args"]
+        if (args[:1] != ["--manifest"] or len(args) < 2
+                or args[1] not in [str(path.parent / name) for name in
+                                   ("asset-manifest.json", "asset-manifest-environment.json")]
+                or sender["args"] != [str(ROOT / "tools/control/arm_manual.py"), args[1],
+                                      "--device-profile", str(profile)]
+                or sender["command"] != str(self.python)):
+            raise RuntimeError("Incorrect DualSense launcher or profile. Reinstall with --gamepad.")
+        if self.args.action == "test" and "--no-viewer" not in args:
+            raise RuntimeError("Reinstall with --gamepad --headless before testing.")
+        if self.args.action == "run":
+            self.inside("Check DualSense", *sender["args"], "--check-device")
 
     def control(self):
         operation = self.args.operation
@@ -551,6 +614,7 @@ class Installer:
             )
         if operation == "start":
             self.prepare_sources()
+            self.validate_gamepad()
             if self.ros:
                 from recipe.ros2_smoke import validate_install
 
@@ -655,6 +719,8 @@ class Installer:
         target = (
             "robot-arm-dobot-asset" if self.ros and self.ros.dobot else "robot-arm-hakoniwa-asset"
         )
+        if self.args.robot == "excavator":
+            target = "robot-excavator-hakoniwa-asset"
         binary = self.work / "recipes" / self.runtime.stem / "build/bin" / target
         if self.windows:
             import standalone_windows
@@ -670,6 +736,9 @@ class Installer:
             actual = linked.group(1) if linked else "no versioned libmujoco"
         if actual != mujoco:
             self.mismatch("linked MuJoCo", mujoco, actual)
+        if self.args.robot == "excavator":
+            # The separate calibration venv does not supply the runtime library.
+            return mujoco
         requirements = (self.forge.parent / "model-forge-requirements.txt").read_text()
         if re.search(r"^mujoco==", requirements, re.MULTILINE):
             installed = self.run(
@@ -699,6 +768,8 @@ class Installer:
             "model_source": self.model,
             "repositories": repositories,
         }
+        if self.args.gamepad:
+            result["gamepad"] = True
         if self.ros:
             result["ros2"] = self.args.ros2
         self.report.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
@@ -750,6 +821,9 @@ class Installer:
         if "forge" in plan.steps:
             for action in ("plan", "configure"):
                 self.inside(f"Model Forge {action}", self.recipe, action, "--recipe", self.forge)
+            if self.args.robot == "excavator":
+                self.inside("Excavator tools", ROOT / "tools/install_excavator_bucket_proxy_tools.py",
+                            bootstrap=True)
             self.inside("Forge model", self.cli, "forge")
         mode = ["--headless"] if self.args.headless else []
         if "configure" in plan.steps:
@@ -760,6 +834,7 @@ class Installer:
                 *mode,
                 *(["--environment"] if self.args.environment == "yes" else []),
                 *(["--ros2-tcp"] if self.ros else []),
+                *(["--gamepad"] if self.args.gamepad else []),
                 "--realtime-sync-cycle-msec",
                 "50",
             )
@@ -787,11 +862,27 @@ class Installer:
             plan.publish(ROOT, self)
             if native:
                 native.publish()
+                from shared_cleanup import register
+
+                register(self, native, forged="forge" in plan.steps)
         print(f"[OK] Installed {self.args.robot} in {self.work}")
 
 
 def main(argv=None):
     args = arguments(argv)
+    if getattr(args, "cleanup", None):
+        from shared_cleanup import cleanup
+
+        def ensure_stopped(robot, generation):
+            selected = argparse.Namespace(**{**vars(args), "robot": robot})
+            Installer(selected, generation=generation).ensure_stopped()
+
+        try:
+            cleanup(args, ROBOTS, ensure_stopped)
+            return 0
+        except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as exc:
+            print(f"error: cleanup: {exc}", file=sys.stderr)
+            return 1
     if getattr(args, "list", False):
         for robot in ROBOTS:
             try:
@@ -869,6 +960,7 @@ def execute(args):
             if installer.ros:
                 installer.ros.check_host()
             installer.prepare_sources()
+            installer.validate_gamepad()
             installer.inside("Arm doctor", installer.cli, "doctor")
             if installer.ros:
                 from recipe.ros2_smoke import smoke
@@ -876,7 +968,8 @@ def execute(args):
                 installer.stage = "Isolated ROS 2 smoke test"
                 smoke(installer.ros)
             else:
-                installer.inside("Motion smoke test", installer.cli, "smoke", "--verify-motion")
+                installer.inside("Motion smoke test", installer.cli, "smoke",
+                                 "--gamepad" if args.gamepad else "--verify-motion")
         else:
             active = installer
             if not args.check:

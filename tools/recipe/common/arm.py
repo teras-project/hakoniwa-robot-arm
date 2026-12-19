@@ -11,6 +11,7 @@ import shlex
 import subprocess
 import sys
 import time
+import tempfile
 from pathlib import Path
 
 TOOLS_DIR = Path(__file__).resolve().parents[2]
@@ -554,6 +555,8 @@ def configure(
                 ]
                 gamepad_asset_name = f"{ROBOT_ID}-ps5-controller"
             else:
+                from .gamepad_profile import resolve_dualsense_profile
+
                 gamepad_sender = required(
                     arm_root() / "tools/control/arm_manual.py",
                     "robot-arm gamepad input adapter",
@@ -562,10 +565,7 @@ def configure(
                     str(gamepad_sender),
                     str(manifest),
                     "--device-profile",
-                    str(required(
-                        arm_root() / "profiles/gamepads/dualsense/macos-pygame.json",
-                        "DualSense macOS pygame profile",
-                    )),
+                    str(required(*resolve_dualsense_profile(arm_root()))),
                 ]
                 gamepad_asset_name = f"{ROBOT_ID}-gamepad-controller"
             assets.append({
@@ -772,7 +772,8 @@ def build(
     build_dir = workspace.recipe_root / "build"
     shared = os.environ.get("HAKO_ARM_SHARED_BUILD")
     if shared:
-        if not re.fullmatch("[a-f0-9]{64}", shared):
+        length = 24 if platform.system() == "Windows" else 64
+        if not re.fullmatch(rf"[a-f0-9]{{{length}}}", shared):
             raise RecipeError("Invalid shared build identifier")
         build_dir = workspace.work_root / "runtime" / shared
     configure_command = [
@@ -796,7 +797,7 @@ def build(
         # their base directory; keep that base short so Recipe build paths
         # stay under the 260-character MAX_PATH.
         configure_command.append(
-            f"-DFETCHCONTENT_BASE_DIR={workspace.work_root / 'fc' / ROBOT_ID}"
+            f"-DFETCHCONTENT_BASE_DIR={workspace.work_root / 'fc' / (shared or ROBOT_ID)}"
         )
     env = environment(foundation, workspace)
     if run(configure_command, cwd=arm_root(), env=env) != 0:
@@ -885,6 +886,25 @@ def observed_nonzero_wheel_control(log_content: str) -> bool:
         if len(controls) >= 6 and any(abs(value) > 0.05 for value in controls[-6:]):
             return True
     return False
+
+
+def excavator_drive_stopped(log_content: str) -> bool:
+    driven = False
+    stopped = 0
+    for vx, vy, yaw, payload in re.findall(
+        r"base_velocity=\[([^,]+), ([^,]+), ([^\]]+)\].*?ctrl=\[([^\]]+)\]", log_content
+    ):
+        wheels = [float(value) for value in payload.split(",")][-6:]
+        if len(wheels) != 6:
+            return False
+        velocity = [float(value) for value in (vx, vy, yaw)]
+        if all(abs(value) > 0.05 for value in wheels):
+            driven = True
+        if driven and all(abs(value) <= 0.05 for value in wheels + velocity):
+            stopped += 1
+        else:
+            stopped = 0
+    return stopped >= 2
 
 
 def excavator_ground_motion_is_stable(log_content: str) -> bool:
@@ -988,7 +1008,9 @@ def motion_probe(foundation, workspace) -> list[str]:
     launcher = json.loads((workspace.recipe_config / "launcher.json").read_text(encoding="utf-8"))
     assets = {item["name"]: item for item in launcher["assets"]}
     plant = assets.get(f"{ROBOT_ID}-plant", {})
-    sender = assets.get(f"{ROBOT_ID}-trajectory-sender", {})
+    mobile = ROBOT_ID == "excavator"
+    sender_name = f"{ROBOT_ID}-demo-sender" if mobile else f"{ROBOT_ID}-trajectory-sender"
+    sender = assets.get(sender_name, {})
     args = plant.get("args", [])
     manifest = args[1] if len(args) >= 2 and args[0] == "--manifest" else None
     allowed_manifests = [
@@ -997,13 +1019,14 @@ def motion_probe(foundation, workspace) -> list[str]:
     ]
     trajectory = str(arm_root() / "recipes" / ROBOT_ID / "demo-trajectory.json")
     if (
-        set(assets) != {f"{ROBOT_ID}-plant", f"{ROBOT_ID}-trajectory-sender"}
+        set(assets) != {f"{ROBOT_ID}-plant", sender_name}
         or plant.get("command") != str(binary(workspace))
         or manifest not in allowed_manifests
         or manifest not in sender.get("args", [])
         or "--no-viewer" not in args
         or "--realtime-sync-cycle-msec" not in args
         or trajectory not in sender.get("args", [])
+        or (mobile and str(arm_root() / "recipes/excavator/demo-drive.json") not in sender["args"])
     ):
         raise RecipeError(
             f"Motion verification needs the paced headless demo. Run ./install.sh --robot {ROBOT_ID} --headless."
@@ -1014,6 +1037,44 @@ def motion_probe(foundation, workspace) -> list[str]:
         manifest,
         trajectory,
     ]
+
+
+def gamepad_smoke() -> int:
+    foundation, workspace = workspace_and_foundation()
+    env = environment(foundation, workspace)
+    launcher = json.loads((workspace.recipe_config / "launcher.json").read_text())
+    assets = {item["name"]: item for item in launcher["assets"]}
+    controller = assets[f"{ROBOT_ID}-gamepad-controller"]
+    if "--no-viewer" not in assets[f"{ROBOT_ID}-plant"]["args"]:
+        raise RecipeError("Gamepad replay requires --headless")
+    joint = {"nova5": "joint1", "fr5": "j1_joint", "so101": "shoulder_pan"}[ROBOT_ID]
+    session_file(workspace).parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=session_file(workspace).parent) as tmp:
+        passed = Path(tmp) / "passed"
+        _, manifest, _, profile = controller["args"]
+        controller["args"] = [str(arm_root() / "tools/control/check_gamepad.py"),
+                              manifest, profile, joint, str(passed)]
+        temporary = write_json(Path(tmp) / "launcher.json", launcher)
+        start = launcher_command(foundation, workspace, "start")
+        start[start.index(str(workspace.recipe_config / "launcher.json"))] = str(temporary)
+        status = launcher_command(foundation, workspace, "status")
+        if run(start, env=env):
+            return 1
+        try:
+            for _ in range(60):
+                if passed.is_file() and state(status, env) == "RUNNING":
+                    print(f"[OK] DualSense Joy moved {joint} in both directions")
+                    return 0
+                time.sleep(0.5)
+            raise RecipeError(f"DualSense replay failed. Inspect {workspace.recipe_logs}")
+        finally:
+            result = run(launcher_command(foundation, workspace, "terminate"), env=env)
+            for _ in range(20):
+                if state(status, env) == "TERMINATED" and not result:
+                    break
+                time.sleep(0.25)
+            else:
+                raise RecipeError("Gamepad smoke launcher did not terminate")
 
 
 def smoke(verify_motion: bool = False) -> int:
@@ -1039,7 +1100,7 @@ def smoke(verify_motion: bool = False) -> int:
             asset.get("name") == f"{ROBOT_ID}-demo-sender"
             for asset in launcher.get("assets", [])
         )
-        for _ in range(40):
+        for _ in range(80 if twist_enabled else 40):
             content = plant_log.read_text(encoding="utf-8", errors="replace") if plant_log.is_file() else ""
             sender = (
                 sender_log.read_text(encoding="utf-8", errors="replace")
@@ -1068,7 +1129,7 @@ def smoke(verify_motion: bool = False) -> int:
                             file=sys.stderr,
                         )
                         return 1
-                elif probe:
+                if probe:
                     if run(probe, env=env) != 0:
                         return 1
                     if state(status, env) != "RUNNING":
@@ -1099,6 +1160,8 @@ def smoke(verify_motion: bool = False) -> int:
                         file=sys.stderr,
                     )
                     return 1
+                if twist_enabled and verify_motion and not excavator_drive_stopped(content):
+                    raise RecipeError("Expected six driven wheels followed by a stationary base")
                 if twist_enabled and not excavator_ground_motion_is_stable(content):
                     print(
                         f"[NG] crawler travel was not grounded and stable: {plant_log}",
@@ -1214,7 +1277,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "start":
             return start()
         if args.command == "smoke":
-            return smoke(args.verify_motion)
+            return gamepad_smoke() if args.gamepad_controller else smoke(args.verify_motion)
         return control("status" if args.command == "status" else "terminate")
     except (HakoniwaComposerError, RecipeError, OSError, RuntimeError, ValueError) as error:
         print(f"error: {error}", file=sys.stderr)

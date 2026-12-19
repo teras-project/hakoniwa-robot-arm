@@ -60,7 +60,7 @@ def pins(group):
         paths = [STANDALONE]
         if name in data["foundation"]:
             paths.extend(Path(f"recipes/{arm}/{arm}-joint-trajectory-control.yaml")
-                         for arm in ("nova5", "fr5", "so101"))
+                         for arm in ("nova5", "fr5", "so101", "excavator"))
         yield f"hakoniwalab/{name}", "main", sha, paths
 
 

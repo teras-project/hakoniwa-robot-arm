@@ -2,6 +2,29 @@
 
 Nova5 (`nova5`)、FR5 (`fr5`)、SO-101 (`so101`) から1機種を選び、ROS 2 なしで実行する環境を作ります。[コマンド一覧と各オプション](README.md)も参照してください。
 
+## DualSense で手動操作する
+
+Apple Silicon Mac と Ubuntu 24.04 native で Nova5、FR5、SO-101 に使えます。標準の作業先は `../work-gamepad/<robot>` です。自動デモは従来の `../work-standalone/<robot>` に残ります。作業先を明示して同じ場所を使う場合は、モードを切り替えるたびに停止してから install を実行します。
+
+```bash
+robot=nova5
+./install.sh --robot "$robot" --gamepad --headless --non-interactive
+./test.sh --robot "$robot" --gamepad --smoke
+# Viewer を使う場合
+./install.sh --robot "$robot" --gamepad
+./run.sh --robot "$robot" --gamepad start
+./run.sh --robot "$robot" --gamepad status
+./run.sh --robot "$robot" --gamepad stop
+# 自動デモに戻す
+./install.sh --robot "$robot"
+./run.sh --robot "$robot" start
+./run.sh --robot "$robot" stop
+```
+
+インストールと試験は実機不要です。起動前に DualSense を USB または Bluetooth で接続してください。認識されないときは他のパッドを外し、最初の機器として接続し直します。L1 を押して右スティックで第1・第2関節を操作します。R1 併用で第3・第4関節、△ 併用で左スティックが第5・第6関節（SO-101 は手首とグリッパー）を操作します。L1 を離すと目標の更新が止まります。終了は stop を実行します。
+
+CI は両 OS で疑似入力を Joy に変換し、最初の関節の正逆方向への変化を JointState で確認します。他の関節と操作の切り替えは単体テストで確認します。実際の USB・Bluetooth 接続と Viewer 操作は未検証です。WSL、Windows、Docker、ROS 2、Excavator は対象外です。
+
 ## 1. ホストを準備する
 
 通常のホスト端末で、利用する OS の準備を実行します。OS パッケージを導入するのはこの段階だけです。
@@ -129,7 +152,22 @@ robot=nova5
 
 更新が失敗した場合は旧環境が残ります。旧環境で起動するには Robot Arm 側も対応するリビジョンに戻してください。既存の環境を自動削除しないため、空き容量を確保してください。ROS 2 の切り替えは [ROS 2 の更新手順](ros2.md)を参照してください。
 
-## 単体構成の共通基盤を試す（Linux / macOS）
+## Windows PowerShell での共有
+
+単体構成と同じ x64 Developer PowerShell と vcpkg を用意し、MSBuild のパス長を抑えるためドライブ直下などの短い専用パスを使います。
+
+```powershell
+$root = 'C:\hs'
+.\install.ps1 --shared-root $root --robot nova5 --headless
+.\install.ps1 --shared-root $root --robot fr5 --headless
+.\test.ps1 --shared-root $root --robot fr5 --smoke
+.\run.ps1 --shared-root $root --robot nova5 start
+.\run.ps1 --shared-root $root --robot nova5 stop
+```
+
+MSVC、SDK、アーキテクチャ、vcpkg の構成が変わると別の基盤を選択します。管理者権限が必要なリンクを使わず、実行ファイルと DLL を各機種のビルド先へまとめてコピーします。ログは `common/<id>/recipes/<robot>-joint-trajectory-control/logs/` にあります。共有先のファイルロック中や起動中は更新できません。停止して再試行してください。共有先の削除オプションは Windows 対象外です。
+
+## 単体構成の共通基盤を試す（Linux / macOS / Windows）
 
 停止後、専用の空ディレクトリを共有先として指定します。通常の機種別作業先からの自動移行は行いません。
 
@@ -144,6 +182,40 @@ root="$HOME/hako-shared"
 ```
 
 - `common/<id>/` が Business Pack の作業先です。Foundation、Python とネイティブ実行ファイルを共有します。互換性のある実行ファイルがあれば `[REUSE] Runtime` を表示します。viewer の有無やソース変更で実行ファイルは分かれます。実行時にも必要なので common は削除できません。
-- `robots/<robot>/<id>/` に構築記録を置き、機種ごとの Recipe およびモデルへのリンクを作ります。ログは `recipe/logs/` で確認できます。共有先は移動せず、同時に複数機種を起動しないでください。
-- `--shared-root` は ROS 2、Windows、`--inherit-env`、`--work-dir`、`--clean` と併用できません。全工程の再実行には `--force` を使います。
+- `robots/<robot>/<id>/` に構築記録を置き、Linux / macOS では機種ごとの Recipe およびモデルへのリンクを作ります。ログは `recipe/logs/` で確認できます。共有先は移動せず、同時に複数機種を起動しないでください。
+- `--shared-root` は ROS 2、`--inherit-env`、`--work-dir`、`--clean` と併用できません。全工程の再実行には `--force` を使います。
 - `--robot` の代わりに `--all` を指定すると順番に構築します。`--list` は構築記録の有無を表示します。動作確認には機種を指定して `--doctor` を使います。どちらも共有先の指定を省略すると機種ごとの既定の作業先を使います。
+
+### 共有先の削除（Linux / macOS）
+
+`--shared-root` に指定した**全機種・全世代**が対象です。先に全機種を停止してください。まず `--dry-run` で一覧を確認し、実行するときに外します。各コマンドは削除だけを行い、自動で再構築しません。
+
+```bash
+root="$HOME/hako-shared"
+./install.sh --shared-root "$root" --clean-cache --dry-run
+./install.sh --shared-root "$root" --clean-common --dry-run
+./install.sh --shared-root "$root" --clean-all --dry-run
+```
+
+- `--clean-cache` は CMake の中間オブジェクトだけを削除します。実行ファイルや MuJoCo、構築記録は残り、そのまま起動できます。
+- `--clean-common` は Foundation と登録済み Runtime、機種別のビルド、構築記録を削除します。再び使う機種は同じ共有先に install してください。
+- `--clean-all` はさらに生成設定、プロファイル、機種別リンクと、構築後に変更されていないモデル生成物を削除します。取得元、FR5 の normalized、ログ、手動編集されたモデル、管理用の登録情報は保持します。
+
+構築中、セッションの停止が確認できない場合、登録情報がない旧世代や対象外へのパスを検出した場合は中止します。旧版の共有環境は削除前に同じバージョン・構成で各機種を再インストールして登録してください。通常の機種別作業先には従来の `--clean` を使用します。
+
+## MathScavator9000 の移動モデル
+
+Ubuntu 24.04 と Apple Silicon Mac では上記の前提パッケージを用意し、専用の作業先にインストールします。3機種向けの `--all`、`--list`、共有構成、ROS 2、実験的な掘削環境は対象外です。モデル生成用の Python 環境はランタイムと分離します。
+
+```bash
+./install.sh --robot excavator --headless --non-interactive
+./install.sh --robot excavator --doctor
+./test.sh --robot excavator --smoke
+./run.sh --robot excavator start
+./run.sh --robot excavator status
+./run.sh --robot excavator stop
+```
+
+起動すると前進、旋回、停止の後に4関節のデモが始まります。再構築する前に停止し、同じ install コマンドを再実行します。失敗時は `../work-standalone/excavator/recipes/excavator-joint-trajectory-control/logs/` の plant と demo-sender の出力を確認してください。
+
+Ubuntu 24.04 コンテナで再インストールと画面なしの動作・停止を確認しました。CI は両 OS で再インストール、6輪の指令、車体の移動と停止、姿勢と数値の安定性、4関節の JointState の変化と終了を画面なしで試験します。従来の手動検証では macOS、WSL2、Windows で走行と停止、macOS で関節動作を確認済みです。Viewer 表示は未確認です。

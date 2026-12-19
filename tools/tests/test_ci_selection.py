@@ -26,7 +26,8 @@ def test_only_documentation(tmp_path, monkeypatch):
 @pytest.mark.parametrize("paths", [[], ["CMakeLists.txt"], ["unknown"], ["docs/setup.sh"], [".github/workflows/ros2.yml"]])
 def test_default_to_all(paths):
     jobs, _ = select(paths)
-    assert jobs == {suite: list(ROBOTS) for suite in SUITES}
+    assert jobs.pop("standalone") == [*ROBOTS, "excavator"]
+    assert all(jobs[suite] == list(ROBOTS) for suite in SUITES if suite != "standalone")
 
 
 @pytest.mark.parametrize(("path", "expected"), [

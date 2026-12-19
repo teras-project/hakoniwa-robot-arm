@@ -55,13 +55,15 @@ def inputs(root, inst):
         recipe / "contact-excludes.yaml",
         recipe / "config/actuator",
         recipe / "model-forge-requirements.txt",
+        recipe / "bucket-proxy-requirements.txt",
+        recipe / "bucket-collision.yaml",
         root / "tools/lib",
         *sorted((root / "tools").glob("*.py")),
     )
     forge = digest([base, scripts, model_inputs])
     runtime = digest([base, scripts, inst.args.headless,
                       files(root / "CMakeLists.txt", root / "src", root / "apps")])
-    config = digest([forge, runtime, inst.args.environment, files(inst.runtime.parent,
+    config = digest([forge, runtime, inst.args.environment, inst.args.gamepad, files(inst.runtime.parent,
                      root / "profiles", root / "tools/recipe")])
     return dict(foundation=base, forge=forge, configure=config, runtime=runtime)
 

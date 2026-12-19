@@ -49,7 +49,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, macos-15]
-        robot: ${{ fromJSON(inputs.robots || '["nova5","fr5","so101"]') }}
+        robot: ${{ fromJSON(inputs.robots || '["nova5","fr5","so101","excavator"]') }}
     env:
       ROBOT: ${{ matrix.robot }}
       HAKONIWA_WORK_DIR: ${{ github.workspace }}/work-standalone/${{ matrix.robot }}
@@ -143,6 +143,17 @@ jobs:
           "${ctl[@]}" status | grep '"RUNNING"'
           "${ctl[@]}" stop
           "${ctl[@]}" status | grep '"TERMINATED"'
+      - name: Replay DualSense inputs and restore the automatic demo
+        if: matrix.robot != 'excavator'
+        timeout-minutes: 12
+        run: |
+          args=(--work-dir "$HAKONIWA_WORK_DIR" --robot "$ROBOT")
+          for attempt in 1 2; do
+            ./hakoniwa-robot-arm/install.sh "${args[@]}" --gamepad --headless --non-interactive
+          done
+          ./hakoniwa-robot-arm/test.sh "${args[@]}" --gamepad --smoke
+          ./hakoniwa-robot-arm/install.sh "${args[@]}" --headless --non-interactive
+          ./hakoniwa-robot-arm/test.sh "${args[@]}" --smoke
       - name: Reuse a standalone runtime across Nova5 and FR5
         if: matrix.os == 'ubuntu-24.04' && matrix.robot == 'nova5'
         timeout-minutes: 30
@@ -157,6 +168,8 @@ jobs:
             ./hakoniwa-robot-arm/test.sh --shared-root "$root" --robot "$robot" --smoke
           done
           grep -F '[REUSE] Runtime' "$LOG_DIR/shared-nova5.log"
+          ./hakoniwa-robot-arm/install.sh --shared-root "$root" --clean-cache > "$LOG_DIR/cache.log"
+          ./hakoniwa-robot-arm/test.sh --shared-root "$root" --robot fr5 --smoke
       - name: Stop any remaining test session
         if: failure() || cancelled()
         timeout-minutes: 1
