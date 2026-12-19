@@ -24,7 +24,7 @@ jobs:
   windows:
     name: Native Windows (${{ matrix.robot }})
     runs-on: windows-2025
-    timeout-minutes: 60
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -104,6 +104,38 @@ jobs:
           .\install.ps1 --work-dir $env:HAKONIWA_WORK_DIR --robot $env:ROBOT --headless --non-interactive
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           if ($first -ne (Get-FileHash $report).Hash) { throw 'Installation revisions changed' }
+      - name: Reuse Foundation and Runtime across Windows arms
+        if: matrix.robot == 'nova5'
+        timeout-minutes: 35
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products '*' -version '[17.0,19.0)' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (!$vs) { throw 'Install Visual Studio 2022 or 2026 with C++' }
+          Import-Module "$vs\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
+          Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments '-arch=amd64 -host_arch=amd64'
+          $env:VCPKG_ROOT = $env:VCPKG_INSTALLATION_ROOT
+          $shared = Join-Path $env:RUNNER_TEMP "s"
+          $generation = $null
+          foreach ($robot in @('nova5','fr5','nova5')) {
+            $log = .\install.ps1 --shared-root $shared --robot $robot --headless --non-interactive | Tee-Object -FilePath "$shared.log"
+            $log
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            $id = (Get-Content "$shared\robots\$robot\active-install.json" -Raw | ConvertFrom-Json).generation
+            if ($generation -and ($id -ne $generation -or -not ($log -match '\[REUSE\] Runtime'))) {
+              throw 'Shared build was not reused'
+            }
+            $generation = $id
+            .\test.ps1 --shared-root $shared --robot $robot --smoke
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            .\run.ps1 --shared-root $shared --robot $robot start
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            try {
+              .\install.ps1 --shared-root $shared --robot fr5 --headless
+              if ($LASTEXITCODE -ne 1) { throw 'Expected active session protection' }
+            } finally {
+              .\run.ps1 --shared-root $shared --robot $robot stop
+              if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            }
+          }
       - name: Verify motion and shutdown
         timeout-minutes: 5
         run: .\test.ps1 --work-dir $env:HAKONIWA_WORK_DIR --robot $env:ROBOT --smoke

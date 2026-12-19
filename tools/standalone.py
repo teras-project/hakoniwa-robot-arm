@@ -52,7 +52,7 @@ def arguments(argv=None):
             selection.add_argument("--all", action="store_true", help="install all supported robots")
             selection.add_argument("--list", action="store_true", help="list local installations")
         command.add_argument("--ros2", choices=ROS_HOSTS, help="use the host ROS 2 integration")
-        command.add_argument("--shared-root", type=Path, help="shared standalone workspace (POSIX)")
+        command.add_argument("--shared-root", type=Path, help="shared standalone workspace")
         command.add_argument("--work-dir", type=Path, help="override this robot's work directory")
         command.add_argument(
             "--inherit-env", action="store_true", help="honor HAKONIWA_* and HAKO_* overrides"
@@ -209,8 +209,8 @@ class Installer:
         self.base = Path(work).expanduser().resolve()
         self.shared = args.shared_root.expanduser().resolve() if args.shared_root else None
         if self.shared:
-            if platform.system() == "Windows" or args.ros2 or args.inherit_env or args.work_dir:
-                raise ValueError("--shared-root requires standalone POSIX without work/env overrides")
+            if args.ros2 or args.inherit_env or args.work_dir:
+                raise ValueError("--shared-root requires standalone POSIX or Windows without work/env overrides")
             self.base = self.shared / "robots" / args.robot
             if self.base.resolve() != self.base:
                 raise ValueError(f"Redirected robot directory: {self.base}")
