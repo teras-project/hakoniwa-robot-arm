@@ -99,3 +99,30 @@ def test_invalid_or_shared_directory_never_runs_docker(docker):
     for action, robot in [("test", "fr5"), ("install", "../fr5"), ("install", "nova5")]:
         assert subprocess.run([SCRIPT, action, "--robot", robot]).returncode
     assert not trace.exists()
+
+
+def test_desktop_compares_live_network_namespaces(monkeypatch):
+    import sys
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]))
+    import desktop
+
+    mode = "bridge"
+    def docker(*argv, **kwargs):
+        if argv[0] == "inspect":
+            return mode
+        assert argv[0] == "run" and argv[-1] == "/proc/self/ns/net"
+        return "net:[42]"
+
+    host = SimpleNamespace(image="jazzy")
+    monkeypatch.setattr(desktop, "docker", docker)
+    monkeypatch.setattr(desktop.platform, "system", lambda: "Darwin")
+    with pytest.raises(RuntimeError, match="network isolation"):
+        desktop.Desktop.isolation_reference(host, "container")
+    mode = "none"
+    assert desktop.Desktop.isolation_reference(host, "container") == "net:[42]"
+    if sys.platform.startswith("linux"):
+        monkeypatch.setattr(desktop.platform, "system", lambda: "Linux")
+        assert desktop.Desktop.isolation_reference(host, "container") == str(Path("/proc/self/ns/net").readlink())

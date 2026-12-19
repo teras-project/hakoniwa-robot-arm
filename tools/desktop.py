@@ -4,6 +4,7 @@ import argparse
 from contextlib import contextmanager
 import hashlib
 import json
+import os
 from pathlib import Path
 import platform
 import subprocess
@@ -58,8 +59,7 @@ class Desktop(RosInstaller):
         else:
             docker("volume", "inspect", self.volume, output=True)
             options += ["--network", "none", "--env", "ROS_DOMAIN_ID=82",
-                        "--env", "ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST",
-                        "--env", f"HAKO_PARENT_NETNS={self.parent_netns}"]
+                        "--env", "ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST"]
         try:
             docker("run", "-d", "--rm", "--init", "--name", name, *options,
                    "--mount", f"type=volume,src={self.volume},dst=/work",
@@ -76,8 +76,16 @@ class Desktop(RosInstaller):
             self.image = docker("image", "inspect", IMAGE, "--format", "{{.Id}}", output=True)
         else:
             self.image = self.image_record.read_text().strip()
-        self.parent_netns = docker("run", "--rm", "--entrypoint", "readlink", self.image,
-                                   "/proc/self/ns/net", output=True)
+
+    def isolation_reference(self, name):
+        if docker("inspect", "-f", "{{.HostConfig.NetworkMode}}", name, output=True) != "none":
+            raise RuntimeError("Expected network isolation for the ROS container")
+        if platform.system() == "Linux":
+            return os.readlink("/proc/self/ns/net")
+        # Desktop runs the engine in a Linux VM. Compare two live namespaces,
+        # since Linux can recycle an inode immediately after container exit.
+        return docker("run", "--rm", "--entrypoint", "readlink", self.image,
+                      "/proc/self/ns/net", output=True)
 
     def build(self):
         self.installer.inside("ROS TCP doctor", ROOT / "tools/recipe/ros2_tcp.py", "doctor",
@@ -113,7 +121,9 @@ class Desktop(RosInstaller):
                     threading.Thread(target=forward, args=(name, port, ready, stopped), daemon=True).start()
                     if not ready.wait(15):
                         raise RuntimeError(f"Failed to start loopback relay for {port}")
-                docker("exec", name, "bash", "-c",
+                reference = self.isolation_reference(name)
+                shell += "export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST\n"
+                docker("exec", "--env", f"HAKO_PARENT_NETNS={reference}", name, "bash", "-c",
                        shell + f"exec python /arm/tools/control/ros2_motion.py {self.robot}", timeout=180)
             finally:
                 stopped.set()
