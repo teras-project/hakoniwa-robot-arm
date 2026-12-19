@@ -770,6 +770,11 @@ def build(
     foundation_consumer = load_foundation_consumer_module()
     required(mujoco_root / "src/CMakeLists.txt", "hakoniwa-mujoco-robots sibling")
     build_dir = workspace.recipe_root / "build"
+    shared = os.environ.get("HAKO_ARM_SHARED_BUILD")
+    if shared:
+        if not re.fullmatch("[a-f0-9]{64}", shared):
+            raise RecipeError("Invalid shared build identifier")
+        build_dir = workspace.work_root / "runtime" / shared
     configure_command = [
         "cmake", "-S", str(arm_root()), "-B", str(build_dir),
         f"-DCMAKE_BUILD_TYPE={BUILD_CONFIGURATION}",

@@ -85,7 +85,7 @@ def outputs(inst):
 
 class Plan:
     def __init__(self, root, inst):
-        self.path = inst.work / "install-state.json"
+        self.path = inst.report.parent / "install-state.json"
         self.inputs = inputs(root, inst)
         current = outputs(inst)
         previous = {}
@@ -122,7 +122,7 @@ class Plan:
         if not all(artifacts.values()):
             raise RuntimeError("Missing installed artifacts. Retry the installation.")
         state = {k: digest([v, artifacts[k]]) for k, v in self.inputs.items()}
-        with tempfile.TemporaryDirectory(dir=inst.work) as tmp:
+        with tempfile.TemporaryDirectory(dir=self.path.parent) as tmp:
             path = Path(tmp) / self.path.name
             path.write_text(json.dumps(dict(schema=1, **state), indent=2) + "\n")
             path.replace(self.path)

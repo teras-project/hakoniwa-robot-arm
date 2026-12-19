@@ -143,6 +143,20 @@ jobs:
           "${ctl[@]}" status | grep '"RUNNING"'
           "${ctl[@]}" stop
           "${ctl[@]}" status | grep '"TERMINATED"'
+      - name: Reuse a standalone runtime across Nova5 and FR5
+        if: matrix.os == 'ubuntu-24.04' && matrix.robot == 'nova5'
+        timeout-minutes: 30
+        run: |
+          root="$RUNNER_TEMP/shared-arms"
+          for robot in nova5 fr5 nova5; do
+            ./hakoniwa-robot-arm/install.sh --shared-root "$root" --robot "$robot" --headless --non-interactive \
+              2>&1 | tee "$LOG_DIR/shared-$robot.log"
+            if [[ "$robot" == fr5 ]]; then
+              grep -F '[REUSE] Runtime' "$LOG_DIR/shared-fr5.log"
+            fi
+            ./hakoniwa-robot-arm/test.sh --shared-root "$root" --robot "$robot" --smoke
+          done
+          grep -F '[REUSE] Runtime' "$LOG_DIR/shared-nova5.log"
       - name: Stop any remaining test session
         if: failure() || cancelled()
         timeout-minutes: 1

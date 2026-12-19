@@ -46,8 +46,13 @@ def arguments(argv=None):
     run.add_argument("operation", choices=("start", "status", "stop"))
     run.set_defaults(non_interactive=True, check=False)
     for command in (install, test, run):
-        command.add_argument("--robot", choices=ROBOTS, default="nova5", help="default: nova5")
+        selection = command.add_mutually_exclusive_group()
+        selection.add_argument("--robot", choices=ROBOTS, default="nova5", help="default: nova5")
+        if command is install:
+            selection.add_argument("--all", action="store_true", help="install all supported robots")
+            selection.add_argument("--list", action="store_true", help="list local installations")
         command.add_argument("--ros2", choices=ROS_HOSTS, help="use the host ROS 2 integration")
+        command.add_argument("--shared-root", type=Path, help="shared standalone workspace (POSIX)")
         command.add_argument("--work-dir", type=Path, help="override this robot's work directory")
         command.add_argument(
             "--inherit-env", action="store_true", help="honor HAKONIWA_* and HAKO_* overrides"
@@ -68,6 +73,11 @@ def arguments(argv=None):
         "--non-interactive", action="store_true", help="disable input and Git/pip prompts"
     )
     args = parser.parse_args(argv)
+    if args.action == "install" and (args.all or args.list):
+        if args.work_dir or args.inherit_env or args.clean:
+            parser.error("--all/--list require separate managed directories without --clean")
+        if args.list and any((args.check, args.doctor, args.dry_run, args.force, args.update)):
+            parser.error("--list cannot be combined with another installation mode")
     if args.action == "install" and args.doctor:
         args.action = "doctor"
     return args
@@ -182,24 +192,40 @@ class Installer:
         self.composer = ROOT.parent / COMPOSER
         base = {"jazzy": "work-ros2", "humble": "work-ros2-humble"}.get(args.ros2, "work-standalone")
         self.env = installer_environment(args.inherit_env)
+        self.env.pop("HAKO_ARM_SHARED_BUILD", None)
         work = args.work_dir or self.env.get("HAKONIWA_WORK_DIR") or ROOT.parent / base / args.robot
         self.base = Path(work).expanduser().resolve()
+        self.shared = args.shared_root.expanduser().resolve() if args.shared_root else None
+        if self.shared:
+            if platform.system() == "Windows" or args.ros2 or args.inherit_env or args.work_dir:
+                raise ValueError("--shared-root requires standalone POSIX without work/env overrides")
+            self.base = self.shared / "robots" / args.robot
+            if self.base.resolve() != self.base:
+                raise ValueError(f"Redirected robot directory: {self.base}")
         self.pointer = self.base / "active-install.json"
         self.work = self.base
         if not args.ros2:
             if generation is None and self.pointer.is_file():
                 generation = json.loads(self.pointer.read_text())["generation"]
+            if self.shared and generation is None:
+                from shared_install import group
+
+                generation = group(ROOT, self.env)
             if generation is not None:
                 if not isinstance(generation, str) or not re.fullmatch("[0-9a-f]{24}", generation):
                     raise ValueError(f"Invalid generation in {self.pointer}")
-                self.work = self.base / "generations" / generation
+                parent = self.shared / "common" if self.shared else self.base / "generations"
+                self.work = parent / generation
                 if self.work.resolve() != self.work:
                     raise ValueError(f"Redirected generation directory: {self.work}")
         self.windows = platform.system() == "Windows"
         executable = "Scripts/python.exe" if self.windows else "bin/python"
         self.python = self.work / "foundation/install/python" / executable
         self.vcpkg = None
-        self.report = self.work / "standalone-versions.json"
+        records = self.base / self.work.name if self.shared else self.work
+        if self.shared and records.resolve() != records:
+            raise ValueError(f"Redirected install records: {records}")
+        self.report = records / "standalone-versions.json"
         self.ros_work_identity = self.work / "ros-install.json"
         self.cli = ROOT / "tools/recipe" / f"{args.robot}.py"
         directory = ROOT / "recipes" / args.robot
@@ -272,6 +298,8 @@ class Installer:
                 self.mismatch(name, expected[name], f"{actual} at {override}={path}")
             return path
         isolated = self.work / "sources" / self.args.robot / name
+        if self.shared:
+            isolated = self.work / "sources" / name
         if isolated.exists():
             return isolated
         for repo, pin in expected.items():
@@ -303,6 +331,15 @@ class Installer:
 
     def update_target(self):
         """Select a separate destination before inspecting the old Foundation receipts."""
+        if self.shared:
+            from shared_install import group
+
+            key = group(ROOT, installer_environment(False))
+            if key == self.work.name:
+                return self
+            if not self.args.dry_run:
+                self.ensure_stopped()
+            return Installer(self.args, generation=key)
         if self.ros or not self.report.is_file():
             return self
         from install_state import digest
@@ -331,7 +368,7 @@ class Installer:
         return target
 
     def activate(self, target):
-        if target is self:
+        if target is self and not self.shared:
             return
         self.ensure_stopped()
         target.check_identity_file(target.report)
@@ -686,7 +723,21 @@ class Installer:
                 "--realtime-sync-cycle-msec",
                 "50",
             )
-        if "runtime" in plan.steps:
+        native = None
+        if self.shared:
+            from shared_install import NativeRuntime
+
+            native = NativeRuntime(ROOT, self)
+            if not self.args.force and native.reusable():
+                print(f"[REUSE] Runtime {native.directory}")
+            else:
+                self.env["HAKO_ARM_SHARED_BUILD"] = native.key
+                try:
+                    self.inside("Build runtime", self.cli, "build", *mode)
+                finally:
+                    del self.env["HAKO_ARM_SHARED_BUILD"]
+            native.link_asset()
+        elif "runtime" in plan.steps:
             self.inside("Build runtime", self.cli, "build", *mode)
         if self.ros:
             self.ros.build()
@@ -694,11 +745,55 @@ class Installer:
         self.record_versions()
         if self.report.is_file():
             plan.publish(ROOT, self)
+            if native:
+                native.publish()
         print(f"[OK] Installed {self.args.robot} in {self.work}")
 
 
 def main(argv=None):
     args = arguments(argv)
+    if getattr(args, "list", False):
+        for robot in ROBOTS:
+            try:
+                inst = Installer(argparse.Namespace(**{**vars(args), "robot": robot}))
+                status = "missing"
+                if inst.report.is_file():
+                    inst.check_identity_file(inst.report)
+                    status = "recorded" if inst.python.is_file() else "incomplete"
+                print(f"{robot:<8} {status:<12} {inst.report.parent}")
+            except (OSError, RuntimeError, ValueError, KeyError) as exc:
+                print(f"{robot:<8} invalid      {exc}")
+        return 0
+    if getattr(args, "all", False):
+        for robot in ROBOTS:
+            if run_one(argparse.Namespace(**{**vars(args), "robot": robot, "all": False})):
+                return 1
+        return 0
+    return run_one(args)
+
+
+def run_one(args):
+    changing = ((args.action == "install" and not (args.check or args.dry_run))
+                or args.action == "test" or getattr(args, "operation", None) == "start")
+    if args.shared_root and changing:
+        try:
+            from shared_install import exclusive
+
+            inst = Installer(args)
+            if getattr(args, "clean", False):
+                raise ValueError("--clean cannot remove shared builds. Use --force.")
+            with exclusive(inst.shared):
+                for robot in ROBOTS:
+                    other = Installer(argparse.Namespace(**{**vars(args), "robot": robot}))
+                    other.ensure_stopped()
+                return execute(args)
+        except (OSError, ValueError, RuntimeError, KeyError, subprocess.CalledProcessError) as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
+    return execute(args)
+
+
+def execute(args):
     installer = None
     try:
         installer = Installer(args)
@@ -743,6 +838,10 @@ def main(argv=None):
                     return 0
                 if installer.ros and not args.dry_run:
                     installer.ros.reserve_work_dir()
+                if installer.shared and not args.dry_run:
+                    from shared_install import prepare
+
+                    prepare(installer)
                 installer.prepare_sources()
                 installer.install()
                 if not args.dry_run:

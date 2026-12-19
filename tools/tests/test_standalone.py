@@ -967,3 +967,65 @@ def test_update_switches_only_after_success_and_keeps_old_checkout(pinned_worksp
     write_json(inst.pointer, {"generation": "../../outside"})
     with pytest.raises(ValueError, match="Invalid generation"):
         cli.Installer(inst.args)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="shared workspace uses POSIX locks")
+def test_shared_runtime_reuse_and_isolation(workspace, monkeypatch):
+    from shared_install import exclusive, prepare
+
+    root = workspace.parent / "shared"
+    args = ["--shared-root", str(root)]
+    with exclusive(root), pytest.raises(RuntimeError, match="in use"):
+        with exclusive(root):
+            pytest.fail("unexpected second lock")
+
+    builds = []
+
+    def install(robot, *flags):
+        inst = cli.Installer(cli.arguments(["install", "--robot", robot, *args, *flags]))
+        prepare(inst)
+        recipe = inst.work / "recipes" / inst.runtime.stem
+        for path in (inst.python, inst.work / "model-forge" / robot / "install/model.xml",
+                     recipe / "config/launcher.json"):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+
+        def inside(stage, *cmd, **kwargs):
+            if stage == "Build runtime":
+                builds.append(robot)
+                build = inst.work / "runtime" / inst.env["HAKO_ARM_SHARED_BUILD"]
+                binary = build / "bin/robot-arm-hakoniwa-asset"
+                binary.parent.mkdir(parents=True, exist_ok=True)
+                binary.write_text("asset")
+
+        monkeypatch.setattr(inst, "inside", inside)
+        monkeypatch.setattr(inst, "record_versions", lambda: write_json(inst.report, {"robot": robot}))
+        inst.install()
+        inst.activate(inst)
+        assert (inst.report.parent / "recipe/build/bin/robot-arm-hakoniwa-asset").is_file()
+        return inst
+
+    nova = install("nova5")
+    fr = install("fr5")
+    assert nova.work == fr.work and nova.report != fr.report
+    assert nova.session != fr.session
+    assert builds == ["nova5"]
+    install("nova5")
+    assert builds == ["nova5"]
+    install("fr5", "--headless")
+    assert builds == ["nova5", "fr5"]
+    assert cli.Installer(cli.arguments(["run", "stop", *args])).work == nova.work
+    with pytest.raises(ValueError, match="standalone POSIX"):
+        cli.Installer(cli.arguments(["install", *args, "--ros2", "jazzy"]))
+
+
+def test_list_and_all_use_separate_directories(workspace, monkeypatch, capsys):
+    assert cli.main(["install", "--list"]) == 0
+    assert capsys.readouterr().out.count("missing") == len(cli.ROBOTS)
+    assert not (workspace.parent / "work-standalone").exists()
+    visited = []
+    monkeypatch.setattr(cli, "run_one", lambda args: visited.append(cli.Installer(args).work))
+    assert cli.main(["install", "--all"]) == 0
+    assert visited == [workspace.parent / "work-standalone" / robot for robot in cli.ROBOTS]
+    with pytest.raises(SystemExit):
+        cli.main(["install", "--all", "--work-dir", "one"])
