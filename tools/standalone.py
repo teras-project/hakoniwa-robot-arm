@@ -352,6 +352,13 @@ class Installer:
         composer = runtime["recipe_local_requirements"][COMPOSER]
         self.validate_pin("model", model.get("revision"))
         self.model = {"url": model["repo"], "revision": model["revision"]}
+        requested = runtime["foundation_requirements"]
+        if set(requested) != set(pins["foundation"]):
+            self.mismatch("Foundation components", sorted(pins["foundation"]), sorted(requested))
+        for name, revision in pins["foundation"].items():
+            actual = requested[name].get("source", {}).get("revision")
+            if actual != revision:
+                self.mismatch(name, revision, actual)
         self.prepare_foundation(pins, composer)
         self.prepare_recipes({COMPOSER: pins[COMPOSER], **pins["recipe"]}, pins["runtime"])
         if self.ros:
@@ -392,14 +399,6 @@ class Installer:
                     capture=True,
                 )
             )
-            if recipe == self.runtime and set(data["foundation_requirements"]) != set(
-                self.foundation
-            ):
-                self.mismatch(
-                    "Foundation components",
-                    sorted(self.foundation),
-                    sorted(data["foundation_requirements"]),
-                )
             for name, spec in data["recipe_local_requirements"].items():
                 source = spec["source"]
                 if name == RUNTIME:
