@@ -37,8 +37,11 @@ class Relay:
                 sock.shutdown(socket.SHUT_RDWR)
             sock.close()
 
-    def attach(self, key, sock):
+    def attach(self, key, sock, *, announce=False):
         self.connections[key] = sock
+        if announce:
+            # Handle immediate peer replies before starting the DATA producer.
+            self.write(key, None)
 
         def receive():
             try:
@@ -56,8 +59,7 @@ class Relay:
     def accept(self, server):
         for key in itertools.count(1):
             sock, _ = server.accept()
-            self.write(key, None)
-            self.attach(key, sock)
+            self.attach(key, sock, announce=True)
 
     def run(self, port=None):
         try:
