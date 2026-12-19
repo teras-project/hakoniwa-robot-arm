@@ -58,7 +58,7 @@ def arguments(argv=None):
             "--inherit-env", action="store_true", help="honor HAKONIWA_* and HAKO_* overrides"
         )
     mode = install.add_mutually_exclusive_group()
-    mode.add_argument("--update", action="store_true", help="reconcile pinned sources")
+    mode.add_argument("--update", action="store_true", help="reconcile pinned standalone sources")
     mode.add_argument("--dry-run", action="store_true", help="show required steps without writing")
     mode.add_argument("--force", action="store_true", help="run all installation steps")
     mode.add_argument("--doctor", action="store_true", help="validate an existing installation")
@@ -820,6 +820,8 @@ def run_one(args):
         import fcntl
         try:
             base = Installer(args).base
+            if args.action == "install":
+                base.mkdir(parents=True, exist_ok=True)
             if not base.is_dir():
                 return execute(args)
             fd = os.open(base, os.O_RDONLY | os.O_DIRECTORY)
