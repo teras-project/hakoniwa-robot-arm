@@ -1,6 +1,8 @@
 """Cleanup for explicitly registered shared installations only."""
 
 import json
+import os
+import sys
 import re
 import shutil
 import tempfile
@@ -103,12 +105,33 @@ def generation_plan(root, work, scope, robots):
     return records + [foundation, *runtimes] + outputs
 
 
+def reject_nested_mounts(root):
+    # A bind mount on the same Linux filesystem is invisible to is_mount().
+    if sys.platform.startswith("linux"):
+        with open("/proc/self/mountinfo", "rb") as stream:
+            for line in stream:
+                field = line.split()[4]
+                decoded = re.sub(rb"\\([0-7]{3})", lambda m: bytes([int(m[1], 8)]), field)
+                mount = Path(os.fsdecode(decoded))
+                if mount.is_relative_to(root):
+                    raise ValueError(f"Mount in shared workspace: {mount}")
+    else:
+        def fail(error):
+            raise error
+
+        for path, dirs, _ in root.walk(on_error=fail):
+            for name in dirs:
+                if (path / name).is_mount():
+                    raise ValueError(f"Mount in shared workspace: {path / name}")
+
+
 def cleanup(args, robots):
     root = checked(args.shared_root.expanduser().absolute())
     common = checked(root / "common")
     if not checked(root / ".installer.lock").is_file() or not common.is_dir():
         raise ValueError(f"Not a managed shared root: {root}")
     with exclusive(root):
+        reject_nested_mounts(root)
         generations = [checked(p) for p in sorted(common.iterdir())
                        if re.fullmatch("[0-9a-f]{24}", p.name)]
         if not generations:

@@ -1082,3 +1082,29 @@ def test_cleanup_rejects_unmanaged_and_redirected_targets(workspace):
     (work / "foundation").symlink_to(workspace, target_is_directory=True)
     assert cli.main(args) == 1
     assert workspace.is_dir()
+
+
+@pytest.mark.parametrize("scope", ["common", "all", "cache"])
+def test_shared_cleanup_refuses_nested_bind_mount(workspace, monkeypatch, scope):
+    import io
+    import shared_cleanup
+    from shared_install import exclusive
+
+    root = workspace.parent / "shared root"
+    work = root / "common" / ("a" * 24)
+    with exclusive(root):
+        mounted = work / "foundation/build/bind"
+        mounted.mkdir(parents=True)
+        data = mounted / "important"
+        data.write_text("keep")
+        report = root / "robots/fr5" / work.name / "standalone-versions.json"
+        write_json(report, {"robot": "fr5"})
+        write_json(work / ".arm-outputs.json", {
+            "work": str(work), "models": {"fr5": None}, "runtimes": [],
+        })
+    escaped = str(mounted).replace(" ", r"\040")
+    info = f"12 6 8:1 /data {escaped} rw - ext4 /dev/sda rw\n"
+    monkeypatch.setattr(shared_cleanup.sys, "platform", "linux")
+    monkeypatch.setattr(shared_cleanup, "open", lambda *a: io.BytesIO(info.encode()), raising=False)
+    assert cli.main(["install", "--shared-root", str(root), f"--clean-{scope}"]) == 1
+    assert report.is_file() and data.read_text() == "keep"
