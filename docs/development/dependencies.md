@@ -57,3 +57,4 @@ git ls-remote --exit-code https://github.com/hakoniwalab/hakoniwa-business-pack.
 - 標準トークンの PR では CI の実行に承認が必要になる場合があります。Checks に [Pull request tests](../../.github/workflows/pull-request.yml) が現れない場合や無人で起動する場合は、このリポジトリだけに上記2権限を持つ fine-grained token を Actions secret の `ASSET_PR_TOKEN` に登録し、再実行して更新します。既存 PR に新規コミットが発生しない場合は開き直して CI を確認します。
 - PR の Files changed、上流比較リンク、Checks で対象機種の結果を確認します。失敗した PR は残し、自動マージしません。モデルでは取得対象とライセンスを人手でも確認します。標準の Dependabot PR も同様に確認します。
 - `deps/assets-*` は自動更新専用です。手修正は別ブランチで行います。停止するときはスクリプトの `HOLDS` にグループ名または `owner/repo` と理由を追加します。既存 PR は必要に応じて閉じます。保留を解除すると次回から比較が再開します。
+Temporary workflow test for #79. Do not merge.
