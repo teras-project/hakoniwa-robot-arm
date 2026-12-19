@@ -149,3 +149,23 @@ def test_relay_keeps_concurrent_rpc_streams_separate(monkeypatch):
             peer.settimeout(2)
             with peer.makefile("rb") as response:
                 assert response.read() == expected
+
+
+def test_relay_handles_immediate_close_on_open(monkeypatch):
+    import io
+    import socket
+
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]))
+    from desktop_relay import Relay
+
+    relay = Relay(io.BytesIO(), io.BytesIO())
+    sock, peer = socket.socketpair()
+    with sock, peer:
+        def respond(key, data):
+            if data is None:
+                assert relay.connections[key] is sock
+                relay.close(key)
+
+        monkeypatch.setattr(relay, "write", respond)
+        relay.attach(7, sock, announce=True)
+        assert sock.fileno() == -1 and not relay.connections
