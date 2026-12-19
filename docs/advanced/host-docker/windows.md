@@ -1,5 +1,6 @@
 # Windows の Nova5 と Docker Desktop の ROS 2 を接続する
 
+[PowerShell での自動構築（実験版）](#powershell-での自動構築実験版) も利用できます。
 [準備](#準備) → [ビルド](#ビルド) → [起動と停止](#起動と停止)
 
 ## 準備
@@ -352,3 +353,40 @@ python tools\workspace.py run -- python `
 | `ros2 topic info`にtopicがない | Host TCP Bridge、Container側ROS 2 Bridgeの順で起動しているか、`HAKONIWA_ROS_BINDING`が`/ros2-tcp/ros/binding.json`を指しているか確認する。 |
 
 調査時は、Hostの`work\recipes\nova5-joint-trajectory-control\logs\`と、各ROS 2端末の標準出力をセットで確認してください。
+
+## PowerShell での自動構築（実験版）
+
+[Windows 単体構成](../../installation/windows.md) と同じ x64 Developer PowerShell、Python 3.12、vcpkg を用意し、Docker Desktop の Linux コンテナを有効にします。短いローカルパスに配置し、リポジトリと隣接する `work-desktop` ディレクトリへのファイル共有を許可してください。
+
+```powershell
+$robot = 'nova5'  # fr5 または so101 も指定可能
+.\desktop.ps1 install --robot $robot --headless
+.\desktop.ps1 test --robot $robot
+```
+
+再構築は停止後に同じ install を実行します。test はホスト上で起動し、Linux コンテナ内で操作と JointState の確認を行い、コンテナとシミュレータを終了します。Viewer を使う場合は次の順で実行します。
+
+```powershell
+# 端末 A
+.\desktop.ps1 install --robot nova5
+.\desktop.ps1 start --robot nova5
+# 端末 B
+.\desktop.ps1 control --robot nova5
+# 操作が終わったら端末 A
+.\desktop.ps1 status --robot nova5
+.\desktop.ps1 stop --robot nova5
+```
+
+コンテナ内の Bash は自動実行されます。ホストの `..\work-desktop\<robot>\recipes\<robot>-joint-trajectory-control\config\ros2-tcp` は `/work/recipes/<robot>-joint-trajectory-control/config/ros2-tcp` に読み取り専用でマウントされます。コンテナ内では次の順で環境を読み込みます（Nova5 の例。単独実行には専用の loopback 中継と環境設定が必要です）。
+
+```bash
+source /work/ros2/activate.bash
+source /work/dobot-ros/install/setup.bash
+source /work/dobot-types/activate.bash
+source /work/dobot-apps/install/setup.bash
+python /arm/tools/control/ros2_motion.py nova5
+```
+
+Nova5 では `/work/dobot-types` と `/work/dobot-services` をホストの同名ディレクトリにコピーします。Windows の Foundation に対して PDU-RPC と専用 Asset を Release でビルドし、仮想サービスを使います。FR5 と SO-101 は topic 経由です。操作コンテナは外部ネットワークを使わず、実機ドライバには接続しません。
+
+CI は Linux で生成した型・設定を Windows に転送し、Native RPC と専用 Asset のビルド、起動、Windows 内の仮想 RPC クライアントからの ServoJ による JointState の変化と終了を試験します。Windows 実機と Docker Desktop 間の通信、Viewer 表示は未検証です。上記の手動手順と自動構成の作業先を混在させないでください。
