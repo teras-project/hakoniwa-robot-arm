@@ -1,5 +1,6 @@
 # macOS・Linux の Nova5 と Docker の ROS 2 を接続する
 
+[自動構築と仮想アームの試験（実験版）](#自動構築と仮想アームの試験実験版) も利用できます。
 [準備](#準備) → [ビルド](#ビルド) → [起動と停止](#起動と停止)
 
 ## 準備
@@ -364,3 +365,26 @@ python tools/recipe/nova5.py status
 ```
 
 `TERMINATED`を確認した後、attach shellを`exit`し、最後に`docker-ros-bridge`を`exit`します。成果物は Host の `../work-host` に残ります。
+
+## 自動構築と仮想アームの試験（実験版）
+
+Apple Silicon Mac で [単体構成の前提パッケージ](../../installation/standalone.md) と Docker Desktop を用意し、Docker を起動します。ホストに ROS 2 は不要です。次はリポジトリ直下の通常の端末で実行します。
+
+```bash
+robot=nova5  # fr5 または so101 も指定可能
+python3.12 -I tools/desktop.py install --robot "$robot" --headless
+python3.12 -I tools/desktop.py test --robot "$robot"
+```
+
+同じ install コマンドで再構築できます。ホストは `../work-desktop/<robot>`、Jazzy のビルド先は機種別の Docker volume（コンテナ内の `/work`）です。ソースは `/arm`、ホストの TCP 設定は `/work/recipes/<robot>-joint-trajectory-control/config/ros2-tcp` に読み取り専用でマウントします。Nova5 では生成された型とサービス設定をホストにコピーし、Foundation に接続する Native RPC と Dobot Asset をビルドします。Docker Desktop のファイル共有設定でリポジトリと作業先を許可してください。
+
+test は起動、操作、JointState の確認、停止まで実行します。Viewer を使う場合は端末 A で次を実行します。
+
+```bash
+python3.12 -I tools/desktop.py install --robot nova5
+python3.12 -I tools/desktop.py start --robot nova5
+```
+
+端末 B で `python3.12 -I tools/desktop.py control --robot nova5` を実行すると、専用コンテナ内で Bridge と操作ノードを起動します。Nova5 は仮想 Dobot サービス、FR5・SO-101 は軌道 topic を使います。操作が終了するとコンテナは削除されます。端末 A で `python3.12 -I tools/desktop.py status --robot nova5`、続いて `python3.12 -I tools/desktop.py stop --robot nova5` を実行してください。
+
+自動手順は操作用コンテナを `--network none` で起動し、両側の loopback 間で TCP 54001 と Nova5 用 54020 を Docker の標準入出力経由で中継します。ポート公開や実機ドライバは不要です。手動手順の接続設定を混在させないでください。CI は Ubuntu ホストと Linux コンテナで3機種を試験します。Apple Silicon 実機の Docker Desktop と Viewer は未検証です。

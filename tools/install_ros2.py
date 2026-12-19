@@ -24,11 +24,11 @@ WORK_OUTPUTS = (
 
 
 class RosInstaller:
-    def __init__(self, installer, root, workspace):
-        self.distro = installer.args.ros2
+    def __init__(self, installer, root, workspace, *, desktop=False):
+        self.distro = "jazzy" if desktop else installer.args.ros2
         self.setup = ROS_PREFIX / self.distro / "setup.bash"
         self.ubuntu, self.python_version = ROS_HOSTS[self.distro]
-        if platform.system() != "Linux":
+        if platform.system() != "Linux" and not desktop:
             raise RuntimeError(f"--ros2 {self.distro} requires an Ubuntu {self.ubuntu} host.")
         self.installer = installer
         self.root = root
@@ -174,6 +174,9 @@ class RosInstaller:
             "--robot",
             self.robot,
         )
+        self.build_overlay()
+
+    def build_overlay(self):
         overlays = [self.setup]
         args = []
         if self.dobot:
