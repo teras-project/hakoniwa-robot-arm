@@ -145,31 +145,6 @@ def prepare_gamepad_dependency(launcher: dict, *, robot_id: str) -> None:
     print(f"[OK] Gamepad Python dependency: {GAMEPAD_PYTHON_REQUIREMENT}")
 
 
-def inject_gamepad_device_profile(
-    launcher: dict,
-    *,
-    robot_id: str,
-    profile_path: Path,
-) -> None:
-    asset_name = f"{robot_id}-gamepad-controller"
-    asset = next(
-        (item for item in launcher.get("assets", []) if item.get("name") == asset_name),
-        None,
-    )
-    if asset is None:
-        raise ValueError(f"generated Launcher is missing gamepad asset: {asset_name}")
-    args = asset.get("args")
-    if not isinstance(args, list):
-        raise ValueError(f"generated Launcher gamepad args are invalid: {asset_name}")
-    try:
-        profile_index = args.index("--device-profile") + 1
-        args[profile_index] = str(profile_path)
-    except (ValueError, IndexError) as error:
-        raise ValueError(
-            f"generated Launcher is missing --device-profile: {asset_name}"
-        ) from error
-
-
 def _check_doctor_gamepad_dependency(robot_id: str) -> int:
     _foundation, workspace = arm.workspace_and_foundation()
     launcher_path = workspace.recipe_config / "launcher.json"
@@ -226,12 +201,6 @@ def run_arm_recipe(
             if not isinstance(data, dict):
                 raise ValueError("generated Launcher data is not an object")
             prepare_gamepad_dependency(data, robot_id=robot_id)
-            if profile_path is not None:
-                inject_gamepad_device_profile(
-                    data,
-                    robot_id=robot_id,
-                    profile_path=profile_path,
-                )
         return original_write_json(path, data)
 
     arm.write_json = write_json_with_gamepad_contract
