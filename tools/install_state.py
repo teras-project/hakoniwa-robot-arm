@@ -68,11 +68,14 @@ def inputs(root, inst):
 
 def outputs(inst):
     recipe = inst.work / "recipes" / inst.runtime.stem
+    prefix = inst.work / "foundation/install"
     return {
-        "foundation": files(inst.python, inst.work / "foundation/config/cpp_core_config.json",
-                            inst.work / "foundation/install/share/hakoniwa/receipts"),
+        "foundation": files(
+            inst.python, inst.work / "foundation/config/cpp_core_config.json",
+            prefix / "bin", prefix / "lib", prefix / "lib64", prefix / "include", prefix / "share",
+        ),
         "forge": files(inst.work / "model-forge" / inst.args.robot / "install"),
-        "configure": files(recipe / "config"),
+        "configure": files(recipe / "config", inst.work / "profiles"),
         "runtime": files(recipe / "build/bin"),
     }
 

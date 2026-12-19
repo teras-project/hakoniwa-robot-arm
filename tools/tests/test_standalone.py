@@ -794,6 +794,34 @@ def test_robot_forge_inputs_invalidate_model_and_launcher(workspace, robot, file
     assert {name for name in before if before[name] != after[name]} == {"forge", "configure"}
 
 
+@pytest.mark.parametrize(("relative", "expected"), [
+    ("foundation/install/lib/libhakoniwa_pdu_endpoint_core_callback.so", "foundation"),
+    ("foundation/install/bin/hako-cmd", "foundation"),
+    ("foundation/install/bin/endpoint.dll", "foundation"),
+    ("profiles/activate-host-hako.bash", "configure"),
+    ("profiles/activate-host-ros-bridge.bash", "configure"),
+])
+def test_missing_or_changed_installed_files(workspace, relative, expected):
+    from install_state import Plan
+
+    inst = cli.Installer(cli.arguments(["install"]))
+    recipe = inst.work / "recipes" / inst.runtime.stem
+    artifact = inst.work / relative
+    for path in (inst.python, recipe / "config/launcher.json", recipe / "build/bin/asset",
+                 inst.work / "model-forge/nova5/install/model.xml", artifact):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+    write_json(inst.report, {"robot": "nova5"})
+    plan = Plan(workspace, inst)
+    plan.publish(workspace, inst)
+    assert not Plan(workspace, inst).steps
+    required = set(plan.inputs) if expected == "foundation" else {"configure"}
+    artifact.write_text("replaced")
+    assert Plan(workspace, inst).steps == required
+    artifact.unlink()
+    assert Plan(workspace, inst).steps == required
+
+
 def test_install_diff_and_recovery(workspace, monkeypatch):
     args = ["install", "--headless"]
     inst = cli.Installer(cli.arguments(args))
