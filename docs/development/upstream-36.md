@@ -51,3 +51,79 @@
 
 - MuJoCo 3.16.0 で Nova5 の `nova5.contact.xml` を読み、初期状態から第2軸だけ −8° を指令して重力ありで5,000ステップ進めると、新旧とも約 −10.27° でした。重力と到達判定は維持しました。
 - SO-101 は新旧それぞれで Forge と作業空間生成を行いました。`so101.environment.xml` はバイト単位で一致しました。[把持試験](../examples/so101-grasp.md)の `--verify` は新旧とも持ち上げ量 0.0 mm、配置誤差 219.4 mm で失敗しました。通常の6関節の動作試験とは別の既知の制約です。
+
+### MuJoCo 更新時の3機種比較（#84）
+
+[上流 #67](https://github.com/hakoniwalab/hakoniwa-mujoco-robots/issues/67) の候補版を試すときは、現行版と別の作業先を使います。モデルの固定値、ゲイン、重力、到達判定は揃え、最初は同一の生成済み MJCF を両方の Python 環境で読みます。次に候補版で Forge から再実行し、モデル生成と物理計算の差を分けて調べます。
+
+3.16.0 の基準値は Linux x86_64 で固定版の3機種を Forge し直して計測しました。いずれも `nq=nu=6`、重力は [0, 0, −9.81] m/s²、刻みは 0.002 s です。初期状態から10秒間、Nova5 の第2軸にだけ −8° を与え、他の入力は初期値のままにしました。
+
+| MJCF | geom 数 | 5,000 ステップ後の第1〜6軸（度） |
+| --- | ---: | --- |
+| nova5.contact.xml | 14 | 0.000000, −10.267517, −0.736206, −0.505905, 0.056235, 0.000116 |
+| FR5WM.contact.xml | 14 | 0.000000, 0.243334, 0.649855, −0.826684, 0.014107, −0.000741 |
+| so101.xml | 30 | 0.000000, 0.030928, 0.025983, 0.006719, 0.000002, −0.000203 |
+
+以下の引数は各機種の Forge 先に合わせます。数値は差の原因を調べるための記録です。通常の動作試験の合否条件は維持します。
+
+```bash
+python - nova5/install/nova5.contact.xml fr5/install/FR5WM.contact.xml so101/install/so101.xml <<'PY'
+import json, math, sys
+from pathlib import Path
+
+import mujoco as mj
+
+print(mj.__version__, mj.mj_versionString())
+for arg in sys.argv[1:]:
+    path = Path(arg)
+    model = mj.MjModel.from_xml_path(str(path))
+    data = mj.MjData(model)
+    if path.name == "nova5.contact.xml":
+        assert model.actuator(1).name == "joint2_motor"
+        data.ctrl[1] = math.radians(-8)
+    mj.mj_step(model, data, nstep=5000)
+    print(json.dumps(dict(model=path.name, nq=model.nq, nu=model.nu,
+                          ngeom=model.ngeom, dt=model.opt.timestep,
+                          gravity=model.opt.gravity.tolist(),
+                          degrees=[round(math.degrees(q), 6) for q in data.qpos[:6]]),
+                     allow_nan=False))
+PY
+```
+
+- `mj_versionString()` は Python から読み込んだライブラリの版です。各機種の単体インストールでも `standalone-versions.json` の `mujoco` と上流の `MUJOCO_VERSION.txt` を突き合わせ、Runtime のリンク先を確認します。
+- [CI](ci.md) の3機種のクリーンインストール、軌道追従、ROS 2、Viewer の結果を候補版と比較します。Nova5 は第2軸の指令に対する偏差も残します。
+- [SO-101 の把持](../examples/so101-grasp.md)は別に再生し、出力先を一時ファイルにして記録済みの軌道を保護します。3.16.0 では今回も持ち上げ量 0.0 mm、配置誤差 219.4 mm、傾き 0.0° で失敗しました。
+
+#### 公式 4.2.0 での先行比較
+
+[上流へ共有した結果](https://github.com/hakoniwalab/hakoniwa-mujoco-robots/issues/67#issuecomment-7861327052)は、Linux x86_64、Python 3.12、MBody Registry `c43a36e4` でのモデル単体試験です。Python 配布版の MuJoCo だけを切り替え、各版で Forge を実行しました。箱庭統合版でのリンク、ROS 2、Viewer は候補が出てから検証します。
+
+- 同じ MJCF で上の手順を実行し、両版で表の値が小数6桁まで一致しました。各配布版のヘッダーと共有ライブラリを使った独立の C++ プログラムでも `mj_loadXML`、`mj_makeData`、`mj_step` で同じ結果を得ました。4.2.0 で再生成した MJCF でも Python の結果は同じでした。
+- 各版で生成したモデルに各機種の `demo-trajectory.json` の6列を軸順に線形補間し、2 ms ごとに直接 `ctrl` に与え、最終点から1秒後まで比較しました。全ステップの関節角の差は最大約 1.03 × 10⁻¹⁵ rad、接触数はいずれも0でした。
+- SO-101 は本体と作業空間の XML がそれぞれバイト単位で一致し、把持試験の結果も変わりませんでした。Nova5 はメッシュの位置に 10⁻¹⁵ m 程度の差がありました。
+
+**FR5WM の接触判定**はデモ軌道だけでは差が見えません。3.16.0 では表示用 OBJ を接触判定でも参照しています。4.2.0 で再生成すると衝突用 STL が別に登録され、メッシュ数が7から14に増えました。次のコードで同じ1万姿勢を比較しました（NumPy 2.5.5、各版とも関節範囲は同じ）。
+
+```python
+import numpy as np
+import mujoco as mj
+
+model = mj.MjModel.from_xml_path("fr5/install/FR5WM.contact.xml")
+data = mj.MjData(model)
+poses = np.random.default_rng(84).uniform(*model.jnt_range.T, size=(10000, 6))
+hits = set()
+for i, q in enumerate(poses):
+    data.qpos[:] = q
+    mj.mj_forward(model, data)
+    if data.ncon:
+        hits.add(i)
+print(model.nmesh, len(hits))
+```
+
+| Forge | 読み込み | 接触ありの姿勢数 |
+| --- | --- | ---: |
+| 3.16.0 | 3.16.0 | 2,038 |
+| 3.16.0 | 4.2.0 | 2,038 |
+| 4.2.0 | 4.2.0 | 2,045 |
+
+旧 MJCF のままでは接触の有無が変わった姿勢は0件でした。再生成後に追加された7姿勢（0始まりで 38、598、1833、5188、6780、7967、8980）はすべて `base_link` と `upperarm_Link` の接触です。移行時は専用 STL の形状を確認し、接触除外や判定の許容値を変えずにこの差を評価します。

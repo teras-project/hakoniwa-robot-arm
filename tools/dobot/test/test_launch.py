@@ -53,6 +53,9 @@ def test_virtual_mode_publishes_official_api_without_real_driver(monkeypatch):
         'offset_dir': 'offset', 'rpc_output': 'rpc', 'topic_binding': 'topic.json',
     })
     assert [node.name for node in nodes] == ['dobot_virtual_services', 'dobot_virtual_topics']
+    assert [(n.package, n.executable) for n in nodes] == [
+        ('hakoniwa_pdu_ros', 'service-server'), ('hakoniwa_pdu_ros', 'bridge')
+    ]
     assert nodes[0].remappings == [
         (service_name(VIRTUAL_API, name), service_name(DEFAULT_API, name)) for name in SERVICES
     ]
@@ -75,50 +78,3 @@ def test_both_mode_separates_driver_and_virtual_services(monkeypatch):
     assert nodes[1].remappings[0] == (service_name(VIRTUAL_API, SERVICES[0]), service_name(VIRTUAL_API, SERVICES[0]))
     assert nodes[2].remappings == [('/pdu/joint_states', '/hakoniwa/joint_states_robot')]
     assert nodes[3].executable == 'mirror'
-
-
-def test_service_server_only_handles_shutdown(monkeypatch):
-    from hakoniwa_dobot import virtual_nodes
-    import pytest
-
-    class ExternalShutdownException(Exception):
-        pass
-
-    server = ModuleType("hakoniwa_pdu_ros.service_server_node")
-    executors = ModuleType("rclpy.executors")
-    executors.ExternalShutdownException = ExternalShutdownException
-    monkeypatch.setitem(sys.modules, server.__name__, server)
-    monkeypatch.setitem(sys.modules, executors.__name__, executors)
-    for error in (KeyboardInterrupt, ExternalShutdownException, RuntimeError):
-        def stop():
-            raise error()
-        server.main = stop
-        if error is RuntimeError:
-            with pytest.raises(RuntimeError):
-                virtual_nodes.service_server()
-        else:
-            assert virtual_nodes.service_server() == 0
-
-
-def test_bridge_teardown_survives_forwarded_sigint(monkeypatch):
-    import signal
-    from hakoniwa_dobot import virtual_nodes
-
-    upstream = ModuleType("hakoniwa_pdu_ros.__main__")
-    monkeypatch.setitem(sys.modules, upstream.__name__, upstream)
-    original = signal.getsignal(signal.SIGINT)
-    events = []
-
-    def run():
-        try:
-            signal.raise_signal(signal.SIGINT)
-        except KeyboardInterrupt:
-            events.append("stopping")
-        finally:
-            signal.raise_signal(signal.SIGINT)
-            events.append("stopped")
-
-    upstream.main = run
-    virtual_nodes.bridge()
-    assert events == ["stopping", "stopped"]
-    assert signal.getsignal(signal.SIGINT) is original

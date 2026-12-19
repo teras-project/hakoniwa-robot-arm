@@ -45,3 +45,24 @@ g++ -std=c++20 -I. -I"$rt/include" -I"$rt/src" \
 - `DobotRpcPublisher` は物理更新後の `IStatePublisher` です。完了したステップで Dobot の制御が選択されたことを確認し、元の TCP 要求に応答します。GetAngle は更新後の実測値を返します。
 
 実際の通信と物理モデルは [ROS 2 のインストールと試験](../installation/ros2.md)で確認します。
+
+## TCP と Core 共有メモリの接続試験（#83）
+
+[Runtime #90](https://github.com/hakoniwalab/hakoniwa-robot-runtime/issues/90#issuecomment-7861047352) の提案に沿い、Linux の隔離した環境で、Python の型付きクライアントから TCP、`rpc-bridge`、Core 共有メモリを通して Dobot の要求を送りました。受信側は Core のポーリング API を使った試験用サーバーです。上のプラグイン単体試験とは別に実施しました。
+
+### 上流版で確認した制約
+
+- Core `2cedb9e6`、Endpoint `17b93267`、[PDU-RPC `f8dc75ab`](https://github.com/hakoniwalab/hakoniwa-pdu-rpc/tree/f8dc75abe264703439d8dd51ef909ab323903a1f) を使い、`HAKO_PDU_RPC_ENABLE_SHM=ON` でビルドしました。
+- Python が生成した `RobotMode` 要求はメタデータ24、ヘッダー268、本文1の計293バイトです。ブリッジは整列済みの作業領域と同じ296バイト以上を要求し、SHM に転送する前に status 4、result 1 を返しました。診断用に304バイトまで末尾を埋めると3回とも成功しました。
+- [PDU-RPC #95](https://github.com/hakoniwalab/hakoniwa-pdu-rpc/issues/95) の検証では、作業領域はそのままに、入力の最小長だけを `base_off + sizeof(WireHeader)` に変えました。以下はこのローカル修正を用いた結果です。Robot Arm の固定依存にこの修正は含まれません。
+- ROS 用の TCP 多重化設定には通常のエンドポイントが要求する `role` がありません。`role: server` を追加して複数クライアントで試すと、応答がタイムアウトすることがありました。
+
+### 試験条件と観測結果
+
+1. 生成済みの Dobot 定義から `RobotMode`、`MovJ`、`GetAngle`、`Stop` を選び、各経路に専用のループバック TCP ポートを割り当てます。1個の `RpcClient` で4サービスを共有し、各サービスに同一のクライアント名を指定します。
+2. ブリッジのノード `dobot_virtual` に TCP サーバーとサービス別の SHM クライアントを定義します。全 SHM 経路で同じアセット名、Core 設定、1,000 µs の刻みを使います。Conductor、試験サーバー、ブリッジを起動し、アセット登録後に `hako-cmd start` を実行します。
+3. サーバーは有効化した `ServoModel` に直前の指令位置を観測値として戻します。生成した C++ パケットで要求を読み、モードと第1軸の角度（度）を文字列で返します。角度は試験用の単一値です。
+4. 第1軸に55°の `MovJ` を送り、応答後にモード7と途中の角度を確認します。`Stop` 後の角度は100 ms 後も同値でした（例 5.88°）。モード5に戻り、続く0°の指令も完了しました。型付きクライアントの要求 ID 照合も通過しました。
+5. 全接続を閉じ、同じサーバーに再接続して同じ試験を繰り返しました。プロセス一式を再起動して再試行し、合計4周が成功しました。別試験では `RobotMode` の応答を保留して Future をキャンセルし、サーバーでの取消受信とクライアントでの取消完了を確認しました。
+
+ROS 2 ノード、Manifest 経由の Service Plugin、MuJoCo をつないだ試験と、動作中の切断・再起動は残っています。共有ポートでの多重化と併せて確認するまで、既存の TCP 版を維持します。
