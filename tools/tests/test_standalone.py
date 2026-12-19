@@ -398,8 +398,9 @@ def test_incompatible_siblings_are_protected(pinned_workspace, name, monkeypatch
     isolated = installer.sources[name][0]
     assert isolated.is_relative_to(installer.work)
     assert git(isolated, "rev-parse", "HEAD") == pin
-    if name in (cli.COMPOSER, "core"):
-        assert installer.sources["core"][0].parent == installer.composer.parent
+    if name == "core":
+        assert installer.composer == upstream.parent / cli.COMPOSER
+        assert isolated.parent == Path(installer.env["HAKONIWA_FOUNDATION_SOURCE_ROOT"])
     assert git(sibling, "rev-parse", "HEAD") == before
     assert (sibling / "MUJOCO_VERSION.txt").read_text() == "local changes"
     if name == cli.RUNTIME:
@@ -915,6 +916,21 @@ def test_dry_run_without_installation(workspace, monkeypatch):
     monkeypatch.setattr(cli, "check_host", lambda: None)
     assert cli.main(["install", "--dry-run"]) == 0
     assert not (workspace.parent / "work-standalone").exists()
+
+
+def test_separate_foundation_root(pinned_workspace):
+    installer, upstream, pin = pinned_workspace
+    key = "HAKONIWA_FOUNDATION_SOURCE_ROOT"
+    installer.env[key] = "relative"
+    with pytest.raises(RuntimeError, match=key):
+        installer.prepare_sources()
+    root = upstream.parent / "custom"
+    root.mkdir()
+    installer.env[key] = str(root)
+    installer.prepare_sources()
+    assert installer.sources["core"][0] == root / "core"
+    assert not (upstream.parent / "core").exists()
+    assert installer.composer == upstream.parent / cli.COMPOSER
 
 
 def test_update_switches_only_after_success_and_keeps_old_checkout(pinned_workspace, monkeypatch):

@@ -128,6 +128,7 @@ def smoke(ros):
         key: ros.installer.env[key]
         for key in (
             "HAKONIWA_COMPOSER",
+            "HAKONIWA_FOUNDATION_SOURCE_ROOT",
             "HAKONIWA_WORK_DIR",
             "HAKONIWA_ROS2_WS",
             "HAKONIWA_MUJOCO_ROBOTS_ROOT",
