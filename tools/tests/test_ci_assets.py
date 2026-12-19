@@ -76,7 +76,7 @@ def test_foundation_update_keeps_all_arm_recipes_in_sync(monkeypatch):
         repo: "test" for repo, *_ in assets.pins("foundation") if repo != f"hakoniwalab/{target}"
     })
     files, changes = assets.plan("foundation")
-    assert len(changes) == 1 and len(files) == 4
+    assert len(changes) == 1 and len(files) == 5
     expected = {**old, target: new}
     assert json.loads(files.pop(assets.STANDALONE))["foundation"] == expected
     for content in files.values():

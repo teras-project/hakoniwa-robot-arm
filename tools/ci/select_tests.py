@@ -45,17 +45,21 @@ def changed_paths(base, head):
     return diff.decode().split("\0")[:-1]
 
 
+def robots_for(suite):
+    return (*ROBOTS, "excavator") if suite == "standalone" else ROBOTS
+
+
 def select(paths):
     selected = {suite: set() for suite in SUITES}
     reasons = set()
     if not paths:
-        return {suite: list(ROBOTS) for suite in SUITES}, {"missing or empty diff"}
+        return {suite: list(robots_for(suite)) for suite in SUITES}, {"missing or empty diff"}
     for path in paths:
         suites, robots, reason = targets(path)
         reasons.add(reason)
         for suite in suites:
-            selected[suite].update(robots)
-    return {suite: [r for r in ROBOTS if r in hits] for suite, hits in selected.items()}, reasons
+            selected[suite].update(robots_for(suite) if robots == ROBOTS else robots)
+    return {suite: [r for r in robots_for(suite) if r in hits] for suite, hits in selected.items()}, reasons
 
 
 def main():

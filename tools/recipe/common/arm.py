@@ -887,6 +887,25 @@ def observed_nonzero_wheel_control(log_content: str) -> bool:
     return False
 
 
+def excavator_drive_stopped(log_content: str) -> bool:
+    driven = False
+    stopped = 0
+    for vx, vy, yaw, payload in re.findall(
+        r"base_velocity=\[([^,]+), ([^,]+), ([^\]]+)\].*?ctrl=\[([^\]]+)\]", log_content
+    ):
+        wheels = [float(value) for value in payload.split(",")][-6:]
+        if len(wheels) != 6:
+            return False
+        velocity = [float(value) for value in (vx, vy, yaw)]
+        if all(abs(value) > 0.05 for value in wheels):
+            driven = True
+        if driven and all(abs(value) <= 0.05 for value in wheels + velocity):
+            stopped += 1
+        else:
+            stopped = 0
+    return stopped >= 2
+
+
 def excavator_ground_motion_is_stable(log_content: str) -> bool:
     samples = []
     pattern = re.compile(
@@ -988,7 +1007,9 @@ def motion_probe(foundation, workspace) -> list[str]:
     launcher = json.loads((workspace.recipe_config / "launcher.json").read_text(encoding="utf-8"))
     assets = {item["name"]: item for item in launcher["assets"]}
     plant = assets.get(f"{ROBOT_ID}-plant", {})
-    sender = assets.get(f"{ROBOT_ID}-trajectory-sender", {})
+    mobile = ROBOT_ID == "excavator"
+    sender_name = f"{ROBOT_ID}-demo-sender" if mobile else f"{ROBOT_ID}-trajectory-sender"
+    sender = assets.get(sender_name, {})
     args = plant.get("args", [])
     manifest = args[1] if len(args) >= 2 and args[0] == "--manifest" else None
     allowed_manifests = [
@@ -997,13 +1018,14 @@ def motion_probe(foundation, workspace) -> list[str]:
     ]
     trajectory = str(arm_root() / "recipes" / ROBOT_ID / "demo-trajectory.json")
     if (
-        set(assets) != {f"{ROBOT_ID}-plant", f"{ROBOT_ID}-trajectory-sender"}
+        set(assets) != {f"{ROBOT_ID}-plant", sender_name}
         or plant.get("command") != str(binary(workspace))
         or manifest not in allowed_manifests
         or manifest not in sender.get("args", [])
         or "--no-viewer" not in args
         or "--realtime-sync-cycle-msec" not in args
         or trajectory not in sender.get("args", [])
+        or (mobile and str(arm_root() / "recipes/excavator/demo-drive.json") not in sender["args"])
     ):
         raise RecipeError(
             f"Motion verification needs the paced headless demo. Run ./install.sh --robot {ROBOT_ID} --headless."
@@ -1039,7 +1061,7 @@ def smoke(verify_motion: bool = False) -> int:
             asset.get("name") == f"{ROBOT_ID}-demo-sender"
             for asset in launcher.get("assets", [])
         )
-        for _ in range(40):
+        for _ in range(80 if twist_enabled else 40):
             content = plant_log.read_text(encoding="utf-8", errors="replace") if plant_log.is_file() else ""
             sender = (
                 sender_log.read_text(encoding="utf-8", errors="replace")
@@ -1068,7 +1090,7 @@ def smoke(verify_motion: bool = False) -> int:
                             file=sys.stderr,
                         )
                         return 1
-                elif probe:
+                if probe:
                     if run(probe, env=env) != 0:
                         return 1
                     if state(status, env) != "RUNNING":
@@ -1099,6 +1121,8 @@ def smoke(verify_motion: bool = False) -> int:
                         file=sys.stderr,
                     )
                     return 1
+                if twist_enabled and verify_motion and not excavator_drive_stopped(content):
+                    raise RecipeError("Expected six driven wheels followed by a stationary base")
                 if twist_enabled and not excavator_ground_motion_is_stable(content):
                     print(
                         f"[NG] crawler travel was not grounded and stable: {plant_log}",
