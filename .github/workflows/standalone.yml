@@ -128,6 +128,9 @@ jobs:
         run: |
           ./hakoniwa-robot-arm/install.sh --work-dir "$HAKONIWA_WORK_DIR" --robot "$ROBOT" --headless --non-interactive \
             2>&1 | tee "$LOG_DIR/reinstall.log"
+          for stage in foundation forge configure runtime; do
+            grep -F "[SKIP] $stage " "$LOG_DIR/reinstall.log"
+          done
           diff -u "$LOG_DIR/standalone-versions.json" "$HAKONIWA_WORK_DIR/standalone-versions.json"
       - name: Verify motion and shutdown
         timeout-minutes: 4

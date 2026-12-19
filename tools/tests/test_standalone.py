@@ -435,7 +435,7 @@ def test_smoke_does_not_fetch_missing_sources(pinned_workspace, monkeypatch):
 def test_retained_fr5_model_cannot_silently_change_revision(pinned_workspace):
     installer, upstream, pin = pinned_workspace
     stale = git(upstream, "rev-parse", "HEAD")
-    write_json(installer.report, {"model_source": {"url": str(upstream), "revision": stale}})
+    write_json(installer.report, {"robot": "fr5", "model_source": {"url": str(upstream), "revision": stale}})
     with pytest.raises(RuntimeError, match=f"fr5: model source.*{pin}.*{stale}"):
         installer.prepare_sources()
 
@@ -559,10 +559,10 @@ def test_windows_requires_explicit_vcpkg(workspace, monkeypatch):
 
 
 @pytest.mark.parametrize("robot", cli.ROBOTS)
-def test_windows_install_registers_toolchain_first(robot, monkeypatch):
+def test_windows_install_registers_toolchain_first(robot, monkeypatch, tmp_path):
     monkeypatch.setenv("VisualStudioVersion", "18.0")
     monkeypatch.setattr(cli.platform, "system", lambda: "Windows")
-    install = cli.Installer(cli.arguments(["install", "--robot", robot, "--headless"]))
+    install = cli.Installer(cli.arguments(["install", "--robot", robot, "--headless", "--work-dir", str(tmp_path)]))
     install.vcpkg = Path("vcpkg")
     calls = []
     monkeypatch.setattr(install, "run", lambda *cmd: calls.append(cmd))
@@ -761,3 +761,59 @@ def test_clean_only_stopped_matching_build(workspace, monkeypatch):
     build.symlink_to(workspace, target_is_directory=True)
     with pytest.raises(RuntimeError, match="redirected"):
         inst.clean_build()
+
+
+def test_install_diff_and_recovery(workspace, monkeypatch):
+    args = ["install", "--headless"]
+    inst = cli.Installer(cli.arguments(args))
+    recipe = inst.work / "recipes" / inst.runtime.stem
+    model = inst.work / "model-forge/nova5/install/model.xml"
+    binary = recipe / "build/bin/asset"
+    for path in (inst.python, model, binary, recipe / "config/launcher.json"):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+    calls = []
+    monkeypatch.setattr(inst, "inside", lambda stage, *a, **kw: calls.append(stage))
+    monkeypatch.setattr(inst, "record_versions", lambda: write_json(inst.report, {"robot": "nova5"}))
+    inst.install()
+    assert "Build runtime" in calls
+    state = inst.work / "install-state.json"
+    previous = state.read_bytes()
+    (workspace / "README.md").touch()
+    calls.clear()
+    inst.install()
+    assert calls == ["Workspace doctor", "Runtime doctor", "Arm doctor"]
+    calls.clear()
+    inst.args.environment = "no"
+    inst.args.dry_run = True
+    inst.install()
+    assert not calls and state.read_bytes() == previous
+    inst.args.dry_run = False
+    inst.install()
+    assert "Configure launcher" in calls and "Build runtime" not in calls
+    calls.clear()
+    (workspace / "src").mkdir()
+    (workspace / "src/local.cpp").write_text("changed")
+    inst.install()
+    assert "Build runtime" in calls and "Forge model" not in calls
+    model.write_text("changed")
+    calls.clear()
+    inst.install()
+    assert "Forge model" in calls and "Build runtime" not in calls
+    binary.unlink()
+    calls.clear()
+    with pytest.raises(RuntimeError, match="Missing installed"):
+        inst.install()
+    assert "Build runtime" in calls and not state.exists()
+    binary.touch()
+    inst.install()
+    inst.args.force = True
+    calls.clear()
+    inst.install()
+    assert {"Forge model", "Build runtime", "Runtime configure"} <= set(calls)
+
+
+def test_dry_run_without_installation(workspace, monkeypatch):
+    monkeypatch.setattr(cli, "check_host", lambda: None)
+    assert cli.main(["install", "--dry-run"]) == 0
+    assert not (workspace.parent / "work-standalone").exists()

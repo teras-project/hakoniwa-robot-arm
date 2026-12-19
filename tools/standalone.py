@@ -53,6 +53,8 @@ def arguments(argv=None):
             "--inherit-env", action="store_true", help="honor HAKONIWA_* and HAKO_* overrides"
         )
     mode = install.add_mutually_exclusive_group()
+    mode.add_argument("--dry-run", action="store_true", help="show required steps without writing")
+    mode.add_argument("--force", action="store_true", help="run all installation steps")
     mode.add_argument("--doctor", action="store_true", help="validate an existing installation")
     mode.add_argument("--clean", action="store_true", help="rebuild this robot's CMake build tree")
     mode.add_argument("--check", action="store_true", help="check host tools only (offline)")
@@ -281,7 +283,7 @@ class Installer:
 
     def checkout(self, name, path, url, pin):
         self.validate_pin(name, pin)
-        if not path.exists() and self.args.action == "install":
+        if not path.exists() and self.args.action == "install" and not self.args.dry_run:
             self.clone(path, url, pin)
         actual = checkout_revision(path)
         if actual != pin:
@@ -303,6 +305,7 @@ class Installer:
         if self.ros:
             self.ros.prepare_sources()
         if self.report.is_file():
+            self.check_identity_file(self.report)
             self.check_previous_install()
         elif self.args.action != "install":
             raise RuntimeError(
@@ -573,6 +576,20 @@ class Installer:
             import standalone_windows
 
             self.env["CMAKE_GENERATOR"] = standalone_windows.toolchain()[0]
+        from install_state import Plan
+
+        plan = Plan(ROOT, self)
+        if self.ros:
+            print("[BUILD] ROS 2 (host overlays are always refreshed)")
+        if self.args.dry_run:
+            return
+        if plan.steps or self.ros:
+            self.ensure_stopped()
+        if plan.path.is_file():
+            plan.path.unlink()
+        if self.args.clean:
+            self.clean_build()
+        if self.vcpkg and "foundation" in plan.steps:
             self.stage = "Register Windows Foundation toolchain"
             self.run(
                 sys.executable,
@@ -583,31 +600,37 @@ class Installer:
                 "--vcpkg-root",
                 self.vcpkg,
             )
-        for action in ("plan", "configure"):
-            self.inside(
-                f"Runtime {action}", self.recipe, action, "--recipe", self.runtime, bootstrap=True
-            )
+        if "foundation" in plan.steps:
+            for action in ("plan", "configure"):
+                self.inside(
+                    f"Runtime {action}", self.recipe, action, "--recipe", self.runtime, bootstrap=True
+                )
         self.inside("Workspace doctor", self.workspace, "doctor")
         self.inside("Runtime doctor", self.recipe, "doctor", "--recipe", self.runtime)
-        for action in ("plan", "configure"):
-            self.inside(f"Model Forge {action}", self.recipe, action, "--recipe", self.forge)
-        self.inside("Forge model", self.cli, "forge")
+        if "forge" in plan.steps:
+            for action in ("plan", "configure"):
+                self.inside(f"Model Forge {action}", self.recipe, action, "--recipe", self.forge)
+            self.inside("Forge model", self.cli, "forge")
         mode = ["--headless"] if self.args.headless else []
-        self.inside(
-            "Configure launcher",
-            self.cli,
-            "configure",
-            *mode,
-            *(["--environment"] if self.args.environment == "yes" else []),
-            *(["--ros2-tcp"] if self.ros else []),
-            "--realtime-sync-cycle-msec",
-            "50",
-        )
-        self.inside("Build runtime", self.cli, "build", *mode)
+        if "configure" in plan.steps:
+            self.inside(
+                "Configure launcher",
+                self.cli,
+                "configure",
+                *mode,
+                *(["--environment"] if self.args.environment == "yes" else []),
+                *(["--ros2-tcp"] if self.ros else []),
+                "--realtime-sync-cycle-msec",
+                "50",
+            )
+        if "runtime" in plan.steps:
+            self.inside("Build runtime", self.cli, "build", *mode)
         if self.ros:
             self.ros.build()
         self.inside("Arm doctor", self.cli, "doctor")
         self.record_versions()
+        if self.report.is_file():
+            plan.publish(ROOT, self)
         print(f"[OK] Installed {self.args.robot} in {self.work}")
 
 
@@ -647,11 +670,12 @@ def main(argv=None):
             elif installer.ros_work_identity.exists():
                 installer.check_identity_file(installer.ros_work_identity)
             if not args.check:
-                if installer.ros:
+                if args.dry_run and not installer.report.is_file():
+                    print("[BUILD] all stages (no verified installation)")
+                    return 0
+                if installer.ros and not args.dry_run:
                     installer.ros.reserve_work_dir()
                 installer.prepare_sources()
-                if args.clean:
-                    installer.clean_build()
                 installer.install()
     except (OSError, KeyError, ValueError, RuntimeError, subprocess.CalledProcessError) as exc:
         stage = installer.stage if installer else "setup"
