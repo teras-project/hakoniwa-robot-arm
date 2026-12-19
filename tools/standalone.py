@@ -198,7 +198,7 @@ class Installer:
         self.shared = args.shared_root.expanduser().resolve() if args.shared_root else None
         if self.shared:
             if args.ros2 or args.inherit_env or args.work_dir:
-                raise ValueError("--shared-root requires standalone without work/env overrides")
+                raise ValueError("--shared-root requires standalone POSIX or Windows without work/env overrides")
             self.base = self.shared / "robots" / args.robot
             if self.base.resolve() != self.base:
                 raise ValueError(f"Redirected robot directory: {self.base}")

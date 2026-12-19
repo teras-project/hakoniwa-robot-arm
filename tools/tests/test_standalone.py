@@ -1044,7 +1044,7 @@ def test_shared_runtime_reuse_and_isolation(workspace, monkeypatch):
     install("fr5", "--headless")
     assert builds == ["nova5", "fr5"]
     assert cli.Installer(cli.arguments(["run", "stop", *args])).work == nova.work
-    with pytest.raises(ValueError, match="standalone "):
+    with pytest.raises(ValueError, match="standalone POSIX"):
         cli.Installer(cli.arguments(["install", *args, "--ros2", "jazzy"]))
 
 
