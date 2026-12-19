@@ -33,7 +33,7 @@ fi
 **端末2** で `RUNNING` を確認した機種の Bridge を起動します。ROS 端末間では、他の機器が使用していない同じ `ROS_DOMAIN_ID` を使います。
 
 ```bash
-source "$work_base/$robot/profiles/activate-host-ros-bridge.bash"
+source "$work_base/$robot/active-profiles/activate-host-ros-bridge.bash"
 work="$HAKONIWA_WORK_DIR"
 if [[ $robot == nova5 ]]; then
   source "$work/dobot-ros/install/setup.bash"
@@ -54,7 +54,7 @@ FR5・SO-101 の軌道入力は `/joint_trajectory` です。固定版の Bridge
 **端末3** で、端末1・2と同じ機種を指定して1件受信し、機種に対応する6関節の名前を確認します。
 
 ```bash
-source "$work_base/$robot/profiles/activate-host-ros-monitor.bash"
+source "$work_base/$robot/active-profiles/activate-host-ros-monitor.bash"
 topic=/joint_states
 if [[ $robot == nova5 ]]; then topic=/joint_states_robot; fi
 ros2 topic echo --once --qos-reliability best_effort "$topic" sensor_msgs/msg/JointState

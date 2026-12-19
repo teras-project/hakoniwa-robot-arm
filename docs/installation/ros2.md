@@ -102,3 +102,16 @@ Ubuntu 24.04 で `bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted` 
 - 再構築前にシミュレータを停止してください。生成した Launcher と binding は毎回作り直します。手動設定は別の場所に保管してください。依存の SHA 不一致やローカル変更で停止した場合は、既存のソースを残して新しい作業先・ROS workspace を選べます。
 
 構築後は [3つの端末で起動し、仮想アームに指令を送る手順](../operation/ros2.md)へ進みます。[エラーの調査](../operation/ros2.md#エラーの調査)には工程ごとのログをまとめています。
+
+## ROS 2 の更新と復旧
+
+シミュレータ、Bridge、操作ノードを停止し、新しい端末で初回と同じ機種、ROS ディストリビューション、作業先、表示設定を指定して再実行します。
+
+```bash
+./install.sh --robot nova5 --ros2 jazzy --headless --dry-run
+./install.sh --robot nova5 --ros2 jazzy --headless --update
+```
+
+通常の install でも同じ更新判定を行います。従来の構築先はそのまま使用できます。固定依存やモデルの変更時は `generations/<id>/` に Foundation、Runtime、ROS ワークスペースをまとめて構築し、検証成功時だけ `active-profiles` リンクを切り替えます。起動、停止、テストもこのリンクを参照します。旧版から移行する際は一度 install を実行し、以後は新しい端末で [操作手順](../operation/ros2.md) の `active-profiles/activate-host-ros-bridge.bash` を読み直してください。既に設定したシェルの環境は自動では変わりません。
+
+失敗時は同じコマンドで再試行できます。旧世代で起動する場合はリポジトリも対応する版に戻してください。旧世代は自動削除しません。`--inherit-env` で外部の `HAKONIWA_ROS2_WS` を指定している場合は世代更新を停止します。外部の作業先は保持し、変数を解除して世代専用のワークスペースに移行してください。

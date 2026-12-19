@@ -133,6 +133,7 @@ jobs:
           ./hakoniwa-robot-arm/install.sh --work-dir "$HAKONIWA_WORK_DIR" --robot "$ROBOT" --ros2 "$ROS_TEST_DISTRO" --check 2>&1 | tee "$LOG_DIR/check.log"
           ./hakoniwa-robot-arm/install.sh --work-dir "$HAKONIWA_WORK_DIR" --robot "$ROBOT" --ros2 "$ROS_TEST_DISTRO" --headless --non-interactive \
             2>&1 | tee "$LOG_DIR/install.log"
+          test -f "$HAKONIWA_WORK_DIR/active-profiles/activate-host-ros-bridge.bash"
           cp "$HAKONIWA_WORK_DIR/standalone-versions.json" "$LOG_DIR/"
       - name: Report compiler cache statistics
         if: ${{ !cancelled() && (steps.build.outcome == 'success' || steps.build.outcome == 'failure') }}
