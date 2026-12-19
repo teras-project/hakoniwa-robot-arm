@@ -798,24 +798,34 @@ def test_robot_forge_inputs_invalidate_model_and_launcher(workspace, robot, file
     ("foundation/install/lib/libhakoniwa_pdu_endpoint_core_callback.so", "foundation"),
     ("foundation/install/bin/hako-cmd", "foundation"),
     ("foundation/install/bin/endpoint.dll", "foundation"),
+    ("foundation/install/python/pyvenv.cfg", "foundation"),
+    ("foundation/install/python/lib/python3.12/site-packages/mujoco/__init__.py", "foundation"),
+    ("foundation/install/python/Lib/site-packages/mujoco/__init__.py", "foundation"),
+    ("model-forge/fr5/normalized/arm.urdf", "forge"),
+    ("recipes/fr5-joint-trajectory-control/build/_deps/mujoco_precompiled-src/lib/libmujoco.so", "runtime"),
     ("profiles/activate-host-hako.bash", "configure"),
     ("profiles/activate-host-ros-bridge.bash", "configure"),
 ])
 def test_missing_or_changed_installed_files(workspace, relative, expected):
     from install_state import Plan
 
-    inst = cli.Installer(cli.arguments(["install"]))
+    inst = cli.Installer(cli.arguments(["install", "--robot", "fr5"]))
     recipe = inst.work / "recipes" / inst.runtime.stem
     artifact = inst.work / relative
     for path in (inst.python, recipe / "config/launcher.json", recipe / "build/bin/asset",
-                 inst.work / "model-forge/nova5/install/model.xml", artifact):
+                 inst.work / "model-forge/fr5/install/model.xml", artifact):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.touch()
-    write_json(inst.report, {"robot": "nova5"})
+    write_json(inst.report, {"robot": "fr5"})
     plan = Plan(workspace, inst)
     plan.publish(workspace, inst)
     assert not Plan(workspace, inst).steps
-    required = set(plan.inputs) if expected == "foundation" else {"configure"}
+    required = {
+        "foundation": set(plan.inputs),
+        "forge": {"forge", "configure"},
+        "configure": {"configure"},
+        "runtime": {"runtime"},
+    }[expected]
     artifact.write_text("replaced")
     assert Plan(workspace, inst).steps == required
     artifact.unlink()
