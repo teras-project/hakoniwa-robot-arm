@@ -551,6 +551,35 @@ def test_native_and_python_mujoco_must_match(pinned_workspace, monkeypatch, syst
     assert installer.verify_mujoco() == linked
 
 
+def test_windows_shared_runtime(workspace, monkeypatch):
+    from shared_install import NativeRuntime, prepare, windows_identity
+
+    monkeypatch.setattr(cli.platform, "system", lambda: "Windows")
+    root = workspace.parent / "shared"
+    inst = cli.Installer(cli.arguments(["install", "--shared-root", str(root)]))
+    prepare(inst)
+    runtime = NativeRuntime(workspace, inst)
+    assert len(runtime.key) == 24 and runtime.asset.suffix == ".exe"
+    runtime.asset.parent.mkdir(parents=True)
+    runtime.asset.write_bytes(b"asset")
+    with pytest.raises(RuntimeError, match="Incomplete"):
+        runtime.link_asset()
+    dll = runtime.asset.with_name("mujoco.dll")
+    dll.write_bytes(b"version1")
+    runtime.link_asset()
+    runtime.publish()
+    assert not runtime.link.is_symlink() and runtime.link.read_bytes() == b"asset"
+    assert runtime.reusable()
+    dll.write_bytes(b"version2")
+    assert not runtime.reusable()
+    runtime.link_asset()
+    assert runtime.link.with_name(dll.name).read_bytes() == b"version2"
+    inst.args.headless = True
+    assert NativeRuntime(workspace, inst).directory != runtime.directory
+    for name in ("VCToolsVersion", "VSCMD_ARG_TGT_ARCH", "VCPKG_DEFAULT_TRIPLET"):
+        assert windows_identity({name: "a"}) != windows_identity({name: "b"})
+
+
 def test_windows_requires_explicit_vcpkg(workspace, monkeypatch):
     import standalone_windows as windows
 
@@ -1015,7 +1044,7 @@ def test_shared_runtime_reuse_and_isolation(workspace, monkeypatch):
     install("fr5", "--headless")
     assert builds == ["nova5", "fr5"]
     assert cli.Installer(cli.arguments(["run", "stop", *args])).work == nova.work
-    with pytest.raises(ValueError, match="standalone POSIX"):
+    with pytest.raises(ValueError, match="standalone "):
         cli.Installer(cli.arguments(["install", *args, "--ros2", "jazzy"]))
 
 

@@ -129,7 +129,22 @@ robot=nova5
 
 更新が失敗した場合は旧環境が残ります。旧環境で起動するには Robot Arm 側も対応するリビジョンに戻してください。既存の環境を自動削除しないため、空き容量を確保してください。ROS 2 構成で固定バージョンが変わった場合は別の `--work-dir` を使用します。
 
-## 単体構成の共通基盤を試す（Linux / macOS）
+## Windows PowerShell での共有
+
+単体構成と同じ x64 Developer PowerShell と vcpkg を用意し、MSBuild のパス長を抑えるためドライブ直下などの短い専用パスを使います。
+
+```powershell
+$root = 'C:\hs'
+.\install.ps1 --shared-root $root --robot nova5 --headless
+.\install.ps1 --shared-root $root --robot fr5 --headless
+.\test.ps1 --shared-root $root --robot fr5 --smoke
+.\run.ps1 --shared-root $root --robot nova5 start
+.\run.ps1 --shared-root $root --robot nova5 stop
+```
+
+MSVC、SDK、アーキテクチャ、vcpkg の構成が変わると別の基盤を選択します。管理者権限が必要なリンクを使わず、実行ファイルと DLL を各機種のビルド先へまとめてコピーします。ログは `common/<id>/recipes/<robot>-joint-trajectory-control/logs/` にあります。共有先のファイルロック中や起動中は更新できません。停止して再試行してください。共有先の削除オプションは Windows 対象外です。
+
+## 単体構成の共通基盤を試す（Linux / macOS / Windows）
 
 停止後、専用の空ディレクトリを共有先として指定します。通常の機種別作業先からの自動移行は行いません。
 
@@ -144,6 +159,6 @@ root="$HOME/hako-shared"
 ```
 
 - `common/<id>/` が Business Pack の作業先です。Foundation、Python とネイティブ実行ファイルを共有します。互換性のある実行ファイルがあれば `[REUSE] Runtime` を表示します。viewer の有無やソース変更で実行ファイルは分かれます。実行時にも必要なので common は削除できません。
-- `robots/<robot>/<id>/` に構築記録を置き、機種ごとの Recipe およびモデルへのリンクを作ります。ログは `recipe/logs/` で確認できます。共有先は移動せず、同時に複数機種を起動しないでください。
-- `--shared-root` は ROS 2、Windows、`--inherit-env`、`--work-dir`、`--clean` と併用できません。全工程の再実行には `--force` を使います。
+- `robots/<robot>/<id>/` に構築記録を置き、Linux / macOS では機種ごとの Recipe およびモデルへのリンクを作ります。ログは `recipe/logs/` で確認できます。共有先は移動せず、同時に複数機種を起動しないでください。
+- `--shared-root` は ROS 2、`--inherit-env`、`--work-dir`、`--clean` と併用できません。全工程の再実行には `--force` を使います。
 - `--robot` の代わりに `--all` を指定すると順番に構築します。`--list` は構築記録の有無を表示します。動作確認には機種を指定して `--doctor` を使います。どちらも共有先の指定を省略すると機種ごとの既定の作業先を使います。

@@ -772,7 +772,8 @@ def build(
     build_dir = workspace.recipe_root / "build"
     shared = os.environ.get("HAKO_ARM_SHARED_BUILD")
     if shared:
-        if not re.fullmatch("[a-f0-9]{64}", shared):
+        length = 24 if platform.system() == "Windows" else 64
+        if not re.fullmatch(rf"[a-f0-9]{{{length}}}", shared):
             raise RecipeError("Invalid shared build identifier")
         build_dir = workspace.work_root / "runtime" / shared
     configure_command = [
@@ -796,7 +797,7 @@ def build(
         # their base directory; keep that base short so Recipe build paths
         # stay under the 260-character MAX_PATH.
         configure_command.append(
-            f"-DFETCHCONTENT_BASE_DIR={workspace.work_root / 'fc' / ROBOT_ID}"
+            f"-DFETCHCONTENT_BASE_DIR={workspace.work_root / 'fc' / (shared or ROBOT_ID)}"
         )
     env = environment(foundation, workspace)
     if run(configure_command, cwd=arm_root(), env=env) != 0:
