@@ -11,6 +11,7 @@ import shlex
 import subprocess
 import sys
 import time
+import tempfile
 from pathlib import Path
 
 TOOLS_DIR = Path(__file__).resolve().parents[2]
@@ -1016,6 +1017,44 @@ def motion_probe(foundation, workspace) -> list[str]:
     ]
 
 
+def gamepad_smoke() -> int:
+    foundation, workspace = workspace_and_foundation()
+    env = environment(foundation, workspace)
+    launcher = json.loads((workspace.recipe_config / "launcher.json").read_text())
+    assets = {item["name"]: item for item in launcher["assets"]}
+    controller = assets[f"{ROBOT_ID}-gamepad-controller"]
+    if "--no-viewer" not in assets[f"{ROBOT_ID}-plant"]["args"]:
+        raise RecipeError("Gamepad replay requires --headless")
+    joint = {"nova5": "joint1", "fr5": "j1_joint", "so101": "shoulder_pan"}[ROBOT_ID]
+    session_file(workspace).parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=session_file(workspace).parent) as tmp:
+        passed = Path(tmp) / "passed"
+        _, manifest, _, profile = controller["args"]
+        controller["args"] = [str(arm_root() / "tools/control/check_gamepad.py"),
+                              manifest, profile, joint, str(passed)]
+        temporary = write_json(Path(tmp) / "launcher.json", launcher)
+        start = launcher_command(foundation, workspace, "start")
+        start[start.index(str(workspace.recipe_config / "launcher.json"))] = str(temporary)
+        status = launcher_command(foundation, workspace, "status")
+        if run(start, env=env):
+            return 1
+        try:
+            for _ in range(60):
+                if passed.is_file() and state(status, env) == "RUNNING":
+                    print(f"[OK] DualSense Joy moved {joint} in both directions")
+                    return 0
+                time.sleep(0.5)
+            raise RecipeError(f"DualSense replay failed. Inspect {workspace.recipe_logs}")
+        finally:
+            result = run(launcher_command(foundation, workspace, "terminate"), env=env)
+            for _ in range(20):
+                if state(status, env) == "TERMINATED" and not result:
+                    break
+                time.sleep(0.25)
+            else:
+                raise RecipeError("Gamepad smoke launcher did not terminate")
+
+
 def smoke(verify_motion: bool = False) -> int:
     foundation, workspace = workspace_and_foundation()
     env = environment(foundation, workspace)
@@ -1214,7 +1253,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "start":
             return start()
         if args.command == "smoke":
-            return smoke(args.verify_motion)
+            return gamepad_smoke() if args.gamepad_controller else smoke(args.verify_motion)
         return control("status" if args.command == "status" else "terminate")
     except (HakoniwaComposerError, RecipeError, OSError, RuntimeError, ValueError) as error:
         print(f"error: {error}", file=sys.stderr)
