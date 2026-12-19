@@ -61,7 +61,7 @@ SO-101 では `--environment yes` で把持用のキューブと爪パッドも�
 
 同じ作業先で周辺環境や Viewer の有無を切り替えると、最後に構築した設定が使われます。両方を保持する場合も作業先を分けてください。
 
-ホスト用の `HAKONIWA_WORK_DIR` は機種・構成ごとに別の絶対パスを指定します。別端末でも同じ値を復元してください。ROS workspace は既定でその下の `ros2/` です。Docker-only では別に `HAKONIWA_DOCKER_ROOT` を使います。
+ホストでは install / run / test に同じ `--work-dir /absolute/path` を渡すと、機種・構成ごとに作業先を指定できます。既定では親シェルの `HAKONIWA_*` と `HAKO_*` を子プロセスに引き継ぎません。従来の環境変数を使う場合は各コマンドに `--inherit-env` を付けます。両方を指定すると `--work-dir` が優先されます。ROS 2 の構築には引き続き未設定の新しいシェルを使います。ROS workspace は既定でその下の `ros2/` です。Docker-only では別に `HAKONIWA_DOCKER_ROOT` を使います。
 
 インストールの記録は作業先の `standalone-versions.json` にあります。[依存の照合と再実行](standalone.md#生成先と再実行)と[起動できない場合の確認点](../operation/troubleshooting.md#動かないとき)を参照してください。手動構築の `work-host` はインストーラの既定の生成先とは異なります。
 

@@ -208,7 +208,7 @@ def test_install_stages_and_retry(workspace, robot, options, enabled, monkeypatc
             raise subprocess.CalledProcessError(2, cmd)
 
     monkeypatch.setattr(cli.Installer, "run", run)
-    args = ["install", "--robot", robot, "--headless", "--non-interactive", *options]
+    args = ["install", "--inherit-env", "--robot", robot, "--headless", "--non-interactive", *options]
     assert cli.main(args) == 1
     assert "Forge model" in capsys.readouterr().err
     assert len(commands) == 7
@@ -402,6 +402,7 @@ def test_incompatible_siblings_are_protected(pinned_workspace, name, monkeypatch
     if name == cli.RUNTIME:
         assert git(sibling, "branch", "--show-current") == "development"
         monkeypatch.setenv("HAKONIWA_ROBOT_RUNTIME_ROOT", str(sibling))
+        installer.args.inherit_env = True
         with pytest.raises(
             RuntimeError,
             match=f"fr5: {name}: expected {pin}, got {before}.*HAKONIWA_ROBOT_RUNTIME_ROOT",
@@ -413,8 +414,9 @@ def test_invalid_or_missing_override_is_never_created(pinned_workspace, monkeypa
     installer, upstream, pin = pinned_workspace
     path = upstream.parent / "explicit"
     monkeypatch.setenv("HAKONIWA_COMPOSER", str(path))
+    installer.args.inherit_env = True
     with pytest.raises(RuntimeError, match="HAKONIWA_COMPOSER"):
-        installer.prepare_sources()
+        cli.Installer(installer.args).prepare_sources()
     assert not path.exists()
 
 
@@ -700,3 +702,18 @@ def test_start_failure_does_not_terminate_existing_session(workspace, monkeypatc
     assert cli.main(args) == 1
     assert calls == ["doctor", "start"]
     assert "./run.sh --robot so101 status" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("args", [["install"], ["run", "start"], ["test", "--smoke"]])
+def test_environment_isolation(workspace, monkeypatch, capsys, args):
+    for key in ("HAKONIWA_COMPOSER", "HAKONIWA_WORKSPACE_ROOT", "HAKO_TEST", "HAKONIWA_ROS2_WS"):
+        monkeypatch.setenv(key, "stale-value")
+    inst = cli.Installer(cli.arguments([*args, "--robot", "fr5", "--ros2", "jazzy"]))
+    assert inst.work == workspace.parent / "work-ros2/fr5"
+    assert inst.ros.workspace == inst.work / "ros2"
+    assert "stale-value" not in inst.env.values()
+    warning = capsys.readouterr().err
+    assert "HAKONIWA_COMPOSER" in warning and "stale-value" not in warning
+    custom = cli.Installer(cli.arguments([*args, "--inherit-env", "--work-dir", "my work"]))
+    assert custom.work == workspace.parent / "my work"
+    assert custom.env["HAKONIWA_COMPOSER"] == "stale-value"

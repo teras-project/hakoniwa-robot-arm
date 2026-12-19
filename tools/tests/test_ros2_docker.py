@@ -53,6 +53,7 @@ def test_arm_build_and_smoke(docker, robot, monkeypatch):
         *args,
         "--ros2",
         "jazzy",
+        "--inherit-env",
         "--headless",
         "--non-interactive",
     ]
@@ -74,6 +75,7 @@ def test_arm_build_and_smoke(docker, robot, monkeypatch):
         *args,
         "--ros2",
         "jazzy",
+        "--inherit-env",
         "--smoke",
     ]
     assert test[-6:] == ["start", "--attach", "container-id", "rm", "-f", "container-id"]

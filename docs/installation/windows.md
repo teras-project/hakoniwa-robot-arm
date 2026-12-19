@@ -55,7 +55,7 @@ $robot = 'nova5'  # nova5 / fr5 / so101
 
 各コマンドは `$LASTEXITCODE` が 0 なら成功です。失敗したらその段階で止めて、表示された原因を修正してから同じコマンドを再実行します。機種を変える場合は `$robot` の設定から繰り返します。試験は同じホスト上で1機種ずつ実行してください。
 
-`--check` ではツールや vcpkg のヘッダをオフラインで確認します。構築時に vcpkg を機種別の Foundation に登録し、3機種とも共有 Core と callback DLL を使用します。ビルド構成は Release です。実行ファイルのインポートと、同じディレクトリの `mujoco.dll` のバージョンを確認します。既定の生成先は `..\work-standalone\<robot>` です。`HAKONIWA_WORK_DIR` を変更する場合は機種ごとに空の別ディレクトリを用意します。
+`--check` ではツールや vcpkg のヘッダをオフラインで確認します。構築時に vcpkg を機種別の Foundation に登録し、3機種とも共有 Core と callback DLL を使用します。ビルド構成は Release です。実行ファイルのインポートと、同じディレクトリの `mujoco.dll` のバージョンを確認します。既定の生成先は `..\work-standalone\<robot>` です。各コマンドの `--work-dir`（従来の環境変数を使う場合は `--inherit-env` と `HAKONIWA_WORK_DIR`）で変更する場合は機種ごとに空の別ディレクトリを用意します。
 
 `observed motion` に6関節が並び、最後に `Launcher TERMINATED` と表示されることを確認します。モデルの準備、動作の判定、依存の固定と更新については [共通の手順](standalone.md) を参照してください。
 
