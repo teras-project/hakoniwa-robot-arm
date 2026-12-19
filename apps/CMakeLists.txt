@@ -140,7 +140,9 @@ if(HAKO_ARM_ENABLE_DOBOT)
     endif()
     target_link_libraries(robot-arm-dobot-asset PRIVATE hako-robot-arm-manifest-factory
         mujoco-common ${HAKO_LIBMUJOCO} hakoniwa_pdu_rpc::rpc)
-    set_target_properties(robot-arm-dobot-asset PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+    set_target_properties(robot-arm-dobot-asset PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+        RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/bin")
     if(WIN32)
         add_custom_command(TARGET robot-arm-dobot-asset POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E copy_if_different

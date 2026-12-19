@@ -83,6 +83,14 @@ class Desktop(RosInstaller):
     def build(self):
         self.installer.inside("ROS TCP doctor", ROOT / "tools/recipe/ros2_tcp.py", "doctor",
                               "--robot", self.robot)
+        self.export_inputs()
+        if self.dobot:
+            self.build_native(self.work / "dobot-types", self.work / "dobot-services",
+                              self.sources / "hakoniwa-pdu-registry")
+        validate_install(self, require_headless=False)
+        self.image_record.write_text(self.image)
+
+    def export_inputs(self):
         self.installer.stage = "Jazzy overlay"
         with self.container(build=True) as name:
             docker("exec", name, "python3", "/arm/tools/desktop_build.py", self.robot)
@@ -91,11 +99,6 @@ class Desktop(RosInstaller):
             if self.dobot:
                 for directory in ("dobot-types", "dobot-services"):
                     docker("cp", f"{name}:/work/{directory}", self.work)
-        if self.dobot:
-            self.build_native(self.work / "dobot-types", self.work / "dobot-services",
-                              self.sources / "hakoniwa-pdu-registry")
-        validate_install(self, require_headless=False)
-        self.image_record.write_text(self.image)
 
     def motion(self):
         overlays = ["/work/ros2/activate.bash"]
@@ -137,7 +140,12 @@ def operate(inst, action):
         inst.ensure_stopped()
     ros.check_desktop(action == "install")
     if action == "install":
-        standalone.check_host()
+        if inst.windows:
+            import standalone_windows
+
+            inst.vcpkg = standalone_windows.check_host(inst.work)
+        else:
+            standalone.check_host()
         inst.prepare_sources()
         inst.install()
         return
@@ -174,8 +182,8 @@ def main():
     selected = parser.parse_args()
     if selected.headless and selected.action != "install":
         parser.error("--headless is an installation option")
-    if platform.system() not in ("Darwin", "Linux"):
-        parser.error("Use Apple Silicon macOS or Ubuntu with Linux containers")
+    if platform.system() not in ("Darwin", "Linux", "Windows"):
+        parser.error("Use Apple Silicon macOS, Windows x64 or Ubuntu with Linux containers")
     root = ROOT.parent / "work-desktop" / selected.robot
     command = {"install": ["install", "--non-interactive"], "test": ["test", "--smoke"],
                "control": ["test", "--smoke"]}.get(selected.action, ["run", selected.action])

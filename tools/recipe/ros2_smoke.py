@@ -29,6 +29,7 @@ def validate_install(ros, *, require_headless=True):
     plant = by_name.get(f"{ros.robot}-plant", {})
     bridge = by_name.get(f"{ros.robot}-ros2-tcp-bridge", {})
     target = "robot-arm-dobot-asset" if ros.dobot else "robot-arm-hakoniwa-asset"
+    suffix = ".exe" if sys.platform == "win32" else ""
     tcp = ros.recipe / "config/ros2-tcp"
     manifests = [
         ["--manifest", str(ros.recipe / "config" / name)]
@@ -36,10 +37,10 @@ def validate_install(ros, *, require_headless=True):
     ]
     if (
         len(assets) != 2
-        or plant.get("command") != str(ros.recipe / "build/bin" / target)
+        or plant.get("command") != str(ros.recipe / "build/bin" / (target + suffix))
         or plant.get("args", [])[:2] not in manifests
         or (require_headless and "--no-viewer" not in plant["args"])
-        or bridge.get("command") != str(ros.work / "foundation/install/bin/hakoniwa-pdu-web-bridge")
+        or bridge.get("command") != str(ros.work / ("foundation/install/bin/hakoniwa-pdu-web-bridge" + suffix))
         or bridge.get("args", [])[:2] != ["--config-root", str(tcp)]
     ):
         if require_headless:

@@ -6,6 +6,7 @@ import platform
 import shlex
 import subprocess
 import tempfile
+import sys
 from pathlib import Path
 
 from recipe import ros2_workspace
@@ -270,12 +271,21 @@ class RosInstaller:
         run = self.installer.run
         build = self.work / "dobot-rpc-build"
         prefix = self.work / "dobot-rpc-native"
+        windows = sys.platform == "win32"
+        config = ["--config", "Release"] if windows else []
+        generator = []
+        if windows:
+            import standalone_windows
+
+            generator = ["-G", standalone_windows.toolchain()[0], "-A", "x64",
+                         f"-DFETCHCONTENT_BASE_DIR={self.work / 'fc/rpc'}"]
         run(
             "cmake",
             "-S",
             self.sources / "hakoniwa-pdu-rpc",
             "-B",
             build,
+            *generator,
             f"-DHAKO_PDU_ENDPOINT_PREFIX={self.work / 'foundation/install'}",
             f"-DHAKONIWA_PDU_REGISTRY_DIR={registry}",
             f"-DCMAKE_INSTALL_PREFIX={prefix}",
@@ -283,8 +293,8 @@ class RosInstaller:
             "-DHAKO_PDU_RPC_BUILD_TESTS=OFF",
             "-DHAKO_PDU_RPC_BUILD_EXAMPLES=OFF",
         )
-        run("cmake", "--build", build)
-        run("cmake", "--install", build)
+        run("cmake", "--build", build, *config)
+        run("cmake", "--install", build, *config)
         asset = self.recipe / "build"
         run(
             "cmake",
@@ -296,14 +306,18 @@ class RosInstaller:
             f"-DHAKO_DOBOT_PDU_DIR={types}",
             f"-Dhakoniwa_pdu_rpc_DIR={prefix / 'lib/cmake/hakoniwa_pdu_rpc'}",
         )
-        run("cmake", "--build", asset, "--target", "robot-arm-dobot-asset")
+        run("cmake", "--build", asset, "--target", "robot-arm-dobot-asset", *config)
+        binary = asset / "bin/robot-arm-dobot-asset"
+        if windows:
+            binary = binary.with_suffix(".exe")
+            standalone_windows.mujoco_version(binary, run)
         run(
-            PYTHON,
+            sys.executable if windows else PYTHON,
             self.root / "tools/dobot/adapt_launcher.py",
             "--launcher",
             self.recipe / "config/launcher.json",
             "--binary",
-            asset / "bin/robot-arm-dobot-asset",
+            binary,
             "--services",
             services / "rpc/rpc-server-services.json",
             "--endpoint",
