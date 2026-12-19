@@ -1026,10 +1026,15 @@ def test_shared_runtime_reuse_and_isolation(workspace, monkeypatch):
     assert cli.main([*cleanup, "--clean-cache"]) == 0
     assert not obj.exists() and fr.python.is_file()
     assert (nova.report.parent / "recipe/build/bin/robot-arm-hakoniwa-asset").is_file()
-    write_json(fr.session, {"state": "RUNNING"})
+    write_json(fr.session, {})
+    launcher_log = fr.session.with_suffix(".json.log")
+    launcher_log.write_text("diagnostics")
+    state = "RUNNING"
+    monkeypatch.setattr(cli.Installer, "session_command",
+                        lambda *a, **kw: json.dumps({"state": state}))
     assert cli.main([*cleanup, "--clean-common"]) == 1
     assert nova.report.exists() and fr.python.exists()
-    write_json(fr.session, {"state": "TERMINATED"})
+    state = "TERMINATED"
     assert cli.main([*cleanup, "--clean-common"]) == 0
     assert not nova.report.exists() and not fr.report.exists() and not fr.python.exists()
     install("fr5")
@@ -1048,6 +1053,7 @@ def test_shared_runtime_reuse_and_isolation(workspace, monkeypatch):
     assert cli.main([*cleanup, "--clean-all"]) == 0
     assert checkout.exists() and model.read_text() == "manual edit"
     assert edited.read_text() == "custom"
+    assert launcher_log.read_text() == "diagnostics"
     assert not nova.report.exists() and not fr.pointer.exists()
     install("nova5")
     assert builds[-1] == "nova5"

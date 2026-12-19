@@ -53,7 +53,7 @@ def cache_files(directory):
                 yield checked(path)
 
 
-def generation_plan(root, work, scope, robots):
+def generation_plan(root, work, scope, robots, ensure_stopped):
     marker = work / MARKER
     data = read(marker)
     models = data.get("models")
@@ -71,12 +71,13 @@ def generation_plan(root, work, scope, robots):
         directory = checked(base / work.name)
         recipe = checked(work / "recipes" / f"{robot}-joint-trajectory-control")
         session = checked(recipe / "runtime/launcher-session.json")
-        if session.exists() and read(session).get("state") != "TERMINATED":
-            raise RuntimeError(f"Stop {robot} before cleaning {work}")
+
         if robot not in models:
             if directory.exists() or recipe.exists():
                 raise ValueError(f"Unregistered robot in {work}: {robot}")
             continue
+        if session.exists():
+            ensure_stopped(robot, work.name)
         report = checked(directory / "standalone-versions.json")
         if report.exists() and read(report).get("robot") != robot:
             raise ValueError(f"Mismatched installation: {report}")
@@ -86,7 +87,7 @@ def generation_plan(root, work, scope, robots):
         records.extend([report, checked(directory / "install-state.json"), session])
         outputs.append(checked(recipe / "build"))
         if scope == "all":
-            outputs.extend([checked(recipe / "config"), checked(recipe / "runtime")])
+            outputs.append(checked(recipe / "config"))
             model = checked(work / "model-forge" / robot)
             generated = [checked(model / name) for name in ("install", "build")]
             if files(*generated) == models[robot]:
@@ -126,7 +127,7 @@ def reject_nested_mounts(root):
                     raise ValueError(f"Mount in shared workspace: {path / name}")
 
 
-def cleanup(args, robots):
+def cleanup(args, robots, ensure_stopped):
     root = checked(args.shared_root.expanduser().absolute())
     common = checked(root / "common")
     if not checked(root / ".installer.lock").is_file() or not common.is_dir():
@@ -142,7 +143,7 @@ def cleanup(args, robots):
         for work in generations:
             if not (work / MARKER).is_file():
                 raise ValueError(f"Unregistered generation, reinstall before cleanup: {work}")
-            paths.extend(generation_plan(root, work, args.cleanup, robots))
+            paths.extend(generation_plan(root, work, args.cleanup, robots, ensure_stopped))
         for path in paths:
             if path.is_dir() and not path.is_symlink():
                 for repo in path.rglob(".git"):

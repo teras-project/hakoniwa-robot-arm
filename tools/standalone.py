@@ -770,10 +770,14 @@ def main(argv=None):
     if getattr(args, "cleanup", None):
         from shared_cleanup import cleanup
 
+        def ensure_stopped(robot, generation):
+            selected = argparse.Namespace(**{**vars(args), "robot": robot})
+            Installer(selected, generation=generation).ensure_stopped()
+
         try:
-            cleanup(args, ROBOTS)
+            cleanup(args, ROBOTS, ensure_stopped)
             return 0
-        except (OSError, ValueError, RuntimeError) as exc:
+        except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as exc:
             print(f"error: cleanup: {exc}", file=sys.stderr)
             return 1
     if getattr(args, "list", False):
