@@ -359,6 +359,7 @@ def materialize_role_profiles(*, ros2_tcp: bool) -> list[Path]:
         f'[[ -n "${{{name}:-}}" ]] || {_shell_export(name, os.environ[name])}'
         for name in (
             "HAKONIWA_COMPOSER",
+            "HAKONIWA_FOUNDATION_SOURCE_ROOT",
             "HAKONIWA_MUJOCO_ROBOTS_ROOT",
             "HAKONIWA_MBODY_REGISTRY_ROOT",
             "HAKONIWA_ROBOT_RUNTIME_ROOT",

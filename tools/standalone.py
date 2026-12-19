@@ -249,8 +249,6 @@ class Installer:
         )
 
     def select_root(self, name, override, expected):
-        # Business Pack resolves all Foundation components beside its own
-        # checkout. Move the group together if a sibling is already in use.
         configured = self.env.get(override)
         if name == COMPOSER and not configured:
             override = "HAKONIWA_BUSINESS_PACK_ROOT"
@@ -322,18 +320,32 @@ class Installer:
     def prepare_foundation(self, pins, composer):
         self.foundation = pins["foundation"]
         self.check_receipts(required=self.args.action != "install")
-        group = {COMPOSER: pins[COMPOSER], **self.foundation}
         override = composer["root"]["override_env"]
-        self.composer = self.select_root(COMPOSER, override, group)
+        self.composer = self.select_root(COMPOSER, override, {COMPOSER: pins[COMPOSER]})
         self.env[override] = str(self.composer)
         self.checkout(COMPOSER, self.composer, composer["source"]["url"], pins[COMPOSER])
 
+        key = "HAKONIWA_FOUNDATION_SOURCE_ROOT"
+        root = self.composer.parent
+        if key in self.env:
+            root = Path(self.env[key])
+            if not root.is_absolute() or not root.is_dir():
+                raise RuntimeError(f"{key} must be an existing absolute directory")
+            root = root.resolve()
+        else:
+            isolated = self.work / "sources" / self.args.robot
+            if any((isolated / name).exists() or
+                   ((root / name).exists() and checkout_revision(root / name) != pin)
+                   for name, pin in self.foundation.items()):
+                root = isolated
+        self.env[key] = str(root)
         catalog = json.loads((self.composer / "catalog/foundation-components.json").read_text())
         for name, pin in self.foundation.items():
             component = catalog["components"][name]
-            path = (self.composer / component["source"]).resolve()
-            if path != self.composer.parent / name:
-                self.mismatch(name, self.composer.parent / name, path)
+            path = root / name
+            if (Path(component["source"]) != Path("..") / name or
+                    path.is_symlink() or path.resolve() != path):
+                raise RuntimeError(f"Unexpected Foundation source for {name} at {path}")
             self.checkout(name, path, component["repository"], pin)
 
     def prepare_recipes(self, shared, runtime):

@@ -13,6 +13,25 @@
 
 Foundation の4部品は Nova5・FR5・SO-101 の `*-joint-trajectory-control.yaml` の `foundation_requirements.<部品>.source.revision` にも同じ SHA を指定します。週次更新では JSON と3つの Recipe を一緒に更新します。手動で版を試す際も4ファイルを揃えてください。インストーラは取得前に不一致を検出し、Business Pack は導入記録と照合します。単独で Recipe を実行する場合は [#304](https://github.com/hakoniwalab/hakoniwa-business-pack/pull/304) を含む版を使用してください。手動の configure ではクリーンな兄弟 checkout が切り替わることがあるため、別の版も使用する場合は取得先を分けます。
 
+### Foundation の取得先と更新候補の照合
+
+インストーラは兄弟の Foundation に別の版や作業中の変更があると、Business Pack はそのまま利用し、Foundation 一式だけを作業先の `sources/<機種>` に分けます。取得先を指定する場合は既存ディレクトリの絶対パスを `HAKONIWA_FOUNDATION_SOURCE_ROOT` に設定し、`--inherit-env` を使います。指定先の既存 checkout も固定版と一致する必要があります。
+
+固定版の Business Pack で候補を照合するには、リポジトリ直下から次を実行します（Bash、Ruby、Python、Git が必要です）。`HAKONIWA_COMPOSER` には検証済みの Business Pack のパスを指定してください。
+
+```bash
+for arm in nova5 fr5 so101; do
+  python3 "${HAKONIWA_COMPOSER:?}/tools/recipe.py" outdated \
+    --recipe "recipes/$arm/$arm-joint-trajectory-control.yaml" \
+    --track foundation/hakoniwa-core-pro=main \
+    --track foundation/hakoniwa-pdu-endpoint=main \
+    --track foundation/hakoniwa-pdu-bridge-core=main \
+    --track foundation/hakoniwa-pdu-python=main || exit 1
+done
+```
+
+各機種の `current_sha` を `versions/standalone.json` と、`candidate_sha` を週次処理の候補と照合します。書き込み権限を持つ週次処理では外部コードを実行せず、GitHub API で SHA を取得します。
+
 旧版から更新するときは `HAKONIWA_ROBOT_RUNTIME_ROOT` の指定を確認してください。旧 SHA の checkout が作業先の `sources` に残っている場合は新しい作業先を指定します。
 
 ### 上流の最新版を試す
