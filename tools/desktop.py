@@ -110,20 +110,16 @@ class Desktop(RosInstaller):
             overlays.extend(["/work/dobot-ros/install/setup.bash", "/work/dobot-types/activate.bash",
                              "/work/dobot-apps/install/setup.bash"])
         shell = "".join(f"source {path} || exit 1\n" for path in overlays)
-        stopped = threading.Event()
         with self.container() as name:
-            try:
-                for port in ([54001, 54020] if self.dobot else [54001]):
-                    ready = threading.Event()
-                    threading.Thread(target=forward, args=(name, port, ready, stopped), daemon=True).start()
-                    if not ready.wait(15):
-                        raise RuntimeError(f"Failed to start loopback relay for {port}")
-                reference = self.isolation_reference(name)
-                shell += "export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST\n"
-                docker("exec", "--env", f"HAKO_PARENT_NETNS={reference}", name, "bash", "-c",
-                       shell + f"exec python /arm/tools/control/ros2_motion.py {self.robot}", timeout=180)
-            finally:
-                stopped.set()
+            for port in ([54001, 54020] if self.dobot else [54001]):
+                ready = threading.Event()
+                threading.Thread(target=forward, args=(name, port, ready), daemon=True).start()
+                if not ready.wait(15):
+                    raise RuntimeError(f"Failed to start loopback relay for {port}")
+            reference = self.isolation_reference(name)
+            shell += "export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST\n"
+            docker("exec", "--env", f"HAKO_PARENT_NETNS={reference}", name, "bash", "-c",
+                   shell + f"exec python /arm/tools/control/ros2_motion.py {self.robot}", timeout=180)
 
 
 def expect_state(inst, wanted):
