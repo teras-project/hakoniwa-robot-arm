@@ -204,20 +204,34 @@ class Installer:
                 raise ValueError(f"Redirected robot directory: {self.base}")
         self.pointer = self.base / "active-install.json"
         self.work = self.base
-        if not args.ros2:
-            if generation is None and self.pointer.is_file():
-                generation = json.loads(self.pointer.read_text())["generation"]
-            if self.shared and generation is None:
-                from shared_install import group
+        if args.ros2:
+            # The same relative link selects the CLI workspace and the shell profiles.
+            self.pointer = self.base / "active-profiles"
+            if self.pointer.is_symlink():
+                link = self.pointer.readlink().as_posix()
+                if link != "profiles":
+                    match = re.fullmatch(r"generations/([0-9a-f]{24})/profiles", link)
+                    if not match:
+                        raise ValueError(f"Invalid ROS profile link: {self.pointer}")
+                    if generation is None:
+                        generation = match.group(1)
+            elif self.pointer.exists():
+                raise ValueError(f"Unexpected ROS profile path: {self.pointer}")
+        elif generation is None and self.pointer.is_file():
+            generation = json.loads(self.pointer.read_text())["generation"]
+        if self.shared and generation is None:
+            from shared_install import group
 
-                generation = group(ROOT, self.env)
-            if generation is not None:
-                if not isinstance(generation, str) or not re.fullmatch("[0-9a-f]{24}", generation):
-                    raise ValueError(f"Invalid generation in {self.pointer}")
-                parent = self.shared / "common" if self.shared else self.base / "generations"
-                self.work = parent / generation
-                if self.work.resolve() != self.work:
-                    raise ValueError(f"Redirected generation directory: {self.work}")
+            generation = group(ROOT, self.env)
+        if generation is not None:
+            if not isinstance(generation, str) or not re.fullmatch("[0-9a-f]{24}", generation):
+                raise ValueError(f"Invalid generation in {self.pointer}")
+            parent = self.shared / "common" if self.shared else self.base / "generations"
+            self.work = parent / generation
+            if self.work.resolve() != self.work:
+                raise ValueError(f"Redirected generation directory: {self.work}")
+        if args.ros2 and (self.work / "profiles").resolve() != self.work / "profiles":
+            raise ValueError(f"Redirected ROS profiles: {self.work}")
         self.windows = platform.system() == "Windows"
         executable = "Scripts/python.exe" if self.windows else "bin/python"
         self.python = self.work / "foundation/install/python" / executable
@@ -248,6 +262,8 @@ class Installer:
             from install_ros2 import RosInstaller
 
             ws = self.env.get("HAKONIWA_ROS2_WS") or self.work / "ros2"
+            if generation and Path(ws).expanduser().resolve() != self.work / "ros2":
+                raise ValueError("Unset HAKONIWA_ROS2_WS to use the generation-owned ROS workspace.")
             self.ros = RosInstaller(self, ROOT, Path(ws).expanduser().resolve())
 
     def run(self, *cmd, capture=False, cwd=None):
@@ -340,7 +356,7 @@ class Installer:
             if not self.args.dry_run:
                 self.ensure_stopped()
             return Installer(self.args, generation=key)
-        if self.ros or not self.report.is_file():
+        if not self.report.is_file():
             return self
         from install_state import digest
 
@@ -350,6 +366,8 @@ class Installer:
         model, = self.load_yaml(ROOT / "sources/models" / self.args.robot / "source.yaml")
         wanted = {COMPOSER: pins[COMPOSER], **pins["foundation"], **pins["recipe"],
                   RUNTIME: pins["runtime"]["revision"]}
+        if self.ros:
+            wanted.update({f"ros2/{name}": pin for name, pin in self.ros.revisions().items()})
         actual = {name: spec["revision"] for name, spec in installed["repositories"].items()}
         source = {"url": model["repo"], "revision": model["revision"]}
         changes = [name for name in sorted(actual.keys() | wanted.keys())
@@ -358,7 +376,12 @@ class Installer:
             changes.append("model")
         if not changes:
             return self
-        key = digest([self.args.robot, pins, source])[:24]
+        identity = [self.args.robot, pins, source]
+        if self.ros:
+            if self.ros.workspace != self.work / "ros2":
+                raise ValueError("Unset HAKONIWA_ROS2_WS before updating. External workspace preserved.")
+            identity.extend([self.args.ros2, self.ros.revisions()])
+        key = digest(identity)[:24]
         target = Installer(self.args, generation=key)
         if target.work == self.work:
             raise RuntimeError(f"Inconsistent version report: {self.report}")
@@ -368,6 +391,23 @@ class Installer:
         return target
 
     def activate(self, target):
+        if self.ros:
+            from recipe.ros2_smoke import validate_install
+
+            self.ensure_stopped()
+            target.check_identity_file(target.report)
+            validate_install(target.ros, require_headless=False)
+            profiles = target.work / "profiles"
+            for role in ("bridge", "monitor", "control"):
+                script = profiles / f"activate-host-ros-{role}.bash"
+                if not script.is_file() or script.resolve() != script:
+                    raise RuntimeError(f"Missing or redirected profile: {script}")
+            with tempfile.TemporaryDirectory(dir=self.base) as tmp:
+                link = Path(tmp) / self.pointer.name
+                link.symlink_to(profiles.relative_to(self.base), target_is_directory=True)
+                link.replace(self.pointer)
+            print(f"[ACTIVE] {target.work}")
+            return
         if target is self and not self.shared:
             return
         self.ensure_stopped()
@@ -775,6 +815,27 @@ def main(argv=None):
 def run_one(args):
     changing = ((args.action == "install" and not (args.check or args.dry_run))
                 or args.action == "test" or getattr(args, "operation", None) == "start")
+    if args.ros2 and changing and sys.platform == "linux":
+        # A concurrent start must not choose the old generation during activation.
+        import fcntl
+        try:
+            initial = Installer(args)
+            base = initial.base
+            if args.action == "install" and not base.exists():
+                check_host()
+                initial.ros.check_host()
+                base.mkdir(parents=True, exist_ok=True)
+            if not base.is_dir():
+                return execute(args)
+            fd = os.open(base, os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return execute(args)
+            finally:
+                os.close(fd)
+        except (OSError, ValueError, RuntimeError, KeyError) as exc:
+            print(f"error: ROS workspace: {exc}", file=sys.stderr)
+            return 1
     if args.shared_root and changing:
         try:
             from shared_install import exclusive
@@ -817,8 +878,6 @@ def execute(args):
             else:
                 installer.inside("Motion smoke test", installer.cli, "smoke", "--verify-motion")
         else:
-            if args.update and installer.ros:
-                raise ValueError("--update requires standalone mode. Use a fresh --work-dir for ROS 2.")
             active = installer
             if not args.check:
                 installer = active.update_target()

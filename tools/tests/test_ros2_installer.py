@@ -148,6 +148,7 @@ def test_interrupted_install_can_retry_but_rejects_another_configuration(host, m
 
     monkeypatch.setattr(standalone.Installer, "prepare_sources", prepare_sources)
     monkeypatch.setattr(standalone.Installer, "install", install)
+    monkeypatch.setattr(standalone.Installer, "activate", lambda self, target: None)
     assert standalone.main(command) == 1
     assert "interrupted during Dobot colcon" in capsys.readouterr().err
     assert not (work / "ros2/ros-workspace.json").exists()
@@ -301,3 +302,72 @@ def test_jazzy_smoke_rejects_standalone_or_old_ros_sources(host):
     inst.sources["ros2/hakoniwa-pdu-ros"] = (host, "url", "pin")
     with pytest.raises(RuntimeError, match="ros2/hakoniwa-pdu-ros"):
         inst.check_previous_install()
+
+
+@pytest.mark.parametrize("distro", ["humble", "jazzy"])
+def test_ros_generation_validation_retry_and_downgrade(host, monkeypatch, distro):
+    root = standalone.ROOT
+    pins = {"foundation": {}, "recipe": {}, standalone.COMPOSER: "pack",
+            "runtime": {"revision": "native"}}
+    (root / "versions").mkdir(parents=True)
+    (root / "versions/standalone.json").write_text(json.dumps(pins))
+    model = {"repo": "url", "revision": "model"}
+    monkeypatch.setattr(standalone.Installer, "load_yaml", lambda *a: [model])
+    monkeypatch.setattr("recipe.ros2_smoke.validate_install", lambda *a, **kw: None)
+    active = installer("nova5", distro)
+    sources = install_ros2.ros2_workspace.SOURCES
+    name = "hakoniwa-pdu-ros"
+    original = sources[name]
+
+    def complete(inst):
+        inst.ros.reserve_work_dir()
+        revisions = {standalone.COMPOSER: "pack", standalone.RUNTIME: "native"}
+        revisions.update({f"ros2/{k}": v for k, v in inst.ros.revisions().items()})
+        inst.report.write_text(json.dumps({
+            "robot": "nova5", "ros2": distro, "model_source": {"url": "url", "revision": "model"},
+            "repositories": {k: {"revision": v} for k, v in revisions.items()},
+        }))
+        profiles = inst.work / "profiles"
+        profiles.mkdir(exist_ok=True)
+        for role in ("bridge", "control", "monitor"):
+            (profiles / f"activate-host-ros-{role}.bash").write_text(str(inst.work))
+
+    complete(active)
+    assert active.update_target() is active
+    active.activate(active)
+    monkeypatch.setitem(sources, name, "new")
+    active.session.parent.mkdir(parents=True)
+    active.session.touch()
+    monkeypatch.setattr(active, "session_command", lambda *a, **kw: '{"state":"RUNNING"}')
+    with pytest.raises(RuntimeError, match="Stop"):
+        active.update_target()
+    active.session.unlink()
+    monkeypatch.setenv("HAKONIWA_ROS2_WS", str(host / "external"))
+    external = standalone.Installer(standalone.arguments(
+        ["install", "--ros2", distro, "--inherit-env", "--update"]
+    ))
+    with pytest.raises(ValueError, match="External workspace preserved"):
+        external.update_target()
+    assert not (host / "external").exists()
+    target = active.update_target()
+    assert target.work.parent == active.base / "generations"
+    assert target.ros.workspace == target.work / "ros2"
+    complete(target)
+    with monkeypatch.context() as patch:
+        patch.setattr("recipe.ros2_smoke.validate_install", Mock(side_effect=ValueError("incomplete")))
+        with pytest.raises(ValueError, match="incomplete"):
+            active.activate(target)
+    assert installer("nova5", distro).work == active.work
+    assert active.update_target().work == target.work
+    active.activate(target)
+    assert (active.pointer / "activate-host-ros-bridge.bash").read_text() == str(target.work)
+    for command in (["install"], ["run", "start"], ["test", "--smoke"]):
+        selected = standalone.Installer(standalone.arguments([*command, "--ros2", distro]))
+        assert selected.work == target.work and selected.ros.workspace == target.ros.workspace
+    monkeypatch.setitem(sources, name, original)
+    downgrade = installer("nova5", distro).update_target()
+    assert downgrade.work != target.work
+    complete(downgrade)
+    target.activate(downgrade)
+    assert installer("nova5", distro).work == downgrade.work
+    assert target.report.is_file() and active.report.is_file()

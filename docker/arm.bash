@@ -44,7 +44,7 @@ opts=(--rm --pull never --init --ipc=private --user "$(id -u):$(id -g)" --cap-dr
 # Start outside the image's ROS setup. Only the installer's ROS subprocesses
 # source the Jazzy overlays. Do not forward host ROS or Foundation variables.
 environment=(-i PATH=/usr/bin:/bin HOME=/tmp LANG=C.UTF-8 PYTHONDONTWRITEBYTECODE=1
-    HAKONIWA_WORK_DIR="$work" HAKONIWA_ROS2_WS="$work/ros2")
+    HAKONIWA_WORK_DIR="$work")
 args=(--robot "$robot" --ros2 jazzy --inherit-env)
 case $action in
     check)
@@ -66,14 +66,26 @@ case $action in
             echo "Run docker/arm.bash install --robot $robot first." >&2
             exit 1
         fi
-        recipe=work/recipes/$robot-joint-trajectory-control
+        active=work
+        if [[ -L "$slot/work/active-profiles" ]]; then
+            link=$(readlink "$slot/work/active-profiles")
+            if [[ $link =~ ^generations/[0-9a-f]{24}/profiles$ ]]; then
+                active=work/${link%/profiles}
+                [[ $(realpath "$slot/$active") == "$slot/$active" ]] || exit 1
+            elif [[ $link != profiles ]]; then
+                echo "Invalid active ROS profile link" >&2
+                exit 1
+            fi
+        fi
+        work=/workspace/$active
+        recipe=$active/recipes/$robot-joint-trajectory-control
         # The read-only workspace needs existing targets for nested mounts.
-        mkdir -p "$slot/$recipe"/{runtime,logs} "$slot/work/foundation/runtime/mmap"
+        mkdir -p "$slot/$recipe"/{runtime,logs} "$slot/$active/foundation/runtime/mmap"
         logs=$(mktemp -d "$slot/ros2-test-XXXXXXXX")
         echo "ROS 2 test logs on host: $logs"
         # Workspace doctor refreshes Foundation's activation scripts and Python bootstrap.
         opts+=(--network none --read-only --mount "type=bind,src=$slot,dst=/workspace,readonly"
-            --mount "type=bind,src=$slot/work/foundation,dst=$work/foundation"
+            --mount "type=bind,src=$slot/$active/foundation,dst=$work/foundation"
             --tmpfs /tmp:mode=1777 --tmpfs /run:mode=1777
             --tmpfs "/workspace/$recipe/runtime:mode=1777"
             --tmpfs "$work/foundation/runtime/mmap:mode=1777"

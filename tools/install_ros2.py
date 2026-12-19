@@ -88,7 +88,7 @@ class RosInstaller:
         ws = ros2_workspace.resolve_workdir(self.workspace)
         # Never let colcon or the ROS venv write into native builds or source checkouts.
         reserved = (
-            *WORK_OUTPUTS, "sources", self.installer.ros_work_identity.name, self.installer.report.name,
+            *WORK_OUTPUTS, "sources", "generations", "active-profiles", self.installer.ros_work_identity.name, self.installer.report.name,
         )
         if self.work.is_relative_to(ws) or any(ws.is_relative_to(self.work / name) for name in reserved):
             raise ValueError("Select a separate generated directory for HAKONIWA_ROS2_WS.")
@@ -122,18 +122,21 @@ class RosInstaller:
                     pass
         self.installer.check_identity_file(marker)
 
-    def prepare_sources(self):
+    def revisions(self):
         # ROS uses its own core-free Endpoint, separate from the Foundation pin.
         names = ["hakoniwa-pdu-endpoint", "hakoniwa-pdu-ros"]
         if self.dobot:
             names.extend([DOBOT, "hakoniwa-pdu-rpc", "hakoniwa-pdu-registry"])
-        for name in names:
+        return {name: ros2_workspace.SOURCES[name] for name in names}
+
+    def prepare_sources(self):
+        for name, revision in self.revisions().items():
             org = "Dobot-Arm" if name == DOBOT else "hakoniwalab"
             self.installer.checkout(
                 f"ros2/{name}",
                 self.sources / name,
                 f"https://github.com/{org}/{name}.git",
-                ros2_workspace.SOURCES[name],
+                revision,
             )
 
     def ros_command(self, overlays, *command):
