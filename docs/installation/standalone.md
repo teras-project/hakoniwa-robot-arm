@@ -2,6 +2,29 @@
 
 Nova5 (`nova5`)、FR5 (`fr5`)、SO-101 (`so101`) から1機種を選び、ROS 2 なしで実行する環境を作ります。[コマンド一覧と各オプション](README.md)も参照してください。
 
+## DualSense で手動操作する
+
+Apple Silicon Mac と Ubuntu 24.04 native で Nova5、FR5、SO-101 に使えます。標準の作業先は `../work-gamepad/<robot>` です。自動デモは従来の `../work-standalone/<robot>` に残ります。作業先を明示して同じ場所を使う場合は、モードを切り替えるたびに停止してから install を実行します。
+
+```bash
+robot=nova5
+./install.sh --robot "$robot" --gamepad --headless --non-interactive
+./test.sh --robot "$robot" --gamepad --smoke
+# Viewer を使う場合
+./install.sh --robot "$robot" --gamepad
+./run.sh --robot "$robot" --gamepad start
+./run.sh --robot "$robot" --gamepad status
+./run.sh --robot "$robot" --gamepad stop
+# 自動デモに戻す
+./install.sh --robot "$robot"
+./run.sh --robot "$robot" start
+./run.sh --robot "$robot" stop
+```
+
+インストールと試験は実機不要です。起動前に DualSense を USB または Bluetooth で接続してください。認識されないときは他のパッドを外し、最初の機器として接続し直します。L1 を押して右スティックで第1・第2関節を操作します。R1 併用で第3・第4関節、△ 併用で左スティックが第5・第6関節（SO-101 は手首とグリッパー）を操作します。L1 を離すと目標の更新が止まります。終了は stop を実行します。
+
+CI は両 OS で疑似入力を Joy に変換し、最初の関節の正逆方向への変化を JointState で確認します。他の関節と操作の切り替えは単体テストで確認します。実際の USB・Bluetooth 接続と Viewer 操作は未検証です。WSL、Windows、Docker、ROS 2、Excavator は対象外です。
+
 ## 1. ホストを準備する
 
 通常のホスト端末で、利用する OS の準備を実行します。OS パッケージを導入するのはこの段階だけです。

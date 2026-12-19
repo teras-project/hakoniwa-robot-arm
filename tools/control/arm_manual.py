@@ -79,6 +79,7 @@ def parse_args(argv: list[str] | None = None):
     )
     parser.add_argument("manifest", type=Path)
     parser.add_argument("--device-profile", required=True, type=Path)
+    parser.add_argument("--check-device", action="store_true")
     parser.add_argument("--index", default=0, type=int)
     return parser.parse_args(argv)
 
@@ -107,7 +108,7 @@ def main(argv: list[str] | None = None) -> int:
     pygame.init()
     pygame.joystick.init()
     if pygame.joystick.get_count() <= args.index:
-        print(f"[ERROR] controller index {args.index} is not connected")
+        print(f"[ERROR] controller index {args.index} is not connected. Connect DualSense via USB or Bluetooth.")
         pygame.quit()
         return 1
     joystick = pygame.joystick.Joystick(args.index)
@@ -122,7 +123,7 @@ def main(argv: list[str] | None = None) -> int:
             button_count=joystick.get_numbuttons(),
         )
     except (KeyError, TypeError, ValueError, re.error) as error:
-        print(f"[ERROR] Connected controller does not match device profile: {error}")
+        print(f"[ERROR] Connected controller does not match device profile: {error}. Select DualSense as controller 0.")
         pygame.quit()
         return 2
 
@@ -131,6 +132,10 @@ def main(argv: list[str] | None = None) -> int:
         f"axes={joystick.get_numaxes()} buttons={joystick.get_numbuttons()}",
         flush=True,
     )
+
+    if args.check_device:
+        pygame.quit()
+        return 0
 
     manager = PduManager()
     manager.initialize(config_path=str(pdu_def), comm_service=ShmCommunicationService())
