@@ -832,6 +832,35 @@ def test_missing_or_changed_installed_files(workspace, relative, expected):
     assert Plan(workspace, inst).steps == required
 
 
+def test_installer_validates_limits_without_changing_forge_inputs(workspace, monkeypatch):
+    from install_state import Plan
+
+    monkeypatch.setenv("HAKO_ARM_CHECK_JOINT_LIMITS", "0")
+    inst = cli.Installer(cli.arguments(["install", "--inherit-env"]))
+    urdf = workspace / "arm.urdf"
+    urdf.write_text(
+        '<robot><joint name="j" type="revolute"><limit lower="-1" upper="1"/></joint></robot>'
+    )
+    config = inst.forge.parent / "config/actuator"
+    joint = config / "joint/j.json"
+    write_json(joint, {"spec": {"type": "position", "joint_name": "j",
+                                "limit": {"lower": -1, "upper": 1}}})
+    override = config / "runtime-limit-overrides.yaml"
+    override.write_text("limits: {j: {lower: -0.5, upper: 0.5}}")
+    plan = Plan(workspace, inst)
+    before = joint.read_bytes()
+    result = subprocess.run(
+        [sys.executable, TOOLS / "sync_arm_joint_limits.py", urdf,
+         "--runtime-config-dir", joint.parent, "--runtime-limit-overrides", override],
+        env=inst.env, text=True, capture_output=True,
+    )
+    assert result.returncode == 1 and "Runtime limit" in result.stderr
+    assert joint.read_bytes() == before
+    joint.write_text("concurrent edit")
+    with pytest.raises(RuntimeError, match="inputs changed"):
+        plan.publish(workspace, inst)
+
+
 def test_install_diff_and_recovery(workspace, monkeypatch):
     args = ["install", "--headless"]
     inst = cli.Installer(cli.arguments(args))

@@ -113,6 +113,9 @@ class Plan:
             print(f"[BUILD] {name} ({reason})")
 
     def publish(self, root, inst):
+        # The installer always sets HAKO_ARM_CHECK_JOINT_LIMITS=1. Forge
+        # validates the tracked joint limits in this mode, so an edit during
+        # the build is not a limit update we can silently adopt.
         if inputs(root, inst) != self.inputs:
             raise RuntimeError("Build inputs changed during installation. Retry the installation.")
         artifacts = outputs(inst)
