@@ -57,7 +57,11 @@ def pins(group):
     else:
         deps = data["recipe"]
     for name, sha in deps.items():
-        yield f"hakoniwalab/{name}", "main", sha, [STANDALONE]
+        paths = [STANDALONE]
+        if name in data["foundation"]:
+            paths.extend(Path(f"recipes/{arm}/{arm}-joint-trajectory-control.yaml")
+                         for arm in ("nova5", "fr5", "so101"))
+        yield f"hakoniwalab/{name}", "main", sha, paths
 
 
 def plan(group):
@@ -110,10 +114,13 @@ def main():
     if not changes:
         print(f"No updates for {args.group}")
         return
-    body = "## 依存更新候補\n\n" + "\n".join(changes)
+    body = "## Dependency updates\n\n" + "\n".join(changes)
     if args.group.startswith("model-"):
-        body += "\n\n取得対象、ライセンス、関節定義と物理挙動を確認してください。"
-    body += "\n\nこの PR の Checks で対象機種の試験結果を確認してください。自動マージは行いません。\n"
+        body += "\n\nCheck the files, license, joint definitions and physical behavior."
+    body += "\n\nReview the affected arms in Checks. Auto-merge is disabled.\n\n---\n\n## 日本語\n\n上記の依存更新候補について、"
+    if args.group.startswith("model-"):
+        body += "取得対象、ライセンス、関節定義と物理挙動を確認してください。"
+    body += "この PR の Checks で対象機種の試験結果を確認してください。自動マージは行いません。\n"
     print(body)
     if args.write:
         for path, text in files.items():

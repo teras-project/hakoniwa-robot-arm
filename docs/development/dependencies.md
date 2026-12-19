@@ -11,6 +11,8 @@
 
 `install.sh` が Recipe の実行前に固定した checkout を用意するため、手動操作と共用の Recipe や Business Pack の `plan` には `main` や `unpinned` が残ります。構築後は各 checkout と Foundation のインストール記録（`source_revision`）を検査します。OS パッケージや Python の推移的依存までは固定しません。[tools/dobot/versions.json](../../tools/dobot/versions.json) は ROS 2 の Dobot サービス用で、Nova5 のモデル取得には使いません。
 
+Foundation の4部品は Nova5・FR5・SO-101 の `*-joint-trajectory-control.yaml` の `foundation_requirements.<部品>.source.revision` にも同じ SHA を指定します。週次更新では JSON と3つの Recipe を一緒に更新します。手動で版を試す際も4ファイルを揃えてください。インストーラは取得前に不一致を検出し、Business Pack は導入記録と照合します。単独で Recipe を実行する場合は [#304](https://github.com/hakoniwalab/hakoniwa-business-pack/pull/304) を含む版を使用してください。手動の configure ではクリーンな兄弟 checkout が切り替わることがあるため、別の版も使用する場合は取得先を分けます。
+
 旧版から更新するときは `HAKONIWA_ROBOT_RUNTIME_ROOT` の指定を確認してください。旧 SHA の checkout が作業先の `sources` に残っている場合は新しい作業先を指定します。
 
 ### 上流の最新版を試す

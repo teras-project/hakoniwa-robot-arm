@@ -64,3 +64,21 @@ def test_reject_non_sha(monkeypatch):
     monkeypatch.setattr(assets, "head", lambda *_: "main")
     with pytest.raises(ValueError):
         assets.plan("runtime")
+
+
+def test_foundation_update_keeps_all_arm_recipes_in_sync(monkeypatch):
+    monkeypatch.chdir(ROOT)
+    old = json.loads(assets.STANDALONE.read_text())["foundation"]
+    target = "hakoniwa-pdu-endpoint"
+    new = "d" * 40
+    monkeypatch.setattr(assets, "head", lambda *_: new)
+    monkeypatch.setattr(assets, "HOLDS", {
+        repo: "test" for repo, *_ in assets.pins("foundation") if repo != f"hakoniwalab/{target}"
+    })
+    files, changes = assets.plan("foundation")
+    assert len(changes) == 1 and len(files) == 4
+    expected = {**old, target: new}
+    assert json.loads(files.pop(assets.STANDALONE))["foundation"] == expected
+    for content in files.values():
+        requirements = yaml.safe_load(content)["foundation_requirements"]
+        assert {k: v["source"]["revision"] for k, v in requirements.items()} == expected
