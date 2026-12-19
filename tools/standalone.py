@@ -819,8 +819,11 @@ def run_one(args):
         # A concurrent start must not choose the old generation during activation.
         import fcntl
         try:
-            base = Installer(args).base
-            if args.action == "install":
+            initial = Installer(args)
+            base = initial.base
+            if args.action == "install" and not base.exists():
+                check_host()
+                initial.ros.check_host()
                 base.mkdir(parents=True, exist_ok=True)
             if not base.is_dir():
                 return execute(args)
