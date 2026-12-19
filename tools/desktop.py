@@ -41,7 +41,8 @@ class Desktop(RosInstaller):
     def __init__(self, installer):
         super().__init__(installer, ROOT, installer.work / "ros2", desktop=True)
         self.workspace_owner = f"/work/recipes/{self.recipe.name}"
-        self.volume = "arm-jazzy-" + hashlib.sha256(str(self.work).encode()).hexdigest()[:24]
+        identity = json.dumps([str(self.work), self.revisions()], sort_keys=True)
+        self.volume = "arm-jazzy-" + hashlib.sha256(identity.encode()).hexdigest()[:24]
         self.image_record = self.work / "desktop-image.txt"
 
     @contextmanager
@@ -53,9 +54,7 @@ class Desktop(RosInstaller):
                    "--env", "HAKONIWA_WORK_DIR=/work", "--env", "HAKONIWA_ROS2_TCP_BIND=127.0.0.1",
                    "--env", "PYTHONDONTWRITEBYTECODE=1"]
         if build:
-            options += ["--mount", bind(self.sources, f"/work/sources/{self.robot}/ros2"),
-                        "--env", "GIT_CONFIG_COUNT=1", "--env", "GIT_CONFIG_KEY_0=safe.directory",
-                        "--env", "GIT_CONFIG_VALUE_0=*"]
+            options += ["--mount", bind(self.sources, "/pinned")]
         else:
             docker("volume", "inspect", self.volume, output=True)
             options += ["--network", "none", "--env", "ROS_DOMAIN_ID=82",
