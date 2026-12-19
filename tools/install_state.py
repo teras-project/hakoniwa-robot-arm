@@ -46,9 +46,19 @@ def inputs(root, inst):
                    files(inst.runtime, root / "versions/standalone.json", root / "tools/standalone.py",
                          root / "tools/install_state.py", root / "tools/standalone_windows.py")])
     scripts = files(root / "tools/recipe/common", inst.cli, root / "tools/_hakoniwa_composer.py")
-    forge = digest([base, scripts, files(root / "sources/models" / robot, inst.forge,
-                    inst.forge.parent / "model-forge-requirements.txt", root / "tools/lib",
-                    *sorted((root / "tools").glob("*.py")))])
+    recipe = inst.forge.parent
+    model_inputs = files(
+        root / "sources/models" / robot,
+        inst.forge,
+        recipe / "forge.py",
+        recipe / "actuator.yaml",
+        recipe / "contact-excludes.yaml",
+        recipe / "config/actuator",
+        recipe / "model-forge-requirements.txt",
+        root / "tools/lib",
+        *sorted((root / "tools").glob("*.py")),
+    )
+    forge = digest([base, scripts, model_inputs])
     runtime = digest([base, scripts, inst.args.headless,
                       files(root / "CMakeLists.txt", root / "src", root / "apps")])
     config = digest([forge, runtime, inst.args.environment, files(inst.runtime.parent,

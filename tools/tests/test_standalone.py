@@ -776,6 +776,24 @@ def test_clean_only_stopped_matching_build(workspace, monkeypatch):
         inst.clean_build()
 
 
+@pytest.mark.parametrize("robot", cli.ROBOTS)
+@pytest.mark.parametrize("filename", [
+    "forge.py", "actuator.yaml", "contact-excludes.yaml",
+    "config/actuator/runtime-limit-overrides.yaml", "config/actuator/joint/joint1.json",
+])
+def test_robot_forge_inputs_invalidate_model_and_launcher(workspace, robot, filename):
+    from install_state import inputs
+
+    inst = cli.Installer(cli.arguments(["install", "--robot", robot]))
+    path = inst.forge.parent / filename
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("before")
+    before = inputs(workspace, inst)
+    path.write_text("after")
+    after = inputs(workspace, inst)
+    assert {name for name in before if before[name] != after[name]} == {"forge", "configure"}
+
+
 def test_install_diff_and_recovery(workspace, monkeypatch):
     args = ["install", "--headless"]
     inst = cli.Installer(cli.arguments(args))
