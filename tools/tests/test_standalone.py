@@ -817,3 +817,39 @@ def test_dry_run_without_installation(workspace, monkeypatch):
     monkeypatch.setattr(cli, "check_host", lambda: None)
     assert cli.main(["install", "--dry-run"]) == 0
     assert not (workspace.parent / "work-standalone").exists()
+
+
+def test_update_switches_only_after_success_and_keeps_old_checkout(pinned_workspace, monkeypatch):
+    inst, upstream, pin = pinned_workspace
+    inst.prepare_sources()
+    receipt = inst.work / "foundation/install/share/hakoniwa/receipts/core.yaml"
+    write_json(receipt, {"component": {"id": "core", "source_revision": pin}})
+    monkeypatch.setattr(inst, "verify_mujoco", lambda: "3.16.0")
+    inst.record_versions()
+    assert inst.update_target() is inst
+    old_runtime = inst.sources[cli.RUNTIME][0]
+    path = cli.ROOT / "versions/standalone.json"
+    pins = json.loads(path.read_text())
+    pins["runtime"]["revision"] = git(upstream, "rev-parse", "HEAD")
+    write_json(path, pins)
+    target = inst.update_target()
+    assert target.work.parent == inst.work / "generations"
+    assert not target.work.exists()
+    target.prepare_sources()
+    assert git(old_runtime, "rev-parse", "HEAD") == pin
+    assert target.sources[cli.RUNTIME][0].is_relative_to(target.work)
+    with pytest.raises(FileNotFoundError):
+        inst.activate(target)
+    assert cli.Installer(inst.args).work == inst.work
+    write_json(target.work / receipt.relative_to(inst.work), json.loads(receipt.read_text()))
+    monkeypatch.setattr(target, "verify_mujoco", lambda: "3.16.0")
+    target.record_versions()
+    inst.activate(target)
+    for args in (["run", "stop"], ["test", "--smoke"], ["install", "--update"]):
+        selected = cli.Installer(cli.arguments([*args, "--robot", "fr5"]))
+        assert selected.work == target.work
+    assert selected.update_target() is selected
+    assert inst.report.exists()
+    write_json(inst.pointer, {"generation": "../../outside"})
+    with pytest.raises(ValueError, match="Invalid generation"):
+        cli.Installer(inst.args)
