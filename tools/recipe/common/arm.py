@@ -555,7 +555,7 @@ def configure(
                 ]
                 gamepad_asset_name = f"{ROBOT_ID}-ps5-controller"
             else:
-                from recipe.common.gamepad_profile import resolve_dualsense_profile
+                from .gamepad_profile import resolve_dualsense_profile
 
                 gamepad_sender = required(
                     arm_root() / "tools/control/arm_manual.py",
