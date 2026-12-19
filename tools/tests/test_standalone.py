@@ -61,7 +61,10 @@ def test_recipes_cover_the_standalone_pins(robot):
     runtime = yaml.safe_load(installer.runtime.read_text())
     forge = yaml.safe_load(installer.forge.read_text())
     requirements = runtime["recipe_local_requirements"] | forge["recipe_local_requirements"]
-    assert set(runtime["foundation_requirements"]) == set(pins["foundation"])
+    assert {
+        name: spec["source"]["revision"]
+        for name, spec in runtime["foundation_requirements"].items()
+    } == pins["foundation"]
     assert requirements[cli.RUNTIME]["source"]["url"] == pins["runtime"]["url"]
     assert requirements[cli.RUNTIME]["source"]["revision"] == "main"
     assert set(requirements) == {cli.COMPOSER, cli.RUNTIME, *pins["recipe"]}
@@ -324,7 +327,7 @@ def pinned_workspace(workspace, request):
     write_json(
         installer.runtime,
         {
-            "foundation_requirements": {"core": {}},
+            "foundation_requirements": {"core": {"source": {"revision": pin}}},
             "recipe_local_requirements": {
                 cli.COMPOSER: spec("HAKONIWA_COMPOSER"),
                 "hakoniwa-mujoco-robots": spec("HAKONIWA_MUJOCO_ROBOTS_ROOT"),
@@ -495,6 +498,16 @@ def test_reject_runtime_recipe_drift(pinned_workspace, field):
     write_json(installer.runtime, data)
     with pytest.raises(RuntimeError, match=f"{cli.RUNTIME}: expected .*got unexpected"):
         installer.prepare_sources()
+
+
+def test_reject_foundation_recipe_drift_before_checkout(pinned_workspace):
+    installer, _, _ = pinned_workspace
+    data = json.loads(installer.runtime.read_text())
+    data["foundation_requirements"]["core"]["source"]["revision"] = "unexpected"
+    write_json(installer.runtime, data)
+    with pytest.raises(RuntimeError, match="core: expected .*got unexpected"):
+        installer.prepare_sources()
+    assert not installer.sources
 
 
 def test_runtime_must_be_pinned(pinned_workspace):

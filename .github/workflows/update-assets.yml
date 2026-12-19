@@ -55,3 +55,4 @@ jobs:
             sources/models/*/source.yaml
             sources/models/*/LICENSE_INFO.yaml
             recipes/*/model-forge-requirements.txt
+            recipes/*/*-joint-trajectory-control.yaml
