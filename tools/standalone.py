@@ -52,7 +52,10 @@ def arguments(argv=None):
         command.add_argument(
             "--inherit-env", action="store_true", help="honor HAKONIWA_* and HAKO_* overrides"
         )
-    install.add_argument("--check", action="store_true", help="check host tools only (offline)")
+    mode = install.add_mutually_exclusive_group()
+    mode.add_argument("--doctor", action="store_true", help="validate an existing installation")
+    mode.add_argument("--clean", action="store_true", help="rebuild this robot's CMake build tree")
+    mode.add_argument("--check", action="store_true", help="check host tools only (offline)")
     install.add_argument(
         "--environment", type=str.lower, choices=("yes", "no"), default="yes",
         help="include the robot workspace and collision objects (default: yes)",
@@ -61,7 +64,10 @@ def arguments(argv=None):
     install.add_argument(
         "--non-interactive", action="store_true", help="disable input and Git/pip prompts"
     )
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if args.action == "install" and args.doctor:
+        args.action = "doctor"
+    return args
 
 
 def supports_foundation_python():
@@ -414,18 +420,55 @@ class Installer:
         # Use only the installed launcher and its own work directory.
         self.stage = f"Simulator {operation}"
         self.check_identity_file(self.report)
-        session = self.work / "recipes" / self.runtime.stem / "runtime/launcher-session.json"
-        if not session.is_file():
+        self.session_command("terminate" if operation == "stop" else "status")
+
+    @property
+    def session(self):
+        return self.work / "recipes" / self.runtime.stem / "runtime/launcher-session.json"
+
+    def session_command(self, operation, *, capture=False):
+        if not self.session.is_file():
             raise RuntimeError(f"No launcher session for {self.args.robot} in {self.work}.")
-        self.run(
-            self.python,
-            "-I",
-            "-B",
-            "-m",
-            "hakoniwa_pdu.apps.launcher.hako_launcher_ctl",
-            "terminate" if operation == "stop" else "status",
-            session,
+        return self.run(
+            self.python, "-I", "-B", "-m", "hakoniwa_pdu.apps.launcher.hako_launcher_ctl",
+            operation, self.session, capture=capture,
         )
+
+    def ensure_stopped(self):
+        if self.session.exists():
+            output = self.session_command("status", capture=True)
+            lines = output.strip().splitlines()
+            status = json.loads(lines[-1]) if lines else None
+            if not isinstance(status, dict) or status.get("state") != "TERMINATED":
+                raise RuntimeError(f"Stop {self.args.robot} before modifying {self.work}.")
+
+    def clean_build(self):
+        self.stage = "Clean robot build"
+        build = self.work / "recipes" / self.runtime.stem / "build"
+        if build.resolve() != build or build.is_symlink():
+            raise RuntimeError(f"Refusing redirected build directory: {build}")
+        if not build.exists():
+            return
+        self.check_identity_file(self.report)
+        self.ensure_stopped()
+        if not (build / "CMakeCache.txt").is_file():
+            raise RuntimeError(f"Unrecognized CMake build directory: {build}")
+        print(f"[CLEAN] {build}")
+        shutil.rmtree(build)
+
+    def doctor(self):
+        print(f"Robot: {self.args.robot}\nWork: {self.work}")
+        self.check_identity_file(self.report)
+        if not self.python.is_file():
+            raise RuntimeError(f"Missing Foundation Python: {self.python}")
+        self.prepare_sources()
+        self.verify_mujoco()
+        if self.ros:
+            from recipe.ros2_smoke import validate_install
+
+            validate_install(self.ros, require_headless=False)
+        self.inside("Arm doctor", self.cli, "doctor")
+        print(f"[OK] {self.args.robot} in {self.work}")
 
     def load_yaml(self, *paths):
         return json.loads(
@@ -574,6 +617,8 @@ def main(argv=None):
         installer = Installer(args)
         if args.action == "run":
             installer.control()
+        elif args.action == "doctor":
+            installer.doctor()
         elif args.action == "test":
             if not installer.python.is_file():
                 ros = f" --ros2 {args.ros2}" if args.ros2 else ""
@@ -604,6 +649,8 @@ def main(argv=None):
                 if installer.ros:
                     installer.ros.reserve_work_dir()
                 installer.prepare_sources()
+                if args.clean:
+                    installer.clean_build()
                 installer.install()
     except (OSError, KeyError, ValueError, RuntimeError, subprocess.CalledProcessError) as exc:
         stage = installer.stage if installer else "setup"

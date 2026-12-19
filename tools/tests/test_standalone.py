@@ -667,7 +667,7 @@ def test_control_lifecycle(workspace, robot, ros, monkeypatch, capsys):
 
         monkeypatch.setattr("recipe.ros2_smoke.validate_install", validate)
     monkeypatch.setattr(cli.Installer, "prepare_sources", lambda self: calls.append("verify"))
-    monkeypatch.setattr(cli.Installer, "run", lambda self, *cmd: calls.append(cmd))
+    monkeypatch.setattr(cli.Installer, "run", lambda self, *cmd, capture=False: calls.append(cmd))
 
     assert cli.main([*args, "start"]) == 0
     assert calls[:-2] == (["verify", "virtual"] if ros else ["verify"])
@@ -730,3 +730,47 @@ def test_environment_isolation(workspace, monkeypatch, capsys, args):
     custom = cli.Installer(cli.arguments([*args, "--inherit-env", "--work-dir", "my work"]))
     assert custom.work == workspace.parent / "my work"
     assert custom.env["HAKONIWA_COMPOSER"] == "stale-value"
+
+
+def test_doctor_requires_existing_install_without_fetch(workspace, monkeypatch):
+    monkeypatch.setattr(cli.Installer, "clone", lambda *a: pytest.fail("unexpected clone"))
+    args = ["install", "--doctor"]
+    inst = cli.Installer(cli.arguments(args))
+    assert cli.main(args) == 1
+    assert not inst.work.exists()
+    inst.python.parent.mkdir(parents=True)
+    inst.python.touch()
+    write_json(inst.report, {"robot": "nova5"})
+    calls = []
+    monkeypatch.setattr(cli.Installer, "prepare_sources", lambda self: calls.append(self.args.action))
+    monkeypatch.setattr(cli.Installer, "verify_mujoco", lambda self: calls.append("version"))
+    monkeypatch.setattr(cli.Installer, "inside", lambda self, *cmd: calls.append(cmd[-1]))
+    assert cli.main(args) == 0
+    assert calls == ["doctor", "version", "doctor"]
+    with pytest.raises(SystemExit):
+        cli.arguments([*args, "--clean"])
+
+
+def test_clean_only_stopped_matching_build(workspace, monkeypatch):
+    inst = cli.Installer(cli.arguments(["install", "--clean"]))
+    build = inst.session.parents[1] / "build"
+    build.mkdir(parents=True)
+    write_json(inst.report, {"robot": "fr5"})
+    with pytest.raises(RuntimeError, match="installed robot"):
+        inst.clean_build()
+    write_json(inst.report, {"robot": "nova5"})
+    with pytest.raises(RuntimeError, match="Unrecognized"):
+        inst.clean_build()
+    (build / "CMakeCache.txt").touch()
+    write_json(inst.session, {})
+    monkeypatch.setattr(inst, "session_command", lambda *a, **kw: '{"state":"RUNNING"}')
+    with pytest.raises(RuntimeError, match="Stop"):
+        inst.clean_build()
+    assert build.exists()
+    monkeypatch.setattr(inst, "session_command", lambda *a, **kw: '{"state":"TERMINATED"}')
+    inst.clean_build()
+    assert not build.exists()
+    assert inst.session.exists() and inst.report.exists()
+    build.symlink_to(workspace, target_is_directory=True)
+    with pytest.raises(RuntimeError, match="redirected"):
+        inst.clean_build()
