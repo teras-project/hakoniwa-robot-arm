@@ -157,6 +157,8 @@ jobs:
             ./hakoniwa-robot-arm/test.sh --shared-root "$root" --robot "$robot" --smoke
           done
           grep -F '[REUSE] Runtime' "$LOG_DIR/shared-nova5.log"
+          ./hakoniwa-robot-arm/install.sh --shared-root "$root" --clean-cache > "$LOG_DIR/cache.log"
+          ./hakoniwa-robot-arm/test.sh --shared-root "$root" --robot fr5 --smoke
       - name: Stop any remaining test session
         if: failure() || cancelled()
         timeout-minutes: 1

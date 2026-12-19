@@ -47,7 +47,7 @@ def arguments(argv=None):
     run.set_defaults(non_interactive=True, check=False)
     for command in (install, test, run):
         selection = command.add_mutually_exclusive_group()
-        selection.add_argument("--robot", choices=ROBOTS, default="nova5", help="default: nova5")
+        selection.add_argument("--robot", choices=ROBOTS, help="default: nova5")
         if command is install:
             selection.add_argument("--all", action="store_true", help="install all supported robots")
             selection.add_argument("--list", action="store_true", help="list local installations")
@@ -58,8 +58,11 @@ def arguments(argv=None):
             "--inherit-env", action="store_true", help="honor HAKONIWA_* and HAKO_* overrides"
         )
     mode = install.add_mutually_exclusive_group()
+    for scope in ("common", "cache", "all"):
+        mode.add_argument(f"--clean-{scope}", dest="cleanup", action="store_const", const=scope,
+                          help=f"remove managed shared outputs ({scope}) and exit")
     mode.add_argument("--update", action="store_true", help="reconcile pinned standalone sources")
-    mode.add_argument("--dry-run", action="store_true", help="show required steps without writing")
+    install.add_argument("--dry-run", action="store_true", help="show required steps without writing")
     mode.add_argument("--force", action="store_true", help="run all installation steps")
     mode.add_argument("--doctor", action="store_true", help="validate an existing installation")
     mode.add_argument("--clean", action="store_true", help="rebuild this robot's CMake build tree")
@@ -73,6 +76,15 @@ def arguments(argv=None):
         "--non-interactive", action="store_true", help="disable input and Git/pip prompts"
     )
     args = parser.parse_args(argv)
+    if args.robot and getattr(args, "cleanup", None):
+        parser.error("shared cleanup affects every robot, omit --robot")
+    args.robot = args.robot or "nova5"
+    if args.action == "install":
+        if args.dry_run and (args.check or args.doctor or args.force or args.update or args.clean):
+            parser.error("--dry-run supports install or shared cleanup")
+        if args.cleanup and (not args.shared_root or args.ros2 or args.work_dir or args.inherit_env
+                             or args.all or args.list or sys.platform == "win32"):
+            parser.error("shared cleanup requires --shared-root on a standalone POSIX installation")
     if args.action == "install" and (args.all or args.list):
         if args.work_dir or args.inherit_env or args.clean:
             parser.error("--all/--list require separate managed directories without --clean")
@@ -787,11 +799,27 @@ class Installer:
             plan.publish(ROOT, self)
             if native:
                 native.publish()
+                from shared_cleanup import register
+
+                register(self, native, forged="forge" in plan.steps)
         print(f"[OK] Installed {self.args.robot} in {self.work}")
 
 
 def main(argv=None):
     args = arguments(argv)
+    if getattr(args, "cleanup", None):
+        from shared_cleanup import cleanup
+
+        def ensure_stopped(robot, generation):
+            selected = argparse.Namespace(**{**vars(args), "robot": robot})
+            Installer(selected, generation=generation).ensure_stopped()
+
+        try:
+            cleanup(args, ROBOTS, ensure_stopped)
+            return 0
+        except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as exc:
+            print(f"error: cleanup: {exc}", file=sys.stderr)
+            return 1
     if getattr(args, "list", False):
         for robot in ROBOTS:
             try:

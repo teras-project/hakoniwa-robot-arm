@@ -1015,6 +1015,48 @@ def test_shared_runtime_reuse_and_isolation(workspace, monkeypatch):
     install("fr5", "--headless")
     assert builds == ["nova5", "fr5"]
     assert cli.Installer(cli.arguments(["run", "stop", *args])).work == nova.work
+    cleanup = ["install", *args]
+    obj = nova.work / "foundation/build/CMakeFiles/asset.dir/example.o"
+    obj.parent.mkdir(parents=True)
+    obj.touch()
+    with exclusive(root):
+        assert cli.main([*cleanup, "--clean-cache"]) == 1
+    assert cli.main([*cleanup, "--clean-cache", "--dry-run"]) == 0
+    assert obj.exists()
+    assert cli.main([*cleanup, "--clean-cache"]) == 0
+    assert not obj.exists() and fr.python.is_file()
+    assert (nova.report.parent / "recipe/build/bin/robot-arm-hakoniwa-asset").is_file()
+    write_json(fr.session, {})
+    launcher_log = fr.session.with_suffix(".json.log")
+    launcher_log.write_text("diagnostics")
+    state = "RUNNING"
+    monkeypatch.setattr(cli.Installer, "session_command",
+                        lambda *a, **kw: json.dumps({"state": state}))
+    assert cli.main([*cleanup, "--clean-common"]) == 1
+    assert nova.report.exists() and fr.python.exists()
+    state = "TERMINATED"
+    assert cli.main([*cleanup, "--clean-common"]) == 0
+    assert not nova.report.exists() and not fr.report.exists() and not fr.python.exists()
+    install("fr5")
+    install("nova5")
+    assert builds == ["nova5", "fr5", "fr5"]
+    edited = nova.work / "model-forge/nova5/build/manual.xml"
+    edited.parent.mkdir(parents=True)
+    edited.write_text("custom")
+    install("nova5")
+    model = fr.work / "model-forge/fr5/install/model.xml"
+    model.write_text("manual edit")
+    checkout = nova.work / "sources/local/.git"
+    checkout.mkdir(parents=True)
+    assert cli.main([*cleanup, "--clean-all", "--dry-run"]) == 0
+    assert nova.report.exists()
+    assert cli.main([*cleanup, "--clean-all"]) == 0
+    assert checkout.exists() and model.read_text() == "manual edit"
+    assert edited.read_text() == "custom"
+    assert launcher_log.read_text() == "diagnostics"
+    assert not nova.report.exists() and not fr.pointer.exists()
+    install("nova5")
+    assert builds[-1] == "nova5"
     with pytest.raises(ValueError, match="standalone POSIX"):
         cli.Installer(cli.arguments(["install", *args, "--ros2", "jazzy"]))
 
@@ -1029,3 +1071,51 @@ def test_list_and_all_use_separate_directories(workspace, monkeypatch, capsys):
     assert visited == [workspace.parent / "work-standalone" / robot for robot in cli.ROBOTS]
     with pytest.raises(SystemExit):
         cli.main(["install", "--all", "--work-dir", "one"])
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX shared workspace")
+def test_cleanup_rejects_unmanaged_and_redirected_targets(workspace):
+    from shared_install import exclusive
+
+    root = workspace.parent / "shared"
+    args = ["install", "--shared-root", str(root), "--clean-all"]
+    assert cli.main(args) == 1
+    assert not root.exists()
+    with pytest.raises(SystemExit):
+        cli.main([*args, "--robot", "nova5"])
+    with exclusive(root):
+        work = root / "common" / ("1" * 24)
+        work.mkdir(parents=True)
+    assert cli.main(args) == 1
+    write_json(work / ".arm-outputs.json", {
+        "work": str(work), "models": {"nova5": None}, "runtimes": ["2" * 64],
+    })
+    (work / "foundation").symlink_to(workspace, target_is_directory=True)
+    assert cli.main(args) == 1
+    assert workspace.is_dir()
+
+
+@pytest.mark.parametrize("scope", ["common", "all", "cache"])
+def test_shared_cleanup_refuses_nested_bind_mount(workspace, monkeypatch, scope):
+    import io
+    import shared_cleanup
+    from shared_install import exclusive
+
+    root = workspace.parent / "shared root"
+    work = root / "common" / ("a" * 24)
+    with exclusive(root):
+        mounted = work / "foundation/build/bind"
+        mounted.mkdir(parents=True)
+        data = mounted / "important"
+        data.write_text("keep")
+        report = root / "robots/fr5" / work.name / "standalone-versions.json"
+        write_json(report, {"robot": "fr5"})
+        write_json(work / ".arm-outputs.json", {
+            "work": str(work), "models": {"fr5": None}, "runtimes": [],
+        })
+    escaped = str(mounted).replace(" ", r"\040")
+    info = f"12 6 8:1 /data {escaped} rw - ext4 /dev/sda rw\n"
+    monkeypatch.setattr(shared_cleanup.sys, "platform", "linux")
+    monkeypatch.setattr(shared_cleanup, "open", lambda *a: io.BytesIO(info.encode()), raising=False)
+    assert cli.main(["install", "--shared-root", str(root), f"--clean-{scope}"]) == 1
+    assert report.is_file() and data.read_text() == "keep"

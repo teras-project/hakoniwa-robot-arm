@@ -147,3 +147,20 @@ root="$HOME/hako-shared"
 - `robots/<robot>/<id>/` に構築記録を置き、機種ごとの Recipe およびモデルへのリンクを作ります。ログは `recipe/logs/` で確認できます。共有先は移動せず、同時に複数機種を起動しないでください。
 - `--shared-root` は ROS 2、Windows、`--inherit-env`、`--work-dir`、`--clean` と併用できません。全工程の再実行には `--force` を使います。
 - `--robot` の代わりに `--all` を指定すると順番に構築します。`--list` は構築記録の有無を表示します。動作確認には機種を指定して `--doctor` を使います。どちらも共有先の指定を省略すると機種ごとの既定の作業先を使います。
+
+### 共有先の削除（Linux / macOS）
+
+`--shared-root` に指定した**全機種・全世代**が対象です。先に全機種を停止してください。まず `--dry-run` で一覧を確認し、実行するときに外します。各コマンドは削除だけを行い、自動で再構築しません。
+
+```bash
+root="$HOME/hako-shared"
+./install.sh --shared-root "$root" --clean-cache --dry-run
+./install.sh --shared-root "$root" --clean-common --dry-run
+./install.sh --shared-root "$root" --clean-all --dry-run
+```
+
+- `--clean-cache` は CMake の中間オブジェクトだけを削除します。実行ファイルや MuJoCo、構築記録は残り、そのまま起動できます。
+- `--clean-common` は Foundation と登録済み Runtime、機種別のビルド、構築記録を削除します。再び使う機種は同じ共有先に install してください。
+- `--clean-all` はさらに生成設定、プロファイル、機種別リンクと、構築後に変更されていないモデル生成物を削除します。取得元、FR5 の normalized、ログ、手動編集されたモデル、管理用の登録情報は保持します。
+
+構築中、セッションの停止が確認できない場合、登録情報がない旧世代や対象外へのパスを検出した場合は中止します。旧版の共有環境は削除前に同じバージョン・構成で各機種を再インストールして登録してください。通常の機種別作業先には従来の `--clean` を使用します。
