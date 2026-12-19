@@ -35,6 +35,8 @@ def verify(work):
     try:
         inst.inside("Start virtual plant", inst.cli, "start")
         desktop.expect_state(inst, "RUNNING")
+        inst.inside("Virtual RPC and JointState", Path(__file__).with_name("windows_virtual_rpc.py"),
+                    work, ros.sources)
     finally:
         if inst.session.exists():
             inst.session_command("terminate")

@@ -38,6 +38,7 @@ jobs:
           path: |
             ${{ runner.temp }}/inputs/dobot-types/pdu/types/**
             ${{ runner.temp }}/inputs/dobot-types/pdu/offset/**
+            ${{ runner.temp }}/inputs/dobot-types/python/**
             ${{ runner.temp }}/inputs/dobot-services/**
             ${{ runner.temp }}/inputs/ros2/ros-workspace.json
 

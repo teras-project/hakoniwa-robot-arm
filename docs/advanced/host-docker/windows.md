@@ -389,4 +389,4 @@ python /arm/tools/control/ros2_motion.py nova5
 
 Nova5 では `/work/dobot-types` と `/work/dobot-services` をホストの同名ディレクトリにコピーします。Windows の Foundation に対して PDU-RPC と専用 Asset を Release でビルドし、仮想サービスを使います。FR5 と SO-101 は topic 経由です。操作コンテナは外部ネットワークを使わず、実機ドライバには接続しません。
 
-CI は Linux で生成した型・設定を Windows に転送し、Native RPC と専用 Asset のビルド、起動と終了を試験します。Windows 実機と Docker Desktop 間の通信、Viewer 表示は未検証です。上記の手動手順と自動構成の作業先を混在させないでください。
+CI は Linux で生成した型・設定を Windows に転送し、Native RPC と専用 Asset のビルド、起動、Windows 内の仮想 RPC クライアントからの ServoJ による JointState の変化と終了を試験します。Windows 実機と Docker Desktop 間の通信、Viewer 表示は未検証です。上記の手動手順と自動構成の作業先を混在させないでください。
