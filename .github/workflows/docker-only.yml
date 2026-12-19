@@ -76,6 +76,14 @@ jobs:
       - name: Verify virtual ROS motion and shutdown offline
         timeout-minutes: 4
         run: ./docker/arm.bash test --robot "$ROBOT" 2>&1 | tee "$LOG_DIR/smoke.log"
+      - name: Build the native host and isolated Jazzy container twice and test motion
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git ruby python3.12 python3.12-venv python3.12-dev \
+            build-essential binutils cmake libboost-dev libgl1-mesa-dev libglfw3-dev
+          python3.12 -I tools/desktop.py install --robot "$ROBOT" --headless
+          python3.12 -I tools/desktop.py install --robot "$ROBOT" --headless
+          python3.12 -I tools/desktop.py test --robot "$ROBOT"
       - name: Check ownership and container cleanup
         if: always()
         run: |

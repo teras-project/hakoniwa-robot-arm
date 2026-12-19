@@ -20,7 +20,7 @@ def validate_install(ros, *, require_headless=True):
     marker = read(ros.workspace / "ros-workspace.json")
     if (
         marker["status"] != "installed"
-        or marker["identity"].get("owner") != str(ros.recipe)
+        or marker["identity"].get("owner") != str(getattr(ros, "workspace_owner", ros.recipe))
         or marker["identity"].get("ros_distro") != ros.distro
     ):
         raise RuntimeError("Select the completed ROS workspace for this arm with HAKONIWA_ROS2_WS.")
