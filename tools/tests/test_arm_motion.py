@@ -18,13 +18,13 @@ def demo(robot):
     return json.loads((ROOT / "recipes" / robot / "demo-trajectory.json").read_text())
 
 
-@pytest.mark.parametrize("robot", ["nova5", "fr5", "so101"])
+@pytest.mark.parametrize("robot", ["nova5", "fr5", "so101", "excavator"])
 def test_return_to_start_demo_requires_all_intermediate_excursions(robot):
     trajectory = demo(robot)
     check = motion.MotionCheck(trajectory)
     points = trajectory["points"]
     assert points[0]["positions"] == points[-1]["positions"]
-    assert len(check.targets) == 6
+    assert len(check.targets) == (4 if robot == "excavator" else 6)
     for point in (points[0], points[-1]):
         assert not check.observe(check.names, point["positions"])
     for point in points:
@@ -157,3 +157,13 @@ def test_cleanup_failure_is_fatal(session, code, state):
     arm.state.side_effect = ["RUNNING"] + [state] * 20
     with pytest.raises(arm.RecipeError, match="terminate"):
         arm.smoke(True)
+
+
+def test_excavator_requires_drive_then_sustained_stop():
+    driven = "base_velocity=[0.5, 0, 0] ctrl=[1, 1, 1, 1, 1, 1]\n"
+    stopped = "base_velocity=[0, 0, 0] ctrl=[0, 0, 0, 0, 0, 0]\n"
+    assert arm.excavator_drive_stopped(driven + stopped * 2)
+    assert not arm.excavator_drive_stopped(stopped * 2)
+    assert not arm.excavator_drive_stopped(driven + stopped)
+    assert not arm.excavator_drive_stopped(driven + stopped * 2 + driven)
+    assert not arm.excavator_drive_stopped(driven + stopped.replace("[0,", "[0.2,", 1) * 2)

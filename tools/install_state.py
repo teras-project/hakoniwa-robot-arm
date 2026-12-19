@@ -55,6 +55,8 @@ def inputs(root, inst):
         recipe / "contact-excludes.yaml",
         recipe / "config/actuator",
         recipe / "model-forge-requirements.txt",
+        recipe / "bucket-proxy-requirements.txt",
+        recipe / "bucket-collision.yaml",
         root / "tools/lib",
         *sorted((root / "tools").glob("*.py")),
     )

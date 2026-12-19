@@ -154,6 +154,9 @@ void PrintState()
             << " base_xy=[" << data->qpos[qpos_address]
             << ", " << data->qpos[qpos_address + 1] << "]"
             << " base_z=" << data->qpos[qpos_address + 2]
+            << " base_velocity=[" << data->qvel[dof_address]
+            << ", " << data->qvel[dof_address + 1]
+            << ", " << data->qvel[dof_address + 5] << "]"
             << " base_vz=" << data->qvel[dof_address + 2]
             << " up_z=" << data->xmat[9 * base_body_id + 8]
             << " ncon=" << data->ncon;

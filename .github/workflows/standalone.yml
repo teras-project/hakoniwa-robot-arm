@@ -49,7 +49,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, macos-15]
-        robot: ${{ fromJSON(inputs.robots || '["nova5","fr5","so101"]') }}
+        robot: ${{ fromJSON(inputs.robots || '["nova5","fr5","so101","excavator"]') }}
     env:
       ROBOT: ${{ matrix.robot }}
       HAKONIWA_WORK_DIR: ${{ github.workspace }}/work-standalone/${{ matrix.robot }}

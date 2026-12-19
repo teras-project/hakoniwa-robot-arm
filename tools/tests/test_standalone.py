@@ -1148,3 +1148,15 @@ def test_shared_cleanup_refuses_nested_bind_mount(workspace, monkeypatch, scope)
     monkeypatch.setattr(shared_cleanup, "open", lambda *a: io.BytesIO(info.encode()), raising=False)
     assert cli.main(["install", "--shared-root", str(root), f"--clean-{scope}"]) == 1
     assert report.is_file() and data.read_text() == "keep"
+
+
+def test_mobile_excavator_uses_separate_standalone_workspace(workspace, monkeypatch):
+    monkeypatch.setattr(cli.platform, "system", lambda: "Linux")
+    args = cli.arguments(["install", "--robot", "excavator", "--headless"])
+    inst = cli.Installer(args)
+    assert inst.work == workspace.parent / "work-standalone/excavator"
+    assert args.environment == "no"
+    assert inst.runtime.stem == "excavator-joint-trajectory-control"
+    for options in (["--shared-root", "shared"], ["--ros2", "jazzy"]):
+        with pytest.raises(SystemExit):
+            cli.arguments(["install", "--robot", "excavator", *options])

@@ -47,9 +47,9 @@ def arguments(argv=None):
     run.set_defaults(non_interactive=True, check=False)
     for command in (install, test, run):
         selection = command.add_mutually_exclusive_group()
-        selection.add_argument("--robot", choices=ROBOTS, help="default: nova5")
+        selection.add_argument("--robot", choices=(*ROBOTS, "excavator"), help="default: nova5")
         if command is install:
-            selection.add_argument("--all", action="store_true", help="install all supported robots")
+            selection.add_argument("--all", action="store_true", help="install the three standard arms")
             selection.add_argument("--list", action="store_true", help="list local installations")
         command.add_argument("--ros2", choices=ROS_HOSTS, help="use the host ROS 2 integration")
         command.add_argument("--shared-root", type=Path, help="shared standalone workspace")
@@ -90,6 +90,11 @@ def arguments(argv=None):
             parser.error("--all/--list require separate managed directories without --clean")
         if args.list and any((args.check, args.doctor, args.dry_run, args.force, args.update)):
             parser.error("--list cannot be combined with another installation mode")
+    if args.robot == "excavator":
+        if platform.system() not in ("Linux", "Darwin") or args.ros2 or args.shared_root:
+            parser.error("Excavator requires standalone Ubuntu or macOS without --shared-root")
+        if args.action == "install":
+            args.environment = "no"
     if args.action == "install" and args.doctor:
         args.action = "doctor"
     return args
@@ -667,6 +672,8 @@ class Installer:
         target = (
             "robot-arm-dobot-asset" if self.ros and self.ros.dobot else "robot-arm-hakoniwa-asset"
         )
+        if self.args.robot == "excavator":
+            target = "robot-excavator-hakoniwa-asset"
         binary = self.work / "recipes" / self.runtime.stem / "build/bin" / target
         if self.windows:
             import standalone_windows
@@ -682,6 +689,9 @@ class Installer:
             actual = linked.group(1) if linked else "no versioned libmujoco"
         if actual != mujoco:
             self.mismatch("linked MuJoCo", mujoco, actual)
+        if self.args.robot == "excavator":
+            # The separate calibration venv does not supply the runtime library.
+            return mujoco
         requirements = (self.forge.parent / "model-forge-requirements.txt").read_text()
         if re.search(r"^mujoco==", requirements, re.MULTILINE):
             installed = self.run(
@@ -762,6 +772,9 @@ class Installer:
         if "forge" in plan.steps:
             for action in ("plan", "configure"):
                 self.inside(f"Model Forge {action}", self.recipe, action, "--recipe", self.forge)
+            if self.args.robot == "excavator":
+                self.inside("Excavator tools", ROOT / "tools/install_excavator_bucket_proxy_tools.py",
+                            bootstrap=True)
             self.inside("Forge model", self.cli, "forge")
         mode = ["--headless"] if self.args.headless else []
         if "configure" in plan.steps:

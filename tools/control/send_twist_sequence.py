@@ -104,16 +104,31 @@ def main() -> int:
                 f"linear.x={linear_x:.3f} angular.z={angular_z:.3f}"
             )
             deadline = time.monotonic() + duration_sec
+            sent = False
+            failures = 0
             while not stopping and time.monotonic() < deadline:
                 if not manager.flush_pdu_raw_data_nowait(robot_name, channel_name, payload):
-                    print("[ERROR] Failed to send Twist PDU")
-                    return 1
+                    # A non-blocking SHM write may collide with a plant read.
+                    failures += 1
+                    if failures >= max(3, int(rate_hz / 2)):
+                        print("[ERROR] Repeated Twist write failures")
+                        return 1
+                else:
+                    sent = True
+                    failures = 0
                 time.sleep(interval_sec)
             if stopping:
                 break
-        manager.flush_pdu_raw_data_nowait(
-            robot_name, channel_name, make_payload(0.0, 0.0)
-        )
+            if duration_sec > 0 and not sent:
+                print("[ERROR] No Twist command delivered for this phase")
+                return 1
+        for _ in range(5):
+            if manager.flush_pdu_raw_data_nowait(robot_name, channel_name, make_payload(0.0, 0.0)):
+                break
+            time.sleep(interval_sec)
+        else:
+            print("[ERROR] Failed to deliver the final stop command")
+            return 1
         print("Successfully completed Twist sequence.")
         while args.keep_alive and not stopping:
             time.sleep(0.2)
