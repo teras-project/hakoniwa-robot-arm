@@ -438,7 +438,7 @@ def test_smoke_does_not_fetch_missing_sources(pinned_workspace, monkeypatch):
 def test_retained_fr5_model_cannot_silently_change_revision(pinned_workspace):
     installer, upstream, pin = pinned_workspace
     stale = git(upstream, "rev-parse", "HEAD")
-    write_json(installer.report, {"model_source": {"url": str(upstream), "revision": stale}})
+    write_json(installer.report, {"robot": "fr5", "model_source": {"url": str(upstream), "revision": stale}})
     with pytest.raises(RuntimeError, match=f"fr5: model source.*{pin}.*{stale}"):
         installer.prepare_sources()
 
@@ -572,10 +572,10 @@ def test_windows_requires_explicit_vcpkg(workspace, monkeypatch):
 
 
 @pytest.mark.parametrize("robot", cli.ROBOTS)
-def test_windows_install_registers_toolchain_first(robot, monkeypatch):
+def test_windows_install_registers_toolchain_first(robot, monkeypatch, tmp_path):
     monkeypatch.setenv("VisualStudioVersion", "18.0")
     monkeypatch.setattr(cli.platform, "system", lambda: "Windows")
-    install = cli.Installer(cli.arguments(["install", "--robot", robot, "--headless"]))
+    install = cli.Installer(cli.arguments(["install", "--robot", robot, "--headless", "--work-dir", str(tmp_path)]))
     install.vcpkg = Path("vcpkg")
     calls = []
     monkeypatch.setattr(install, "run", lambda *cmd: calls.append(cmd))
@@ -774,3 +774,144 @@ def test_clean_only_stopped_matching_build(workspace, monkeypatch):
     build.symlink_to(workspace, target_is_directory=True)
     with pytest.raises(RuntimeError, match="redirected"):
         inst.clean_build()
+
+
+@pytest.mark.parametrize("robot", cli.ROBOTS)
+@pytest.mark.parametrize("filename", [
+    "forge.py", "actuator.yaml", "contact-excludes.yaml",
+    "config/actuator/runtime-limit-overrides.yaml", "config/actuator/joint/joint1.json",
+])
+def test_robot_forge_inputs_invalidate_model_and_launcher(workspace, robot, filename):
+    from install_state import inputs
+
+    inst = cli.Installer(cli.arguments(["install", "--robot", robot]))
+    path = inst.forge.parent / filename
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("before")
+    before = inputs(workspace, inst)
+    path.write_text("after")
+    after = inputs(workspace, inst)
+    assert {name for name in before if before[name] != after[name]} == {"forge", "configure"}
+
+
+@pytest.mark.parametrize(("relative", "expected"), [
+    ("foundation/install/lib/libhakoniwa_pdu_endpoint_core_callback.so", "foundation"),
+    ("foundation/install/bin/hako-cmd", "foundation"),
+    ("foundation/install/bin/endpoint.dll", "foundation"),
+    ("foundation/install/python/pyvenv.cfg", "foundation"),
+    ("foundation/install/python/lib/python3.12/site-packages/mujoco/__init__.py", "foundation"),
+    ("foundation/install/python/Lib/site-packages/mujoco/__init__.py", "foundation"),
+    ("model-forge/fr5/normalized/arm.urdf", "forge"),
+    ("recipes/fr5-joint-trajectory-control/build/_deps/mujoco_precompiled-src/lib/libmujoco.so", "runtime"),
+    ("profiles/activate-host-hako.bash", "configure"),
+    ("profiles/activate-host-ros-bridge.bash", "configure"),
+])
+def test_missing_or_changed_installed_files(workspace, relative, expected):
+    from install_state import Plan
+
+    inst = cli.Installer(cli.arguments(["install", "--robot", "fr5"]))
+    recipe = inst.work / "recipes" / inst.runtime.stem
+    artifact = inst.work / relative
+    for path in (inst.python, recipe / "config/launcher.json", recipe / "build/bin/asset",
+                 inst.work / "model-forge/fr5/install/model.xml", artifact):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+    write_json(inst.report, {"robot": "fr5"})
+    plan = Plan(workspace, inst)
+    plan.publish(workspace, inst)
+    assert not Plan(workspace, inst).steps
+    required = {
+        "foundation": set(plan.inputs),
+        "forge": {"forge", "configure"},
+        "configure": {"configure"},
+        "runtime": {"runtime"},
+    }[expected]
+    artifact.write_text("replaced")
+    assert Plan(workspace, inst).steps == required
+    artifact.unlink()
+    assert Plan(workspace, inst).steps == required
+
+
+def test_installer_validates_limits_without_changing_forge_inputs(workspace, monkeypatch):
+    from install_state import Plan
+
+    monkeypatch.setenv("HAKO_ARM_CHECK_JOINT_LIMITS", "0")
+    inst = cli.Installer(cli.arguments(["install", "--inherit-env"]))
+    urdf = workspace / "arm.urdf"
+    urdf.write_text(
+        '<robot><joint name="j" type="revolute"><limit lower="-1" upper="1"/></joint></robot>'
+    )
+    config = inst.forge.parent / "config/actuator"
+    joint = config / "joint/j.json"
+    write_json(joint, {"spec": {"type": "position", "joint_name": "j",
+                                "limit": {"lower": -1, "upper": 1}}})
+    override = config / "runtime-limit-overrides.yaml"
+    override.write_text("limits: {j: {lower: -0.5, upper: 0.5}}")
+    plan = Plan(workspace, inst)
+    before = joint.read_bytes()
+    result = subprocess.run(
+        [sys.executable, TOOLS / "sync_arm_joint_limits.py", urdf,
+         "--runtime-config-dir", joint.parent, "--runtime-limit-overrides", override],
+        env=inst.env, text=True, capture_output=True,
+    )
+    assert result.returncode == 1 and "Runtime limit" in result.stderr
+    assert joint.read_bytes() == before
+    joint.write_text("concurrent edit")
+    with pytest.raises(RuntimeError, match="inputs changed"):
+        plan.publish(workspace, inst)
+
+
+def test_install_diff_and_recovery(workspace, monkeypatch):
+    args = ["install", "--headless"]
+    inst = cli.Installer(cli.arguments(args))
+    recipe = inst.work / "recipes" / inst.runtime.stem
+    model = inst.work / "model-forge/nova5/install/model.xml"
+    binary = recipe / "build/bin/asset"
+    for path in (inst.python, model, binary, recipe / "config/launcher.json"):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+    calls = []
+    monkeypatch.setattr(inst, "inside", lambda stage, *a, **kw: calls.append(stage))
+    monkeypatch.setattr(inst, "record_versions", lambda: write_json(inst.report, {"robot": "nova5"}))
+    inst.install()
+    assert "Build runtime" in calls
+    state = inst.work / "install-state.json"
+    previous = state.read_bytes()
+    (workspace / "README.md").touch()
+    calls.clear()
+    inst.install()
+    assert calls == ["Workspace doctor", "Runtime doctor", "Arm doctor"]
+    calls.clear()
+    inst.args.environment = "no"
+    inst.args.dry_run = True
+    inst.install()
+    assert not calls and state.read_bytes() == previous
+    inst.args.dry_run = False
+    inst.install()
+    assert "Configure launcher" in calls and "Build runtime" not in calls
+    calls.clear()
+    (workspace / "src").mkdir()
+    (workspace / "src/local.cpp").write_text("changed")
+    inst.install()
+    assert "Build runtime" in calls and "Forge model" not in calls
+    model.write_text("changed")
+    calls.clear()
+    inst.install()
+    assert "Forge model" in calls and "Build runtime" not in calls
+    binary.unlink()
+    calls.clear()
+    with pytest.raises(RuntimeError, match="Missing installed"):
+        inst.install()
+    assert "Build runtime" in calls and not state.exists()
+    binary.touch()
+    inst.install()
+    inst.args.force = True
+    calls.clear()
+    inst.install()
+    assert {"Forge model", "Build runtime", "Runtime configure"} <= set(calls)
+
+
+def test_dry_run_without_installation(workspace, monkeypatch):
+    monkeypatch.setattr(cli, "check_host", lambda: None)
+    assert cli.main(["install", "--dry-run"]) == 0
+    assert not (workspace.parent / "work-standalone").exists()
