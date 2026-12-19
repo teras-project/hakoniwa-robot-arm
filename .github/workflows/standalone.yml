@@ -115,27 +115,27 @@ jobs:
           echo "CMAKE_C_COMPILER_LAUNCHER=ccache" >> "$GITHUB_ENV"
           echo "CMAKE_CXX_COMPILER_LAUNCHER=ccache" >> "$GITHUB_ENV"
       - name: Check host tools
-        run: ./hakoniwa-robot-arm/install.sh --robot "$ROBOT" --check 2>&1 | tee "$LOG_DIR/check.log"
+        run: ./hakoniwa-robot-arm/install.sh --work-dir "$HAKONIWA_WORK_DIR" --robot "$ROBOT" --check 2>&1 | tee "$LOG_DIR/check.log"
       - name: Install from scratch
         timeout-minutes: 40
         run: |
-          ./hakoniwa-robot-arm/install.sh --robot "$ROBOT" --headless --non-interactive \
+          ./hakoniwa-robot-arm/install.sh --work-dir "$HAKONIWA_WORK_DIR" --robot "$ROBOT" --headless --non-interactive \
             2>&1 | tee "$LOG_DIR/install.log"
           cp "$HAKONIWA_WORK_DIR/standalone-versions.json" "$LOG_DIR/"
           cat "$LOG_DIR/standalone-versions.json"
       - name: Repeat the same installation
         timeout-minutes: 10
         run: |
-          ./hakoniwa-robot-arm/install.sh --robot "$ROBOT" --headless --non-interactive \
+          ./hakoniwa-robot-arm/install.sh --work-dir "$HAKONIWA_WORK_DIR" --robot "$ROBOT" --headless --non-interactive \
             2>&1 | tee "$LOG_DIR/reinstall.log"
           diff -u "$LOG_DIR/standalone-versions.json" "$HAKONIWA_WORK_DIR/standalone-versions.json"
       - name: Verify motion and shutdown
         timeout-minutes: 4
-        run: ./hakoniwa-robot-arm/test.sh --robot "$ROBOT" --smoke 2>&1 | tee "$LOG_DIR/smoke.log"
+        run: ./hakoniwa-robot-arm/test.sh --work-dir "$HAKONIWA_WORK_DIR" --robot "$ROBOT" --smoke 2>&1 | tee "$LOG_DIR/smoke.log"
       - name: Start, inspect and stop the installed simulator
         timeout-minutes: 3
         run: |
-          ctl=(./hakoniwa-robot-arm/run.sh --robot "$ROBOT")
+          ctl=(./hakoniwa-robot-arm/run.sh --work-dir "$HAKONIWA_WORK_DIR" --robot "$ROBOT")
           "${ctl[@]}" start
           "${ctl[@]}" status | grep '"RUNNING"'
           "${ctl[@]}" stop

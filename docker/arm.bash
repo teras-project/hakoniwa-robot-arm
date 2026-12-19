@@ -45,7 +45,7 @@ opts=(--rm --pull never --init --ipc=private --user "$(id -u):$(id -g)" --cap-dr
 # source the Jazzy overlays. Do not forward host ROS or Foundation variables.
 environment=(-i PATH=/usr/bin:/bin HOME=/tmp LANG=C.UTF-8 PYTHONDONTWRITEBYTECODE=1
     HAKONIWA_WORK_DIR="$work" HAKONIWA_ROS2_WS="$work/ros2")
-args=(--robot "$robot" --ros2 jazzy)
+args=(--robot "$robot" --ros2 jazzy --inherit-env)
 case $action in
     check)
         opts+=(--network none)

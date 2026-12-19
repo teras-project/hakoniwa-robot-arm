@@ -125,7 +125,7 @@ def test_interrupted_install_can_retry_but_rejects_another_configuration(host, m
     monkeypatch.setattr(install_ros2.subprocess, "run", Mock(return_value=Mock(returncode=0)))
     work = host / "shared work"
     monkeypatch.setenv("HAKONIWA_WORK_DIR", str(work))
-    command = ["install", "--robot", "nova5", "--ros2", "humble"]
+    command = ["install", "--inherit-env", "--robot", "nova5", "--ros2", "humble"]
     assert standalone.main([*command, "--check"]) == 0
     assert not work.exists()
 
@@ -161,7 +161,7 @@ def test_interrupted_install_can_retry_but_rejects_another_configuration(host, m
         (["--robot", "fr5", "--ros2", "humble"], "expected fr5, got nova5"),
         (["--robot", "nova5"], "Select a standalone HAKONIWA_WORK_DIR"),
     ):
-        assert standalone.main(["install", *other]) == 1
+        assert standalone.main(["install", "--inherit-env", *other]) == 1
         assert message in capsys.readouterr().err
     assert attempts == [("nova5", "humble"), ("nova5", "humble")]
     assert json.loads(marker.read_text()) == identity
@@ -230,7 +230,9 @@ def test_build_uses_separate_shells_and_only_virtual_packages(host, robot, monke
     ws = host / "custom ros"
     monkeypatch.setenv("HAKONIWA_WORK_DIR", str(work))
     monkeypatch.setenv("HAKONIWA_ROS2_WS", str(ws))
-    inst = installer(robot, distro)
+    inst = standalone.Installer(standalone.arguments(
+        ["install", "--inherit-env", "--robot", robot, "--ros2", distro, "--headless"]
+    ))
     assert inst.work == work and inst.ros.workspace == ws
     commands = []
 

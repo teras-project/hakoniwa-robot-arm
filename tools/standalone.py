@@ -41,13 +41,17 @@ def arguments(argv=None):
         "run",
         prog=RUN,
         description="Control the installed simulator. Start ROS nodes separately.",
-        epilog="Use the same --robot, --ros2 and HAKONIWA_WORK_DIR as the installation.",
+        epilog="Use the same --robot, --ros2 and work directory as the installation.",
     )
     run.add_argument("operation", choices=("start", "status", "stop"))
     run.set_defaults(non_interactive=True, check=False)
     for command in (install, test, run):
         command.add_argument("--robot", choices=ROBOTS, default="nova5", help="default: nova5")
         command.add_argument("--ros2", choices=ROS_HOSTS, help="use the host ROS 2 integration")
+        command.add_argument("--work-dir", type=Path, help="override this robot's work directory")
+        command.add_argument(
+            "--inherit-env", action="store_true", help="honor HAKONIWA_* and HAKO_* overrides"
+        )
     install.add_argument("--check", action="store_true", help="check host tools only (offline)")
     install.add_argument(
         "--environment", type=str.lower, choices=("yes", "no"), default="yes",
@@ -125,8 +129,18 @@ def check_host():
     print("[OK] host prerequisites:", platform.platform(), platform.machine())
 
 
-def path_from_env(key, default):
-    return Path(os.environ.get(key) or default).expanduser().resolve()
+def installer_environment(inherit):
+    env = os.environ.copy()
+    if not inherit:
+        ignored = sorted(k for k in env if k.startswith(("HAKONIWA_", "HAKO_")))
+        for name in ignored:
+            del env[name]
+        if ignored:
+            print(
+                f"Ignoring {', '.join(ignored)}. Use --work-dir or --inherit-env to opt in.",
+                file=sys.stderr,
+            )
+    return env
 
 
 def checkout_revision(path):
@@ -158,7 +172,9 @@ class Installer:
         self.sources = {}
         self.composer = ROOT.parent / COMPOSER
         base = {"jazzy": "work-ros2", "humble": "work-ros2-humble"}.get(args.ros2, "work-standalone")
-        self.work = path_from_env("HAKONIWA_WORK_DIR", ROOT.parent / base / args.robot)
+        self.env = installer_environment(args.inherit_env)
+        work = args.work_dir or self.env.get("HAKONIWA_WORK_DIR") or ROOT.parent / base / args.robot
+        self.work = Path(work).expanduser().resolve()
         self.windows = platform.system() == "Windows"
         executable = "Scripts/python.exe" if self.windows else "bin/python"
         self.python = self.work / "foundation/install/python" / executable
@@ -169,8 +185,7 @@ class Installer:
         directory = ROOT / "recipes" / args.robot
         self.runtime = directory / f"{args.robot}-joint-trajectory-control.yaml"
         self.forge = directory / f"{args.robot}-model-forge.yaml"
-        self.env = dict(
-            os.environ,
+        self.env.update(
             HAKONIWA_WORK_DIR=str(self.work),
             PYTHONUNBUFFERED="1",
             HAKO_ARM_CHECK_JOINT_LIMITS="1",
@@ -186,7 +201,8 @@ class Installer:
         if args.ros2:
             from install_ros2 import RosInstaller
 
-            self.ros = RosInstaller(self, ROOT, path_from_env("HAKONIWA_ROS2_WS", self.work / "ros2"))
+            ws = self.env.get("HAKONIWA_ROS2_WS") or self.work / "ros2"
+            self.ros = RosInstaller(self, ROOT, Path(ws).expanduser().resolve())
 
     def run(self, *cmd, capture=False, cwd=None):
         print("+", shlex.join(map(str, cmd)), flush=True)
@@ -227,10 +243,10 @@ class Installer:
     def select_root(self, name, override, expected):
         # Business Pack resolves all Foundation components beside its own
         # checkout. Move the group together if a sibling is already in use.
-        configured = os.environ.get(override)
+        configured = self.env.get(override)
         if name == COMPOSER and not configured:
             override = "HAKONIWA_BUSINESS_PACK_ROOT"
-            configured = os.environ.get(override)
+            configured = self.env.get(override)
         if configured:
             path = Path(configured).expanduser().resolve()
             actual = checkout_revision(path) if path.exists() else "missing checkout"

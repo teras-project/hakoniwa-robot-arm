@@ -130,8 +130,8 @@ jobs:
           CMAKE_CXX_COMPILER_LAUNCHER: ccache
         run: |
           ccache --zero-stats
-          ./hakoniwa-robot-arm/install.sh --robot "$ROBOT" --ros2 "$ROS_TEST_DISTRO" --check 2>&1 | tee "$LOG_DIR/check.log"
-          ./hakoniwa-robot-arm/install.sh --robot "$ROBOT" --ros2 "$ROS_TEST_DISTRO" --headless --non-interactive \
+          ./hakoniwa-robot-arm/install.sh --work-dir "$HAKONIWA_WORK_DIR" --robot "$ROBOT" --ros2 "$ROS_TEST_DISTRO" --check 2>&1 | tee "$LOG_DIR/check.log"
+          ./hakoniwa-robot-arm/install.sh --work-dir "$HAKONIWA_WORK_DIR" --robot "$ROBOT" --ros2 "$ROS_TEST_DISTRO" --headless --non-interactive \
             2>&1 | tee "$LOG_DIR/install.log"
           cp "$HAKONIWA_WORK_DIR/standalone-versions.json" "$LOG_DIR/"
       - name: Report compiler cache statistics
@@ -152,17 +152,17 @@ jobs:
           CMAKE_C_COMPILER_LAUNCHER: ccache
           CMAKE_CXX_COMPILER_LAUNCHER: ccache
         run: |
-          ./hakoniwa-robot-arm/install.sh --robot "$ROBOT" --ros2 "$ROS_TEST_DISTRO" --headless --non-interactive \
+          ./hakoniwa-robot-arm/install.sh --work-dir "$HAKONIWA_WORK_DIR" --robot "$ROBOT" --ros2 "$ROS_TEST_DISTRO" --headless --non-interactive \
             2>&1 | tee "$LOG_DIR/reinstall.log"
           diff -u "$LOG_DIR/standalone-versions.json" "$HAKONIWA_WORK_DIR/standalone-versions.json"
       - name: Verify ROS commands, joint states and shutdown
         timeout-minutes: 4
         run: |
-          ./hakoniwa-robot-arm/test.sh --robot "$ROBOT" --ros2 "$ROS_TEST_DISTRO" --smoke 2>&1 | tee "$LOG_DIR/smoke.log"
+          ./hakoniwa-robot-arm/test.sh --work-dir "$HAKONIWA_WORK_DIR" --robot "$ROBOT" --ros2 "$ROS_TEST_DISTRO" --smoke 2>&1 | tee "$LOG_DIR/smoke.log"
       - name: Start, inspect and stop the installed simulator
         timeout-minutes: 3
         run: |
-          ctl=(./hakoniwa-robot-arm/run.sh --robot "$ROBOT" --ros2 "$ROS_TEST_DISTRO")
+          ctl=(./hakoniwa-robot-arm/run.sh --work-dir "$HAKONIWA_WORK_DIR" --robot "$ROBOT" --ros2 "$ROS_TEST_DISTRO")
           trap '"${ctl[@]}" stop || true' EXIT
           "${ctl[@]}" start
           "${ctl[@]}" status | grep '"RUNNING"'

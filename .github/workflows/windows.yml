@@ -64,7 +64,7 @@ jobs:
         run: |
           .\install.ps1 --robot invalid --check
           if ($LASTEXITCODE -ne 2) { throw 'Expected the invalid robot argument to fail' }
-          .\test.ps1 --robot $env:ROBOT --smoke
+          .\test.ps1 --work-dir $env:HAKONIWA_WORK_DIR --robot $env:ROBOT --smoke
           if ($LASTEXITCODE -ne 1) { throw 'Expected a missing installation to fail' }
           exit 0
       - name: Restore vcpkg binary cache
@@ -94,29 +94,29 @@ jobs:
           $env:VCPKG_ROOT = $env:VCPKG_INSTALLATION_ROOT
           Write-Output "Visual Studio $env:VisualStudioVersion target $env:VSCMD_ARG_TGT_ARCH"
           (Get-Command cl.exe).FileVersionInfo.FileVersion
-          .\install.ps1 --robot $env:ROBOT --check
+          .\install.ps1 --work-dir $env:HAKONIWA_WORK_DIR --robot $env:ROBOT --check
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          .\install.ps1 --robot $env:ROBOT --headless --non-interactive
+          .\install.ps1 --work-dir $env:HAKONIWA_WORK_DIR --robot $env:ROBOT --headless --non-interactive
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $report = "$env:HAKONIWA_WORK_DIR\standalone-versions.json"
           Get-Content $report
           $first = (Get-FileHash $report).Hash
-          .\install.ps1 --robot $env:ROBOT --headless --non-interactive
+          .\install.ps1 --work-dir $env:HAKONIWA_WORK_DIR --robot $env:ROBOT --headless --non-interactive
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           if ($first -ne (Get-FileHash $report).Hash) { throw 'Installation revisions changed' }
       - name: Verify motion and shutdown
         timeout-minutes: 5
-        run: .\test.ps1 --robot $env:ROBOT --smoke
+        run: .\test.ps1 --work-dir $env:HAKONIWA_WORK_DIR --robot $env:ROBOT --smoke
       - name: Start, inspect and stop the installed simulator
         timeout-minutes: 3
         run: |
-          .\run.ps1 --robot $env:ROBOT start
+          .\run.ps1 --work-dir $env:HAKONIWA_WORK_DIR --robot $env:ROBOT start
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $status = .\run.ps1 --robot $env:ROBOT status
+          $status = .\run.ps1 --work-dir $env:HAKONIWA_WORK_DIR --robot $env:ROBOT status
           if ($LASTEXITCODE -or -not ($status -match '"RUNNING"')) { throw "Expected RUNNING, got $status" }
-          .\run.ps1 --robot $env:ROBOT stop
+          .\run.ps1 --work-dir $env:HAKONIWA_WORK_DIR --robot $env:ROBOT stop
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $status = .\run.ps1 --robot $env:ROBOT status
+          $status = .\run.ps1 --work-dir $env:HAKONIWA_WORK_DIR --robot $env:ROBOT status
           if ($LASTEXITCODE -or -not ($status -match '"TERMINATED"')) { throw "Expected TERMINATED, got $status" }
       - name: Stop any remaining test session
         if: (failure() || cancelled()) && env.HAKONIWA_WORK_DIR != ''
