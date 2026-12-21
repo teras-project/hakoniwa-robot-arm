@@ -113,3 +113,17 @@ Linux の隔離環境で Nova5、MuJoCo 3.16.0、Runtime `d94af22e`、PDU ROS `1
 - 別の型付きクライアントでも2周成功しました。移動中の3.86°で切断して再接続後の26.64°で停止を指令する試験と、保留要求のキャンセル試験も通過しました。
 
 [再試験結果を上流に報告](https://github.com/hakoniwalab/hakoniwa-robot-runtime/issues/90#issuecomment-7903783577)しました。共有 TCP では引き続き role のエラーがあり、server の追加だけではタイムアウトします。上流では [PDU RPC #97](https://github.com/hakoniwalab/hakoniwa-pdu-rpc/issues/97) で対応を検討しています。標準の Dobot 構成は既存の直接 TCP 経路を維持します。
+
+## 共有 TCP での再試験（#118）
+
+[Endpoint #81](https://github.com/hakoniwalab/hakoniwa-pdu-endpoint/pull/81) と [PDU RPC #98](https://github.com/hakoniwalab/hakoniwa-pdu-rpc/pull/98) を組み合わせると、上記の role エラーとタイムアウトが解消しました。新しいブリッジは Endpoint が提供する `take_opened_endpoints()` を使い、受信開始前に RPC の定義とコールバックを登録します。両方の固定値を同時に更新します。
+
+Linux x86_64 の隔離環境で、#114 と同じ4サービス、試験用プラグイン、Nova5 の物理モデルを使いました。
+
+1. ROS 2 Jazzy で生成した TCP 設定（`127.0.0.1:54020`、`expected_clients: 4`）をそのまま使用します。ブリッジ側のサービス定義にサービスごとの SHM クライアントを追加します。クライアントごとの接続先の絞り込みやパケットの補正は不要です。
+2. `rpc-bridge` の起動後にシミュレーションを開始し、ROS のサービスノードを起動します。第1軸55°の MovJ でモード5から7に遷移し、移動中の10.46°を観測しました。Stop 直後は15.33°、200 ms 後は15.19°でモード5に戻りました。
+3. ブリッジとシミュレーターを維持して ROS サービスノードだけを再起動します。セッション番号が1～4から5～8に変わり、同じ試験が再度通過しました。新規起動と明示的に server を指定した場合も別途確認しました。
+
+共有ポートを使った型付きクライアントの別試験では、動作中の3.50°で切断し、再接続後の25.55°で停止を指令しました。保留した RobotMode のキャンセルも両端で確認しました。従来の4ポートによるポーリング試験と、SHM 有効の CTest 42件も通過しました。
+
+[上流への報告](https://github.com/hakoniwalab/hakoniwa-robot-runtime/issues/90#issuecomment-7907465924)はこの試験構成での結果です。高負荷時の受信キュー上限や全サービスの移行は対象外です。標準の Dobot 構成は引き続き直接 TCP を使います。
