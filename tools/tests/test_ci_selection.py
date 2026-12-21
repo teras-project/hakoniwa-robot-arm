@@ -32,7 +32,7 @@ def test_default_to_all(paths):
 
 @pytest.mark.parametrize(("path", "expected"), [
     ("install.ps1", {"windows"}),
-    ("tools/install_ros2.py", {"docker", "ros2"}),
+    ("tools/install_ros2.py", {"docker", "ros2", "windows"}),
     ("docker/arm.bash", {"docker"}),
     ("install.sh", {"standalone", "ros2", "docker"}),
 ])
@@ -75,3 +75,37 @@ def test_diff_failure_runs_all(tmp_path, monkeypatch):
     main()
     assert 'windows=["nova5", "fr5", "so101"]' in Path("GITHUB_OUTPUT").read_text()
     assert "missing or empty diff" in Path("GITHUB_STEP_SUMMARY").read_text()
+
+
+@pytest.mark.parametrize("path", ["recipes/excavator/model.yaml", "sources/models/excavator/x", "tools/recipe/excavator.py"])
+def test_excavator_only(path):
+    jobs, _ = select([path])
+    assert jobs == dict(standalone=["excavator"], windows=[], ros2=[], docker=[])
+
+
+def test_representative_and_specific_changes_combine():
+    jobs, _ = select(["run.sh", "tools/recipe/fr5.py", "tools/tests/test_ci_selection.py"])
+    assert jobs["standalone"] == jobs["ros2"] == ["nova5", "fr5"]
+    assert jobs["windows"] == jobs["docker"] == ["fr5"]
+
+
+def test_desktop_cross_runner():
+    jobs, _ = select(["tools/desktop.py"])
+    assert jobs == dict(standalone=[], windows=["nova5"], ros2=[], docker=list(ROBOTS))
+
+
+def test_lightweight_only():
+    jobs, _ = select(["tools/tests/test_ci_docs.py", "tools/ci/report_weekly.py"])
+    assert not any(jobs.values())
+
+
+def test_force_full(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("FULL_CI", "true")
+    monkeypatch.setattr("ci.select_tests.changed_paths", lambda *args: ["README.md"])
+    for key in ["BASE_SHA", "HEAD_SHA", "GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY"]:
+        monkeypatch.setenv(key, key)
+    main()
+    output = Path("GITHUB_OUTPUT").read_text()
+    assert "excavator" in output and output.count("so101") == 4
+    assert "full-ci label" in Path("GITHUB_STEP_SUMMARY").read_text()

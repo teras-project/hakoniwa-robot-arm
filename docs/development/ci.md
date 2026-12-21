@@ -13,6 +13,10 @@
 
 [PR ワークフロー](../../.github/workflows/pull-request.yml)は PR 全体の差分を[選択処理](../../tools/ci/select_tests.py)に渡します。文書のみなら重いビルドを省略します。機種固有の Recipe はその機種を全環境で、Windows 用スクリプトは Windows の全機種で検証します。複数の変更は対象を合わせ、共通ファイルや未知のパス、差分の取得に失敗した場合は全構成を選びます。選択ジョブ自体が失敗した場合は PR のチェックに失敗します。
 
+`run.sh` だけの変更は Nova5 を代表機種として standalone と ROS 2 で検証します。Excavator 固有の変更はその機種の standalone、Desktop の Python 実装は Docker 全機種と Windows の Nova5、CI の単体試験だけなら軽量テストを実行します。週次は全構成を検証します。
+
+PR に `full-ci` ラベルを付けると、文書のみの変更でも全構成を実行します。ラベル追加時に選択を再実行し、外した場合は次の push から通常の差分判定に戻ります。
+
 | ワークフロー | 環境 |
 | --- | --- |
 | [Standalone arms](../../.github/workflows/standalone.yml) | Ubuntu・macOS、軽量テスト |
