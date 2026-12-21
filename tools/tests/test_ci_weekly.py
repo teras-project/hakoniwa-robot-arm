@@ -1,3 +1,4 @@
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -10,12 +11,12 @@ from ci import report_weekly as weekly
 
 
 @pytest.fixture
-def event():
-    return {
+def event(monkeypatch):
+    data = {
         "repository": {"full_name": "org/repo", "default_branch": "main"},
         "workflow_run": dict(
             event="schedule",
-            conclusion="failure",
+            conclusion=None,
             head_branch="main",
             html_url="https://github.com/org/repo/actions/runs/123",
             id=123,
@@ -27,6 +28,10 @@ def event():
             head_sha="abcd",
         ),
     }
+
+    monkeypatch.setenv("GITHUB_RUN_ID", "123")
+    monkeypatch.setattr(subprocess, "check_output", lambda *a, **kw: json.dumps(data["workflow_run"]))
+    return data
 
 
 @pytest.fixture
@@ -112,8 +117,6 @@ def test_metadata_unavailable(event, api, monkeypatch):
         dict(event="push"),
         dict(event="pull_request"),
         dict(event="workflow_dispatch"),
-        dict(conclusion="success"),
-        dict(conclusion="cancelled"),
         dict(head_branch="other"),
     ],
 )
@@ -128,10 +131,17 @@ def test_every_scheduled_suite_is_reported():
     configs = [
         yaml.load(path.read_text(), Loader=yaml.BaseLoader) for path in workflows.glob("*.yml")
     ]
-    suites = {config["name"] for config in configs if "schedule" in config["on"] and "workflow_call" in config["on"]}
-    reporter = next(c for c in configs if c["name"] == "Report weekly test failure")
-    assert len(suites) == 4
-    assert suites == set(reporter["on"]["workflow_run"]["workflows"])
+    assert not any("workflow_run" in c["on"] for c in configs)
+    parent = next(c for c in configs if c["name"] == "Weekly tests")
+    assert "schedule" in parent["on"]
+    jobs = parent["jobs"]
+    assert set(jobs["report"]["needs"]) == {"standalone", "windows", "ros2", "docker"}
+    assert "failure() && !cancelled()" in jobs["report"]["if"]
+    assert "github.event_name == 'schedule'" in jobs["report"]["if"]
+    for name in jobs["report"]["needs"]:
+        child = yaml.load((workflows / Path(jobs[name]["uses"]).name).read_text(), Loader=yaml.BaseLoader)
+        assert "schedule" not in child["on"]
+        assert child["on"]["workflow_call"]["inputs"]["robots"]["required"] == "false"
 
 
 def test_one_timed_out_job_before_artifacts(event, api, monkeypatch):
