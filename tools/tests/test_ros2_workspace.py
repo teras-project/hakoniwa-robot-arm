@@ -24,9 +24,19 @@ class PduRosSourceTest(unittest.TestCase):
         path = ros2_workspace.ARM_ROOT / "versions/standalone.json"
         revision = json.loads(path.read_text())["foundation"]["hakoniwa-pdu-python"]
         self.assertRegex(revision, r"^[0-9a-f]{40}$")
-        self.assertEqual(ros2_workspace.pdu_package(True),
-                         f"hakoniwa-pdu @ git+https://github.com/hakoniwalab/hakoniwa-pdu-python.git@{revision}")
-        self.assertEqual(ros2_workspace.pdu_package(False), "hakoniwa-pdu==1.6.9")
+        with patch.object(ros2_workspace, "run") as run:
+            ros2_workspace.install_python_packages("python", {}, True)
+        setup, install = run.call_args_list
+        self.assertIn("setuptools>=68,<80", setup.args[0])
+        self.assertIn("jinja2", setup.args[0])
+        self.assertEqual(install.args[0], [
+            "python", "-m", "pip", "install", "--no-build-isolation",
+            f"hakoniwa-pdu @ git+https://github.com/hakoniwalab/hakoniwa-pdu-python.git@{revision}",
+        ])
+        with patch.object(ros2_workspace, "run") as run:
+            ros2_workspace.install_python_packages("python", {}, False)
+        run.assert_called_once()
+        self.assertIn("hakoniwa-pdu==1.6.9", run.call_args.args[0])
 
     def test_installer_workspace_cannot_be_reused_by_another_recipe(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
