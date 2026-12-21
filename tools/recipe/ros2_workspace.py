@@ -14,10 +14,9 @@ from pathlib import Path
 
 ARM_ROOT = Path(__file__).resolve().parents[2]
 SOURCES = json.loads((ARM_ROOT / "tools/dobot/versions.json").read_text())
-# Use the same source revision, with a separate Core-free build for the ROS bridge.
-SOURCES["hakoniwa-pdu-endpoint"] = json.loads(
-    (ARM_ROOT / "versions/standalone.json").read_text()
-)["foundation"]["hakoniwa-pdu-endpoint"]
+# Share pins with Foundation while keeping a separate Core-free ROS environment.
+FOUNDATION = json.loads((ARM_ROOT / "versions/standalone.json").read_text())["foundation"]
+SOURCES["hakoniwa-pdu-endpoint"] = FOUNDATION["hakoniwa-pdu-endpoint"]
 
 
 def run(argv, **kwargs):
@@ -100,6 +99,14 @@ def check_workspace(root, distro, owner=None):
     return identity
 
 
+def pdu_package(with_rpc):
+    if not with_rpc:
+        return "hakoniwa-pdu==1.6.9"
+    # The Registry-generated Dobot converters require the matching build_pdu helper.
+    revision = FOUNDATION["hakoniwa-pdu-python"]
+    return f"hakoniwa-pdu @ git+https://github.com/hakoniwalab/hakoniwa-pdu-python.git@{revision}"
+
+
 def build(root, distro, endpoint, pdu_ros, rpc=None, registry=None, owner=None):
     check_platform(distro)
     identity = check_workspace(root, distro, owner)
@@ -115,7 +122,7 @@ def build(root, distro, endpoint, pdu_ros, rpc=None, registry=None, owner=None):
     run(["/usr/bin/python3", "-m", "venv", "--system-site-packages", root / "venv"], env=env)
     python = root / "venv/bin/python"
     packages = ["wheel", "setuptools>=68,<80", "packaging>=24,<27", "cffi>=1.16",
-                "hakoniwa-pdu==1.7.0" if rpc else "hakoniwa-pdu==1.6.9"]
+                pdu_package(rpc is not None)]
     if rpc is not None:
         packages.append("jinja2")
     run([python, "-m", "pip", "install", *packages], env=env)

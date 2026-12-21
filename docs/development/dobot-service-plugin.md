@@ -85,7 +85,7 @@ Linux の隔離環境で Nova5、MuJoCo 3.16.0、Runtime `d94af22e`、PDU ROS `1
 - ROS 2 から第1軸55°を指令するとモードは5から7に変わり、途中の角度は5.66°でした。Stop 直後は6.12°、200 ms 後は6.04°で、モード5に戻りました。
 - 上記の補正を使った別の型付きクライアント試験では、移動中の3.38°で切断し、再接続後に19.52°を観測して停止できました。保留した RobotMode のキャンセルも両端で確認しました。
 
-### Registry と設定値の照合
+### 修正前の Registry と設定値の照合
 
 [上流への追試報告](https://github.com/hakoniwalab/hakoniwa-robot-runtime/issues/90#issuecomment-7902721546)の値を示します。単位はバイトです。Registry `428115be` の `pdu_size/*/*Packet.txt` と、PDU ROS 生成のサービス定義、Core のチャネル作成ログ、Python の初期値をエンコードした結果を比較しました。
 
@@ -100,4 +100,16 @@ Linux の隔離環境で Nova5、MuJoCo 3.16.0、Runtime `d94af22e`、PDU ROS `1
 
 両側の全 baseSize を Registry とそろえると、RobotMode の受信容量は1320になりました。要求自体は293バイトのままで同じ拒否を再現し、診断用の3バイト補正を併用すると型付きクライアントで2周成功しました。
 
-[Runtime #90 に結果を報告](https://github.com/hakoniwalab/hakoniwa-robot-runtime/issues/90#issuecomment-7902266581)しました。短い要求の扱いと共有 TCP の接続方法が解決し、生成された設定とパケットのまま統合試験を通過するまで、既存の直接 TCP 経路を維持します。
+[Runtime #90 に結果を報告](https://github.com/hakoniwalab/hakoniwa-robot-runtime/issues/90#issuecomment-7902266581)しました。
+
+## 8バイト境界の修正後の再試験（#114）
+
+[Registry #49](https://github.com/hakoniwalab/hakoniwa-pdu-registry/pull/49) と [PDU Python #75](https://github.com/hakoniwalab/hakoniwa-pdu-python/pull/75) を組み合わせ、Dobot の型を再生成しました。新しいコンバーターが使う `build_pdu` は以前の Python 版にはありません。Dobot の独立した ROS 2 環境でも Foundation と同じ PDU Python の固定コミットを使います。インストール時には[実際の要求の長さとメタデータ](../../tools/dobot/check_packets.py)を検査します。
+
+診断用の補正を外し、上記の4サービスを個別接続で再試験しました。サービス定義の容量と Runtime の境界検査は維持しています。
+
+- RobotMode、GetAngle、Stop の `base_off / heap_off / total_size` は 24 / 296 / 296、MovJ は 24 / 360 / 360 でした。
+- ROS 2 Jazzy から試験用 Manifest プラグインと Nova5 の MuJoCo モデルまで、モード5 → 7、移動中の5.66°、Stop 直後の6.00°、200 ms 後の5.92°とモード5を確認しました。
+- 別の型付きクライアントでも2周成功しました。移動中の3.86°で切断して再接続後の26.64°で停止を指令する試験と、保留要求のキャンセル試験も通過しました。
+
+[再試験結果を上流に報告](https://github.com/hakoniwalab/hakoniwa-robot-runtime/issues/90#issuecomment-7903783577)しました。共有 TCP では引き続き role のエラーがあり、server の追加だけではタイムアウトします。上流では [PDU RPC #97](https://github.com/hakoniwalab/hakoniwa-pdu-rpc/issues/97) で対応を検討しています。標準の Dobot 構成は既存の直接 TCP 経路を維持します。

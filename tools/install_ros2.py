@@ -236,6 +236,7 @@ class RosInstaller:
             types,
         )
         overlays.append(types / "activate.bash")
+        self.ros_command(overlays, "python", self.root / "tools/dobot/check_packets.py")
         self.colcon(
             overlays, apps, self.root / "ros2_packages", ["hakoniwa_dobot", "hakoniwa_arm_samples"]
         )

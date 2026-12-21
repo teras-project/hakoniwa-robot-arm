@@ -44,7 +44,7 @@ foundation_requirements:
       web_bridge: true
   hakoniwa-pdu-python:
     source:
-      revision: 7f160cd274a659986591ccf917afb31778aff334
+      revision: d248c82ed6c274bd1b422d2ec3674ef90407f50c
     version:
       min: 1.6.5
     capabilities:

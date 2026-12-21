@@ -50,7 +50,7 @@ foundation_requirements:
       launcher_background_lifecycle: true
       shm_backend: true
     source:
-      revision: 7f160cd274a659986591ccf917afb31778aff334
+      revision: d248c82ed6c274bd1b422d2ec3674ef90407f50c
 
 recipe_local_requirements_schema_version: 1
 recipe_local_requirements:

@@ -20,6 +20,14 @@ class PduRosSourceTest(unittest.TestCase):
         for name in ("hakoniwa-pdu-endpoint", "hakoniwa-pdu-rpc", "hakoniwa-pdu-registry"):
             self.assertRegex(ros2_workspace.SOURCES[name], r"^[0-9a-f]{40}$")
 
+    def test_dobot_uses_the_foundation_python_pin(self) -> None:
+        path = ros2_workspace.ARM_ROOT / "versions/standalone.json"
+        revision = json.loads(path.read_text())["foundation"]["hakoniwa-pdu-python"]
+        self.assertRegex(revision, r"^[0-9a-f]{40}$")
+        self.assertEqual(ros2_workspace.pdu_package(True),
+                         f"hakoniwa-pdu @ git+https://github.com/hakoniwalab/hakoniwa-pdu-python.git@{revision}")
+        self.assertEqual(ros2_workspace.pdu_package(False), "hakoniwa-pdu==1.6.9")
+
     def test_installer_workspace_cannot_be_reused_by_another_recipe(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
