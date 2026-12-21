@@ -2,6 +2,7 @@
 
 import argparse
 import base64
+import hashlib
 import json
 import re
 import subprocess
@@ -13,6 +14,17 @@ GROUPS = ("runtime", "foundation", "simulation", "ros", "dobot",
           "model-nova5", "model-fr5", "model-so101")
 STANDALONE = Path("versions/standalone.json")
 ROS = Path("tools/dobot/versions.json")
+FOUNDATION_RECIPES = tuple(
+    Path(f"recipes/{arm}/{arm}-joint-trajectory-control.yaml")
+    for arm in ("nova5", "fr5", "so101", "excavator")
+)
+
+
+def foundation_digest(files):
+    """Bind publication to the exact contents checked in the read-only job."""
+    proposal = {str(path): files[path] if path in files else path.read_text()
+                for path in (STANDALONE, *FOUNDATION_RECIPES)}
+    return hashlib.sha256(json.dumps(proposal, sort_keys=True).encode()).hexdigest()
 
 
 def github(path):
@@ -59,8 +71,7 @@ def pins(group):
     for name, sha in deps.items():
         paths = [STANDALONE]
         if name in data["foundation"]:
-            paths.extend(Path(f"recipes/{arm}/{arm}-joint-trajectory-control.yaml")
-                         for arm in ("nova5", "fr5", "so101", "excavator"))
+            paths.extend(FOUNDATION_RECIPES)
         yield f"hakoniwalab/{name}", "main", sha, paths
 
 
@@ -109,8 +120,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("group", choices=GROUPS)
     parser.add_argument("--write", type=Path, metavar="PR_BODY", help="apply pins and save PR description")
+    parser.add_argument("--require-digest", help="require this validated Foundation proposal")
     args = parser.parse_args()
     files, changes = plan(args.group)
+    if args.require_digest is not None:
+        if args.group != "foundation" or args.require_digest != foundation_digest(files):
+            parser.error("missing or mismatched Foundation validation, rerun the workflow")
     if not changes:
         print(f"No updates for {args.group}")
         return
