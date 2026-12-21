@@ -24,7 +24,15 @@ PR に `full-ci` ラベルを付けると、文書のみの変更でも全構成
 | [ROS 2 host arms](../../.github/workflows/ros2.yml) | Ubuntu 22.04／Humble と Ubuntu 24.04／Jazzy |
 | [Docker-only Jazzy arms](../../.github/workflows/docker-only.yml) | Linux Docker Engine の ROS 2 Jazzy |
 
-ROS 2 ホスト試験では、ディストリビューション・CPU・機種ごとに ccache のコンパイル結果を復元します。初回ビルドが途中で失敗した場合も、その時点までの結果を保存します。作業先と ROS 用 venv はジョブごとに構築し、今回のコンパイルのヒット数とミス数を `ccache.log` に記録します。CI でのネイティブビルドは `CMAKE_BUILD_PARALLEL_LEVEL=4` を使います。
+## ビルドキャッシュと実行時間の確認
+
+週次は前回のキャッシュを復元せず、空の作業先から構築します。ジョブ内の再インストールでは初回の成果物を利用できます。次の PR に向けて週次で作ったコンパイル結果も保存します。PR の ccache キーにはコミットごとの SHA の代わりに `versions/standalone.json` のハッシュを使います。復元後は ccache がコンパイラと入力を照合します。
+
+Windows は[機種ごと](../../.github/workflows/windows-arm.yml)にジョブを分け、Nova5 だけが Linux の RPC 入力を待ちます。vcpkg のバイナリは runner イメージの版をキーにし、復元したパッケージの再利用可否は vcpkg が ABI で判定します。`Prepare Boost and GLFW` の復元件数と時間を確認してください。
+
+Docker のコンテナ内とホスト側の ccache は別々に保存します。ホスト側は4並列でビルドし、`Build the native host` で始まるステップの末尾に統計を出します。ジョブの実行時間は Actions の各ステップで確認できます。
+
+週次以外の ROS 2 ホスト試験では、ディストリビューション・CPU・機種ごとに ccache のコンパイル結果を復元します。初回ビルドが途中で失敗した場合も、その時点までの結果を保存します。作業先と ROS 用 venv はジョブごとに構築し、今回のコンパイルのヒット数とミス数を `ccache.log` に記録します。CI でのネイティブビルドは `CMAKE_BUILD_PARALLEL_LEVEL=4` を使います。
 
 ## 週次テストが失敗したら
 
@@ -66,7 +74,7 @@ python3.12 -m pytest -q tools/tests/test_ci_docs.py
 
 PR では軽量テストと影響先を選択し、`main` では Ubuntu の Nova5、週次実行では Ubuntu 24.04 および macOS 15（Apple Silicon、arm64）の全機種を検証します。OS と機種ごとに専用の runner を割り当て、空の作業領域から4並列でビルドします。失敗した場合も他の試験は続行します。各ジョブの `Record host tools and resolved revisions` に OS と CPU の情報を記録します。macOS では `sw_vers` と `sysctl` の出力でバージョンと CPU 名を確認できます。
 
-PR、`main`、週次実行では C/C++ のコンパイル結果を OS、CPU アーキテクチャ、機種ごとに ccache で再利用します。兄弟リポジトリ、Foundation のインストール先、モデル、CMake のビルドディレクトリは毎回作り直します。GitHub Actions の `Restore compiler cache` で復元の成否を、`Report ccache statistics` の `Hits` と `Misses` で今回のコンパイル結果の再利用状況を確認できます。
+PR と `main` では C/C++ のコンパイル結果を OS、CPU アーキテクチャ、機種ごとに ccache で再利用します。兄弟リポジトリ、Foundation のインストール先、モデル、CMake のビルドディレクトリは毎回作り直します。GitHub Actions の `Restore compiler cache` で復元の成否を、`Report ccache statistics` の `Hits` と `Misses` で今回のコンパイル結果の再利用状況を確認できます。
 
 キャッシュを使わずに検証する場合は、Actions → Standalone arms → Run workflow で `use_ccache` をオフのまま実行します。オンにすると PR と同じ設定になります。
 

@@ -106,11 +106,12 @@ jobs:
             check_arm_namespaces
           fi
       - name: Restore compiler cache
+        if: github.event_name != 'schedule'
         id: compiler-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.CCACHE_DIR }}
-          key: ${{ matrix.distro }}-ccache-v1-${{ matrix.distro == 'humble' && 'jammy' || 'noble' }}-${{ runner.arch }}-${{ matrix.robot }}-${{ github.sha }}
+          key: ${{ matrix.distro }}-ccache-v1-${{ matrix.distro == 'humble' && 'jammy' || 'noble' }}-${{ runner.arch }}-${{ matrix.robot }}-${{ hashFiles('hakoniwa-robot-arm/versions/standalone.json') }}
           restore-keys: |
             ${{ matrix.distro }}-ccache-v1-${{ matrix.distro == 'humble' && 'jammy' || 'noble' }}-${{ runner.arch }}-${{ matrix.robot }}-
       - name: Build the virtual arm and ROS workspace
@@ -132,11 +133,17 @@ jobs:
       - name: Save compiler cache after the initial build
         if: >-
           ${{ !cancelled() && (steps.build.outcome == 'success' || steps.build.outcome == 'failure') &&
-          steps.compiler-cache.outputs.cache-hit != 'true' }}
+          github.event_name != 'schedule' && steps.compiler-cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.CCACHE_DIR }}
           key: ${{ steps.compiler-cache.outputs.cache-primary-key }}${{ steps.build.outcome == 'failure' && format('-partial-{0}-{1}', github.run_id, github.run_attempt) || '' }}
+      - name: Publish clean weekly compiler cache
+        if: github.event_name == 'schedule'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ${{ matrix.distro }}-ccache-v1-${{ matrix.distro == 'humble' && 'jammy' || 'noble' }}-${{ runner.arch }}-${{ matrix.robot }}-weekly-${{ github.run_id }}
       - name: Repeat the same installation on Ubuntu 22.04
         if: matrix.distro == 'humble'
         timeout-minutes: 16
