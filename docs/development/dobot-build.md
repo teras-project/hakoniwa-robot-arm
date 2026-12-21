@@ -32,6 +32,7 @@ python3 tools/dobot/generate_types.py \
   --registry ../hakoniwa-pdu-registry \
   --output "$DOBOT_WORK/dobot-types"
 source "$DOBOT_WORK/dobot-types/activate.bash"
+python tools/dobot/check_packets.py
 
 colcon --log-base "$DOBOT_WORK/dobot-apps/log" build \
   --base-paths ros2_packages/hakoniwa_dobot ros2_packages/hakoniwa_arm_samples \

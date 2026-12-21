@@ -4,7 +4,7 @@
     "hakoniwa-core-pro": "2cedb9e68aef323f65f392c777fee824d13e1122",
     "hakoniwa-pdu-endpoint": "17b932676ceaaa5686bfa4c80260f3e488847cbe",
     "hakoniwa-pdu-bridge-core": "e07190258c1790b37c3b3974fef1930340d8fce0",
-    "hakoniwa-pdu-python": "7f160cd274a659986591ccf917afb31778aff334"
+    "hakoniwa-pdu-python": "d248c82ed6c274bd1b422d2ec3674ef90407f50c"
   },
   "runtime": {
     "url": "https://github.com/hakoniwalab/hakoniwa-robot-runtime.git",

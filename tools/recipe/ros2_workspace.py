@@ -14,10 +14,9 @@ from pathlib import Path
 
 ARM_ROOT = Path(__file__).resolve().parents[2]
 SOURCES = json.loads((ARM_ROOT / "tools/dobot/versions.json").read_text())
-# Use the same source revision, with a separate Core-free build for the ROS bridge.
-SOURCES["hakoniwa-pdu-endpoint"] = json.loads(
-    (ARM_ROOT / "versions/standalone.json").read_text()
-)["foundation"]["hakoniwa-pdu-endpoint"]
+# Share pins with Foundation while keeping a separate Core-free ROS environment.
+FOUNDATION = json.loads((ARM_ROOT / "versions/standalone.json").read_text())["foundation"]
+SOURCES["hakoniwa-pdu-endpoint"] = FOUNDATION["hakoniwa-pdu-endpoint"]
 
 
 def run(argv, **kwargs):
@@ -100,6 +99,18 @@ def check_workspace(root, distro, owner=None):
     return identity
 
 
+def install_python_packages(python, env, with_rpc):
+    pip = [python, "-m", "pip", "install"]
+    run([*pip, "wheel", "setuptools>=68,<80", "packaging>=24,<27", "cffi>=1.16",
+         "jinja2" if with_rpc else "hakoniwa-pdu==1.6.9"], env=env)
+    if with_rpc:
+        # New converters need build_pdu. Use the venv setuptools for Git sources
+        # because Jammy's isolated build can produce UNKNOWN-0.0.0 metadata.
+        revision = FOUNDATION["hakoniwa-pdu-python"]
+        package = f"hakoniwa-pdu @ git+https://github.com/hakoniwalab/hakoniwa-pdu-python.git@{revision}"
+        run([*pip, "--no-build-isolation", package], env=env)
+
+
 def build(root, distro, endpoint, pdu_ros, rpc=None, registry=None, owner=None):
     check_platform(distro)
     identity = check_workspace(root, distro, owner)
@@ -114,11 +125,7 @@ def build(root, distro, endpoint, pdu_ros, rpc=None, registry=None, owner=None):
         env.pop(key, None)
     run(["/usr/bin/python3", "-m", "venv", "--system-site-packages", root / "venv"], env=env)
     python = root / "venv/bin/python"
-    packages = ["wheel", "setuptools>=68,<80", "packaging>=24,<27", "cffi>=1.16",
-                "hakoniwa-pdu==1.7.0" if rpc else "hakoniwa-pdu==1.6.9"]
-    if rpc is not None:
-        packages.append("jinja2")
-    run([python, "-m", "pip", "install", *packages], env=env)
+    install_python_packages(python, env, rpc is not None)
     run(["cmake", "-S", endpoint, "-B", root / "build/endpoint",
          "-DCMAKE_BUILD_TYPE=Release", f"-DCMAKE_INSTALL_PREFIX={root / 'native'}",
          "-DCMAKE_INSTALL_LIBDIR=lib", "-DBUILD_SHARED_LIBS=ON", "-DCMAKE_POSITION_INDEPENDENT_CODE=ON",
