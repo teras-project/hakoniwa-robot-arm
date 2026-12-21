@@ -54,7 +54,7 @@ g++ -std=c++20 -I. -I"$rt/include" -I"$rt/src" \
 
 - Core `2cedb9e6`、Endpoint `17b93267`、[PDU-RPC `f8dc75ab`](https://github.com/hakoniwalab/hakoniwa-pdu-rpc/tree/f8dc75abe264703439d8dd51ef909ab323903a1f) を使い、`HAKO_PDU_RPC_ENABLE_SHM=ON` でビルドしました。
 - Python が生成した `RobotMode` 要求はメタデータ24、ヘッダー268、本文1の計293バイトです。ブリッジは整列済みの作業領域と同じ296バイト以上を要求し、SHM に転送する前に status 4、result 1 を返しました。診断用に304バイトまで末尾を埋めると3回とも成功しました。
-- [PDU-RPC #95](https://github.com/hakoniwalab/hakoniwa-pdu-rpc/issues/95) の検証では、作業領域はそのままに、入力の最小長だけを `base_off + sizeof(WireHeader)` に変えました。以下はこのローカル修正を用いた結果です。Robot Arm の固定依存にこの修正は含まれません。
+- [PDU-RPC #95](https://github.com/hakoniwalab/hakoniwa-pdu-rpc/issues/95) の検証では、作業領域はそのままに、入力の最小長だけを `base_off + sizeof(WireHeader)` に変えました。以下はこのローカル修正を用いた結果です。マージ版での試験は次節に記録しました。
 - ROS 用の TCP 多重化設定には通常のエンドポイントが要求する `role` がありません。`role: server` を追加して複数クライアントで試すと、応答がタイムアウトすることがありました。
 
 ### 試験条件と観測結果
@@ -65,4 +65,39 @@ g++ -std=c++20 -I. -I"$rt/include" -I"$rt/src" \
 4. 第1軸に55°の `MovJ` を送り、応答後にモード7と途中の角度を確認します。`Stop` 後の角度は100 ms 後も同値でした（例 5.88°）。モード5に戻り、続く0°の指令も完了しました。型付きクライアントの要求 ID 照合も通過しました。
 5. 全接続を閉じ、同じサーバーに再接続して同じ試験を繰り返しました。プロセス一式を再起動して再試行し、合計4周が成功しました。別試験では `RobotMode` の応答を保留して Future をキャンセルし、サーバーでの取消受信とクライアントでの取消完了を確認しました。
 
-ROS 2 ノード、Manifest 経由の Service Plugin、MuJoCo をつないだ試験と、動作中の切断・再起動は残っています。共有ポートでの多重化と併せて確認するまで、既存の TCP 版を維持します。
+## マージ版での統合試験（#110）
+
+[PDU RPC #96](https://github.com/hakoniwalab/hakoniwa-pdu-rpc/pull/96) を含む `9385cc31` を変更せず、上記と同じ Core と Endpoint でビルドしました。SHM 関連9件を含む CTest 39件と、ポーリングサーバーによる4周の試験、キャンセル試験が通過しました。293バイトの要求はブリッジを通過します。
+
+### Manifest と MuJoCo での切り分け
+
+Linux の隔離環境で Nova5、MuJoCo 3.16.0、Runtime `d94af22e`、PDU ROS `1cd192e3`、ROS 2 Jazzy を使いました。対象は上記の4サービスです。試験用のランナーで `HAKO_ROBOT_ARM_CONTROLLER_PLUGIN` を有効にし、`ManifestFactoryConfig.async_rpc_service_definition_path` にサービス定義を指定しました。Manifest に `HAKO_ROBOT_SERVICE` と ServoModel を使う試験用プラグインを登録し、GetAngle は物理更新後の第1軸を度で返すようにしました。標準の起動設定は変更していません。
+
+| 構成 | 観測結果 |
+| --- | --- |
+| ROS 生成の共有 TCP 設定に SHM クライアントを追加 | 通常の TCP Endpoint で role がなく起動に失敗。server を加えても RobotMode はタイムアウト |
+| 専用4ポートに変更し、各 ROS クライアントに全接続先を指定 | RobotMode がタイムアウト |
+| さらにクライアントごとにサービス定義と接続先を1つに限定 | 要求が SHM に到着。Runtime が status 3、result 3 を返す。ROS を介さない型付きクライアントでも再現 |
+| さらにヒープなしの短い要求だけを診断用に補正 | ROS 2 → TCP → rpc-bridge → SHM → Manifest → MuJoCo で移動・角度取得・停止に成功 |
+
+[Runtime の受信判定](https://github.com/hakoniwalab/hakoniwa-robot-runtime/blob/d94af22ef81b8dae52b8094518146673a6846d06/include/hakoniwa/robot_runtime/plugin/robot_plugin.hpp#L247-L262) が参照する RobotMode のバッファは1,328バイトです。メタデータの `heap_off` と `total_size` は293で、`base_off` 24 と `sizeof(WirePacket)` 272 の合計296を下回りました。試験中だけ、RobotMode、GetAngle、Stop の要求末尾にゼロを3バイト追加して両フィールドを296に設定し、MovJ は360のままとしました。
+
+- ROS 2 から第1軸55°を指令するとモードは5から7に変わり、途中の角度は5.66°でした。Stop 直後は6.12°、200 ms 後は6.04°で、モード5に戻りました。
+- 上記の補正を使った別の型付きクライアント試験では、移動中の3.38°で切断し、再接続後に19.52°を観測して停止できました。保留した RobotMode のキャンセルも両端で確認しました。
+
+### Registry と設定値の照合
+
+[上流への追試報告](https://github.com/hakoniwalab/hakoniwa-robot-runtime/issues/90#issuecomment-7902721546)の値を示します。単位はバイトです。Registry `428115be` の `pdu_size/*/*Packet.txt` と、PDU ROS 生成のサービス定義、Core のチャネル作成ログ、Python の初期値をエンコードした結果を比較しました。
+
+| パケット | Registry 固定部 | 設定の baseSize | チャネル容量 | Python の base_off / heap_off / total_size |
+| --- | ---: | ---: | ---: | --- |
+| RobotMode、GetAngle、Stop 要求 | 272 | 280 | 1328 | 24 / 293 / 293 |
+| MovJ 要求 | 336 | 344 | 1392 | 24 / 360 / 360 |
+| RobotMode、GetAngle、MovJ 応答 | 400 | 408 | 1456 | 24 / 424 / 424 |
+| Stop 応答 | 272 | 280 | 1328 | 24 / 296 / 296 |
+
+[PDU ROS のサイズ計算](https://github.com/hakoniwalab/hakoniwa-pdu-ros/blob/1cd192e369676e7f7fd856872b4658130056f833/hakoniwa_pdu_ros/service_config_generator.py#L192-L218)は最後のメンバーの末尾に8を足して8バイト境界に丸めます。生成された `pdudef.json` の RPC 定義は空で、[PDU RPC が登録する容量](https://github.com/hakoniwalab/hakoniwa-pdu-rpc/blob/9385cc317c0f9a859ff7edb1778f52d09c3cce07/src/rpc_server_endpoint_impl.cpp#L103-L123)は、固定部にヒープ1024とメタデータ24を加えた値です。
+
+両側の全 baseSize を Registry とそろえると、RobotMode の受信容量は1320になりました。要求自体は293バイトのままで同じ拒否を再現し、診断用の3バイト補正を併用すると型付きクライアントで2周成功しました。
+
+[Runtime #90 に結果を報告](https://github.com/hakoniwalab/hakoniwa-robot-runtime/issues/90#issuecomment-7902266581)しました。短い要求の扱いと共有 TCP の接続方法が解決し、生成された設定とパケットのまま統合試験を通過するまで、既存の直接 TCP 経路を維持します。
