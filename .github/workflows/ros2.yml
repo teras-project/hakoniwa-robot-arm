@@ -4,12 +4,14 @@ on:
   workflow_dispatch:
   workflow_call:
     inputs:
+      smoke:
+        description: Test only Ubuntu 24.04
+        type: boolean
+        default: false
       robots:
         description: JSON array of arms or empty for all robots
         type: string
         required: false
-  push:
-    branches: [main]
 
 permissions:
   contents: read
@@ -21,22 +23,13 @@ concurrency:
 jobs:
   integration:
     name: Virtual ${{ matrix.distro }} (${{ matrix.robot }})
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.distro == 'humble' && 'ubuntu-22.04' || 'ubuntu-24.04' }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         robot: ${{ fromJSON(inputs.robots || '["nova5","fr5","so101"]') }}
-        distro: [humble, jazzy]
-        include:
-          - distro: humble
-            os: ubuntu-22.04
-            codename: jammy
-            apt_sha: 110b9a462d55252decb8b7c816f61c2ba0d9890ce5fb93ac504e97cae5860d76
-          - distro: jazzy
-            os: ubuntu-24.04
-            codename: noble
-            apt_sha: f31d84adf5054c7d60ded0e82c0f776a77ea33af53d08f40b9ad7c94cca55296
+        distro: ${{ fromJSON(inputs.smoke && '["jazzy"]' || '["humble","jazzy"]') }}
     env:
       ROBOT: ${{ matrix.robot }}
       ROS_TEST_DISTRO: ${{ matrix.distro }}
@@ -58,8 +51,8 @@ jobs:
           persist-credentials: false
       - name: Install ROS 2 and host prerequisites
         env:
-          UBUNTU_CODENAME: ${{ matrix.codename }}
-          APT_SHA: ${{ matrix.apt_sha }}
+          UBUNTU_CODENAME: ${{ matrix.distro == 'humble' && 'jammy' || 'noble' }}
+          APT_SHA: ${{ matrix.distro == 'humble' && '110b9a462d55252decb8b7c816f61c2ba0d9890ce5fb93ac504e97cae5860d76' || 'f31d84adf5054c7d60ded0e82c0f776a77ea33af53d08f40b9ad7c94cca55296' }}
         run: |
           mkdir -p "$LOG_DIR"
           test ! -e "$HAKONIWA_WORK_DIR"
@@ -117,9 +110,9 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.CCACHE_DIR }}
-          key: ${{ matrix.distro }}-ccache-v1-${{ matrix.codename }}-${{ runner.arch }}-${{ matrix.robot }}-${{ github.sha }}
+          key: ${{ matrix.distro }}-ccache-v1-${{ matrix.distro == 'humble' && 'jammy' || 'noble' }}-${{ runner.arch }}-${{ matrix.robot }}-${{ github.sha }}
           restore-keys: |
-            ${{ matrix.distro }}-ccache-v1-${{ matrix.codename }}-${{ runner.arch }}-${{ matrix.robot }}-
+            ${{ matrix.distro }}-ccache-v1-${{ matrix.distro == 'humble' && 'jammy' || 'noble' }}-${{ runner.arch }}-${{ matrix.robot }}-
       - name: Build the virtual arm and ROS workspace
         id: build
         timeout-minutes: 48

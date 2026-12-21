@@ -7,7 +7,7 @@
 | 契機 | 対象 |
 | --- | --- |
 | PR | 軽量テストと変更に関係する構成・機種。実行サマリーの PR coverage に選択理由を表示 |
-| main への push | 全機種の全構成と軽量テスト |
+| main への push | [Main smoke tests](../../.github/workflows/main-smoke.yml) で軽量テストと Nova5 の Ubuntu 24.04 standalone・ROS 2 Jazzy |
 | 毎週月曜 04:17 JST（予定） | main の最新コミットで全機種の全構成と軽量テスト |
 | 手動 | Weekly tests で全構成、または選んだワークフローの全機種 |
 
@@ -60,7 +60,7 @@ python3.12 -m pytest -q tools/tests/test_ci_docs.py
 
 ## 箱庭単体の GitHub Actions と失敗時の調査
 
-PR では軽量テストと影響先を選択し、`main` への push と週次実行では Ubuntu 24.04 および macOS 15（Apple Silicon、arm64）の全3機種を検証します。OS と機種ごとに専用の runner を割り当て、空の作業領域から4並列でビルドします。失敗した場合も他の試験は続行します。各ジョブの `Record host tools and resolved revisions` に OS と CPU の情報を記録します。macOS では `sw_vers` と `sysctl` の出力でバージョンと CPU 名を確認できます。
+PR では軽量テストと影響先を選択し、`main` では Ubuntu の Nova5、週次実行では Ubuntu 24.04 および macOS 15（Apple Silicon、arm64）の全機種を検証します。OS と機種ごとに専用の runner を割り当て、空の作業領域から4並列でビルドします。失敗した場合も他の試験は続行します。各ジョブの `Record host tools and resolved revisions` に OS と CPU の情報を記録します。macOS では `sw_vers` と `sysctl` の出力でバージョンと CPU 名を確認できます。
 
 PR、`main`、週次実行では C/C++ のコンパイル結果を OS、CPU アーキテクチャ、機種ごとに ccache で再利用します。兄弟リポジトリ、Foundation のインストール先、モデル、CMake のビルドディレクトリは毎回作り直します。GitHub Actions の `Restore compiler cache` で復元の成否を、`Report ccache statistics` の `Hits` と `Misses` で今回のコンパイル結果の再利用状況を確認できます。
 
