@@ -167,3 +167,20 @@ def test_excavator_requires_drive_then_sustained_stop():
     assert not arm.excavator_drive_stopped(driven + stopped)
     assert not arm.excavator_drive_stopped(driven + stopped * 2 + driven)
     assert not arm.excavator_drive_stopped(driven + stopped.replace("[0,", "[0.2,", 1) * 2)
+
+
+def test_excavator_waits_for_two_new_samples_after_transient(monkeypatch):
+    drive = "base_velocity=[0.4, 0, 0] ctrl=[1, 1, 1, 1, 1, 1]\n"
+    still = "base_velocity=[0.001, 0, 0] ctrl=[0, 0, 0, 0, 0, 0]\n"
+    transient = drive + still * 3 + still.replace("0.001", "-0.051")
+    log = Mock()
+    log.read_text.side_effect = [transient, transient + still, transient + still * 2]
+    monkeypatch.setattr(arm.time, "sleep", lambda _: None)
+    assert arm.wait_for_excavator_stop(log) == transient + still * 2
+
+
+def test_excavator_timeout_reports_last_samples():
+    log = Mock()
+    log.read_text.return_value = "base_velocity=[0.4, 0, 0] ctrl=[1, 1, 1, 1, 1, 1]\n"
+    with pytest.raises(arm.RecipeError, match="Last samples: .*0.4"):
+        arm.wait_for_excavator_stop(log, timeout=0)

@@ -907,6 +907,23 @@ def excavator_drive_stopped(log_content: str) -> bool:
     return stopped >= 2
 
 
+def wait_for_excavator_stop(plant_log: Path, timeout: float = 8.0) -> str:
+    # The arm probe can finish while the chassis is still settling. Require
+    # two consecutive stationary plant samples (logged once per sim second).
+    deadline = time.monotonic() + timeout
+    while True:
+        content = plant_log.read_text(encoding="utf-8", errors="replace")
+        if excavator_drive_stopped(content):
+            return content
+        if time.monotonic() >= deadline:
+            last = [line for line in content.splitlines() if "base_velocity=" in line][-2:]
+            raise RecipeError(
+                f"Expected six driven wheels followed by a stationary base within {timeout}s. "
+                f"Last samples: {last}"
+            )
+        time.sleep(0.25)
+
+
 def excavator_ground_motion_is_stable(log_content: str) -> bool:
     samples = []
     pattern = re.compile(
@@ -1136,7 +1153,12 @@ def smoke(verify_motion: bool = False) -> int:
                         raise RecipeError("Launcher exited during motion verification")
                 else:
                     time.sleep(1.0)
-                content = plant_log.read_text(encoding="utf-8", errors="replace")
+                if twist_enabled and verify_motion:
+                    content = wait_for_excavator_stop(plant_log)
+                    if state(status, env) != "RUNNING":
+                        raise RecipeError("Launcher exited during drive verification")
+                else:
+                    content = plant_log.read_text(encoding="utf-8", errors="replace")
                 plant_error = (
                     plant_error_log.read_text(encoding="utf-8", errors="replace")
                     if plant_error_log.is_file()
@@ -1160,8 +1182,6 @@ def smoke(verify_motion: bool = False) -> int:
                         file=sys.stderr,
                     )
                     return 1
-                if twist_enabled and verify_motion and not excavator_drive_stopped(content):
-                    raise RecipeError("Expected six driven wheels followed by a stationary base")
                 if twist_enabled and not excavator_ground_motion_is_stable(content):
                     print(
                         f"[NG] crawler travel was not grounded and stable: {plant_log}",
