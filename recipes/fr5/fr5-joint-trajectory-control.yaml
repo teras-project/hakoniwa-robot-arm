@@ -108,7 +108,7 @@ foundation_requirements:
       core_callback: true
       python_binding: true
     source:
-      revision: 17b932676ceaaa5686bfa4c80260f3e488847cbe
+      revision: 881d9aeec63ba67d44f8dfadcef85228da16d96d
   hakoniwa-pdu-bridge-core:
     capabilities:
       hakoniwa_app: true
