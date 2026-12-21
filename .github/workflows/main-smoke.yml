@@ -1,0 +1,25 @@
+name: Main smoke tests
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: main-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  standalone:
+    uses: ./.github/workflows/standalone.yml
+    with:
+      robots: '["nova5"]'
+      smoke: true
+
+  ros2:
+    uses: ./.github/workflows/ros2.yml
+    with:
+      robots: '["nova5"]'
+      smoke: true

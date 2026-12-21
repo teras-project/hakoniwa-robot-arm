@@ -89,7 +89,7 @@ Nova5 は `--base-axis-only` で肩を 0° に保ち、第1軸で MovJ の順次
 
 終了コードが 0 で、`ROS nodes stopped` と `Launcher TERMINATED` が表示されたら成功です。タイムアウトは ROS 側が90秒、分離環境全体が150秒です。失敗時は表示された作業先の `ros2-test-*/test.log`、Plant と TCP Bridge の `.out` と `.err` を確認してください。同じコマンドで再試験できます。
 
-[ROS 2 host arms](../../.github/workflows/ros2.yml) は [PR の変更範囲](../development/ci.md)に応じて実行します。main への push、週1回の定期実行、手動実行では、Ubuntu 22.04／Humble と Ubuntu 24.04／Jazzy のホスト runner で全機種を検証します。Humble では同じインストールを再実行し、依存の記録も照合します。Actions の `<distro>-<robot>-diagnostics` にはチェック結果、依存の記録と試験ログが、失敗時の `<distro>-<robot>-build` にはビルドログが7日間保存されます。
+[ROS 2 host arms](../../.github/workflows/ros2.yml) は [PR の変更範囲](../development/ci.md)に応じて実行します。main への push では Ubuntu 24.04／Jazzy の Nova5 を検証します。週1回の定期実行、手動実行では、Ubuntu 22.04／Humble と Ubuntu 24.04／Jazzy のホスト runner で全機種を検証します。Humble では同じインストールを再実行し、依存の記録も照合します。Actions の `<distro>-<robot>-diagnostics` にはチェック結果、依存の記録と試験ログが、失敗時の `<distro>-<robot>-build` にはビルドログが7日間保存されます。
 
 Ubuntu 24.04 で `bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted` と表示された場合は、[Ubuntu のユーザー名前空間に関する制限](https://documentation.ubuntu.com/release-notes/24.04/#unprivileged-user-namespace-restrictions)とホストの AppArmor 設定を確認してください。Actions はビルド前に分離を試し、必要な場合だけ一時 runner の `/usr/bin/bwrap` に `userns` を許可します。ローカルのスクリプトはホストの権限設定を変更しません。
 
