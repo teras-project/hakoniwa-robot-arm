@@ -70,6 +70,14 @@ git ls-remote --exit-code https://github.com/hakoniwalab/hakoniwa-business-pack.
 
 ローカルではリポジトリ直下で GitHub CLI にログイン済みの状態から `python3 -I tools/ci/update_assets.py simulation` で比較できます。`--write /tmp/body.md` を付けると差分がある場合に作業ツリーを書き換え、PR 本文を出力します。上流のコードはこの工程では実行しません。
 
+### Foundation の検証
+
+週次・手動ともに、読み取り専用の `verify-foundation` ジョブで [Business Pack の固定版](https://github.com/hakoniwalab/hakoniwa-business-pack/tree/c74122e83d107c7061deedca59887e790ccfd95a) を使います。編集ツールの版はワークフロー内で管理し、更新候補の Business Pack は実行しません。ツールを更新する際は `ref` の変更を別途レビューしてください。
+
+1. [検証スクリプト](../../tools/ci/verify_foundation.py) が Nova5、FR5、SO-101、Excavator の Recipe を一時領域にコピーし、変更する各コンポーネントに対して `recipe.py update-revision` を実行します。
+2. 編集結果と自動更新の提案を比較し、`recipe.py outdated` で保留中のものも含めた全 Foundation の固定値を `versions/standalone.json` と照合します。
+3. 公開ジョブには検証した5ファイルの SHA-256 だけを渡します。公開ジョブが独立に計算した内容と一致する場合にだけ Foundation の PR を作成・更新できます。途中で上流の main が進んだ場合はワークフローを再実行します。検証に失敗しても他のグループは処理を継続します。
+
 ### 権限とレビュー
 
 - 標準の GITHUB_TOKEN では Settings → Actions → General で GitHub Actions の PR 作成を許可する必要があります。ジョブの書き込み権限は Contents と Pull requests です。組織で許可する Actions を制限している場合は peter-evans/create-pull-request の利用可否も確認します。

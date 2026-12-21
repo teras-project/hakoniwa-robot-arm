@@ -15,8 +15,35 @@ permissions: {}
 concurrency: weekly-asset-updates
 
 jobs:
-  propose:
+  verify-foundation:
     if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      digest: ${{ steps.verify.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Review the editor independently of the dependency being proposed.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: hakoniwalab/hakoniwa-business-pack
+          ref: c74122e83d107c7061deedca59887e790ccfd95a
+          path: .business-pack
+          persist-credentials: false
+      - name: Verify the proposed JSON and every Foundation Recipe
+        id: verify
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I tools/ci/verify_foundation.py .business-pack/tools/recipe.py
+
+  propose:
+    needs: verify-foundation
+    # Unrelated groups can still publish if Foundation verification fails.
+    if: "!cancelled() && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)"
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -34,8 +61,13 @@ jobs:
         id: plan
         env:
           GH_TOKEN: ${{ github.token }}
+          VERIFIED_DIGEST: ${{ needs.verify-foundation.result == 'success' && needs.verify-foundation.outputs.digest || '' }}
         run: |
-          python3 -I tools/ci/update_assets.py "${{ matrix.group }}" --write "$RUNNER_TEMP/body.md" | tee -a "$GITHUB_STEP_SUMMARY"
+          args=("${{ matrix.group }}")
+          if [[ "${{ matrix.group }}" == foundation ]]; then
+            args+=(--require-digest "$VERIFIED_DIGEST")
+          fi
+          python3 -I tools/ci/update_assets.py "${args[@]}" --write "$RUNNER_TEMP/body.md" | tee -a "$GITHUB_STEP_SUMMARY"
           if test -s "$RUNNER_TEMP/body.md"; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
