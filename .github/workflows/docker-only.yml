@@ -52,13 +52,15 @@ jobs:
           ./docker/create-docker-image.bash jazzy 2>&1 | tee "$LOG_DIR/image.log"
           ./docker/arm.bash check --robot "$ROBOT" 2>&1 | tee "$LOG_DIR/check.log"
       - name: Restore compiler cache
-        if: github.event_name != 'workflow_dispatch'
+        if: github.event_name == 'pull_request'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ${{ env.SLOT }}/.ccache
-          key: docker-jazzy-v1-${{ runner.arch }}-${{ matrix.robot }}-${{ github.sha }}
+          path: |
+            ${{ env.SLOT }}/.ccache
+            ${{ github.workspace }}/.host-ccache
+          key: docker-jazzy-v2-${{ runner.arch }}-${{ matrix.robot }}-${{ hashFiles('hakoniwa-robot-arm/versions/standalone.json') }}
           restore-keys: |
-            docker-jazzy-v1-${{ runner.arch }}-${{ matrix.robot }}-
+            docker-jazzy-v2-${{ runner.arch }}-${{ matrix.robot }}-
       - name: Install from scratch
         run: |
           ./docker/arm.bash install --robot "$ROBOT" 2>&1 | tee "$LOG_DIR/install.log"
@@ -73,13 +75,31 @@ jobs:
         timeout-minutes: 4
         run: ./docker/arm.bash test --robot "$ROBOT" 2>&1 | tee "$LOG_DIR/smoke.log"
       - name: Build the native host and isolated Jazzy container twice and test motion
+        env:
+          CCACHE_DIR: ${{ github.workspace }}/.host-ccache
+          CCACHE_COMPILERCHECK: content
+          CCACHE_MAXSIZE: 256M
+          CMAKE_C_COMPILER_LAUNCHER: ccache
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
+          CMAKE_BUILD_PARALLEL_LEVEL: "4"
+          MAKEFLAGS: "-j4"
         run: |
           sudo apt-get update
           sudo apt-get install -y git ruby python3.12 python3.12-venv python3.12-dev \
-            build-essential binutils cmake libboost-dev libgl1-mesa-dev libglfw3-dev
+            build-essential binutils cmake ccache libboost-dev libgl1-mesa-dev libglfw3-dev
+          ccache --zero-stats
+          trap 'ccache --show-stats | tee "$LOG_DIR/host-ccache.log"' EXIT
           python3.12 -I tools/desktop.py install --robot "$ROBOT" --headless
           python3.12 -I tools/desktop.py install --robot "$ROBOT" --headless
           python3.12 -I tools/desktop.py test --robot "$ROBOT"
+      - name: Publish clean weekly compiler cache
+        if: github.event_name == 'schedule'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ env.SLOT }}/.ccache
+            ${{ github.workspace }}/.host-ccache
+          key: docker-jazzy-v2-${{ runner.arch }}-${{ matrix.robot }}-weekly-${{ github.run_id }}
       - name: Check ownership and container cleanup
         if: always()
         run: |
