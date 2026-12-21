@@ -4,11 +4,9 @@ on:
   workflow_call:
     inputs:
       robots:
-        description: JSON array of arms selected for the pull request
+        description: JSON array of arms or empty for all robots
         type: string
-        required: true
-  schedule:
-    - cron: '17 19 * * 0'
+        required: false
   push:
     branches: [main]
   workflow_dispatch:

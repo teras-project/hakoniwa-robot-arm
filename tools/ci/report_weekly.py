@@ -62,14 +62,12 @@ def authored_by_bot(item):
 
 
 def report(event):
-    run = event["workflow_run"]
-    if (
-        run["event"] != "schedule"
-        or run["conclusion"] not in ("failure", "timed_out", "startup_failure")
-        or run["head_branch"] != event["repository"]["default_branch"]
-    ):
-        return
     root = "repos/" + event["repository"]["full_name"]
+    api = f'{root}/actions/runs/{os.environ["GITHUB_RUN_ID"]}'
+    # The parent is still running. The job condition checks the failed dependencies.
+    run = json.loads(subprocess.check_output(["gh", "api", api], text=True))
+    if run["event"] != "schedule" or run["head_branch"] != event["repository"]["default_branch"]:
+        return
     issues = f"{root}/issues"
     key = f'<!-- weekly-workflow:{run["workflow_id"]} -->'
     marker = f'<!-- weekly-run:{run["id"]} -->'
@@ -89,7 +87,7 @@ def report(event):
         ):
             print("Already reported this run.")
             return
-    body = marker + "\n" + describe(run, f'{root}/actions/runs/{run["id"]}')
+    body = marker + "\n" + describe(run, api)
     if issue:
         post(comments, body=body)
     else:
