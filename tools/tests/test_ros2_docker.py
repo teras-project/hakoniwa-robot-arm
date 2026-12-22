@@ -169,3 +169,20 @@ def test_relay_handles_immediate_close_on_open(monkeypatch):
         monkeypatch.setattr(relay, "write", respond)
         relay.attach(7, sock, announce=True)
         assert sock.fileno() == -1 and not relay.connections
+
+
+def test_desktop_build_parallelism_is_opt_in(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]))
+    import desktop
+
+    key = "HAKONIWA_DESKTOP_BUILD_JOBS"
+    monkeypatch.delenv(key, raising=False)
+    monkeypatch.setenv("MAKEFLAGS", "-j32")
+    monkeypatch.setenv("CMAKE_BUILD_PARALLEL_LEVEL", "32")
+    assert desktop.build_options() == []
+    monkeypatch.setenv(key, "4")
+    assert desktop.build_options() == ["--env", "CMAKE_BUILD_PARALLEL_LEVEL=4", "--env", "MAKEFLAGS=-j4"]
+    for invalid in ["0", "-1", "4 -k"]:
+        monkeypatch.setenv(key, invalid)
+        with pytest.raises(ValueError, match=key):
+            desktop.build_options()

@@ -36,6 +36,10 @@ Docker は選択された機種ごとに `docker-only` と `host-docker` を別�
 
 週次以外の ROS 2 ホスト試験では、ディストリビューション・CPU・機種ごとに ccache のコンパイル結果を復元します。初回ビルドが途中で失敗した場合も、その時点までの結果を保存します。作業先と ROS 用 venv はジョブごとに構築し、今回のコンパイルのヒット数とミス数を `ccache.log` に記録します。CI でのネイティブビルドは `CMAKE_BUILD_PARALLEL_LEVEL=4` を使います。
 
+Windows の通常・共有ビルドでは Visual Studio Generator を維持し、vcpkg の準備後に MSBuild の `UseMultiToolTask` を有効にします。コンパイラのプロセス数をプロジェクト間で調整し、上限を論理 CPU 数と CMake 並列数の小さい方に合わせます。
+
+Linux での RPC 入力生成と Host-Docker 試験では `HAKONIWA_DESKTOP_BUILD_JOBS=4` を指定し、Jazzy コンテナの構築時だけ CMake と Make に並列数を渡します。未指定ならイメージ既定の2並列です。Docker-only は初回構築後の `container-ccache.log` とステップのログでヒット率を確認できます。vcpkg と Docker-only は同じ保存先を使っていた旧キーも復元候補に含めます。
+
 ## 週次テストが失敗したら
 
 1. [週次ワークフロー](../../.github/workflows/weekly.yml)が初回の失敗（タイムアウトを含む）で Issue を作成します。複数の環境・機種が失敗しても1件にまとめます。未解決なら次の失敗をコメントに追記します。判定に使う非表示のコメントは編集時にも残してください。

@@ -69,12 +69,21 @@ jobs:
           key: docker-jazzy-v3-${{ matrix.mode }}-${{ runner.arch }}-${{ matrix.robot }}-${{ hashFiles('hakoniwa-robot-arm/versions/standalone.json') }}
           restore-keys: |
             docker-jazzy-v3-${{ matrix.mode }}-${{ runner.arch }}-${{ matrix.robot }}-
+            ${{ matrix.mode == 'docker-only' && format('docker-jazzy-v1-{0}-{1}-', runner.arch, matrix.robot) || '' }}
       - name: Install from scratch
         if: matrix.mode == 'docker-only'
         run: |
+          container_ccache() {
+            docker run --rm --network none --user "$(id -u):$(id -g)" \
+              --mount "type=bind,src=$SLOT/.ccache,dst=/cache" \
+              --env HOME=/tmp --env CCACHE_DIR=/cache --entrypoint ccache hakoniwa-arm-dev:jazzy "$@"
+          }
+          mkdir -p "$SLOT/.ccache"
+          container_ccache --zero-stats
           ./docker/arm.bash install --robot "$ROBOT" 2>&1 | tee "$LOG_DIR/install.log"
           cp "$SLOT/work/standalone-versions.json" "$LOG_DIR/"
           cat "$LOG_DIR/standalone-versions.json"
+          container_ccache --show-stats | tee "$LOG_DIR/container-ccache.log"
       - name: Repeat installation and compare revisions
         if: matrix.mode == 'docker-only'
         timeout-minutes: 12
@@ -88,6 +97,7 @@ jobs:
       - name: Build the native host and isolated Jazzy container twice and test motion
         if: matrix.mode == 'host-docker'
         env:
+          HAKONIWA_DESKTOP_BUILD_JOBS: "4"
           CCACHE_DIR: ${{ env.CACHE_PATH }}
           CCACHE_COMPILERCHECK: content
           CCACHE_MAXSIZE: 256M

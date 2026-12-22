@@ -38,6 +38,16 @@ def bind(path, dest):
     return f"type=bind,src={path},dst={dest},readonly"
 
 
+def build_options():
+    # Keep the image default unless the caller opts into a specific job count.
+    jobs = os.environ.get("HAKONIWA_DESKTOP_BUILD_JOBS")
+    if not jobs:
+        return []
+    if not jobs.isascii() or not jobs.isdecimal() or int(jobs) < 1:
+        raise ValueError("HAKONIWA_DESKTOP_BUILD_JOBS must be a positive integer")
+    return ["--env", f"CMAKE_BUILD_PARALLEL_LEVEL={jobs}", "--env", f"MAKEFLAGS=-j{jobs}"]
+
+
 class Desktop(RosInstaller):
     def __init__(self, installer):
         super().__init__(installer, ROOT, installer.work / "ros2", desktop=True)
@@ -100,7 +110,7 @@ class Desktop(RosInstaller):
     def export_inputs(self):
         self.installer.stage = "Jazzy overlay"
         with self.container(build=True) as name:
-            docker("exec", name, "python3", "/arm/tools/desktop_build.py", self.robot)
+            docker("exec", *build_options(), name, "python3", "/arm/tools/desktop_build.py", self.robot)
             self.workspace.mkdir(exist_ok=True)
             docker("cp", f"{name}:/work/ros2/ros-workspace.json", self.workspace)
             if self.dobot:
