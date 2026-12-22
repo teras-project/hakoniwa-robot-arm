@@ -1,0 +1,51 @@
+name: Prepare native Windows tests
+description: Check the runner, configure Python and install Boost and GLFW via vcpkg.
+inputs:
+  publish-cache:
+    description: Only the native Nova5 job publishes the shared vcpkg cache
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: '3.12'
+        architecture: x64
+    - name: Check clean runner and record versions
+      shell: pwsh
+      run: |
+        $work = Join-Path $env:RUNNER_TEMP "w\$env:ROBOT"
+        if (Test-Path $work) { throw "Work directory already exists" }
+        if (Test-Path ..\hakoniwa-business-pack) { throw "Business Pack already exists" }
+        "HAKONIWA_WORK_DIR=$work" >> $env:GITHUB_ENV
+        "RUNNER_IMAGE_VERSION=$env:ImageVersion" >> $env:GITHUB_ENV
+        "VCPKG_ROOT=$env:VCPKG_INSTALLATION_ROOT" >> $env:GITHUB_ENV
+        "VCPKG_DEFAULT_BINARY_CACHE=$env:RUNNER_TEMP\vcpkg-cache" >> $env:GITHUB_ENV
+        New-Item -ItemType Directory "$env:RUNNER_TEMP\vcpkg-cache"
+        Get-CimInstance Win32_OperatingSystem | Format-List Caption,Version,OSArchitecture
+        Get-CimInstance Win32_Processor | Format-List Name,NumberOfLogicalProcessors
+        $PSVersionTable.PSVersion
+        git --version
+        python --version
+        ruby --version
+        cmake --version
+        & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" version
+    - name: Restore vcpkg binary cache
+      if: github.event_name != 'schedule'
+      id: vcpkg-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+        key: arms-windows-2025-x64-vcpkg-v2-${{ env.RUNNER_IMAGE_VERSION }}
+        restore-keys: |
+          arms-windows-2025-x64-vcpkg-v2-
+    - name: Prepare Boost and GLFW
+      shell: pwsh
+      run: |
+        & "$env:VCPKG_ROOT\vcpkg.exe" install boost-asio:x64-windows boost-beast:x64-windows glfw3:x64-windows
+    - name: Save shared vcpkg binaries
+      if: inputs.publish-cache == 'true' && steps.vcpkg-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+        key: arms-windows-2025-x64-vcpkg-v2-${{ env.RUNNER_IMAGE_VERSION }}

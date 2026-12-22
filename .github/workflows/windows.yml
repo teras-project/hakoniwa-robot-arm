@@ -25,3 +25,61 @@ jobs:
     uses: ./.github/workflows/windows-arm.yml
     with:
       robot: ${{ matrix.robot }}
+
+  shared:
+    name: Shared Windows build and arm switching
+    if: inputs.robots == '' || contains(fromJSON(inputs.robots || '[]'), 'nova5')
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env:
+      ROBOT: nova5
+      CMAKE_BUILD_PARALLEL_LEVEL: "4"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/windows-setup
+      - name: Reuse Foundation and Runtime across Windows arms
+        shell: pwsh
+        timeout-minutes: 35
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products '*' -version '[17.0,19.0)' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (!$vs) { throw 'Install Visual Studio 2022 or 2026 with C++' }
+          Import-Module "$vs\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
+          Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments '-arch=amd64 -host_arch=amd64'
+          $env:VCPKG_ROOT = $env:VCPKG_INSTALLATION_ROOT
+          $shared = Join-Path $env:RUNNER_TEMP "s"
+          Remove-Item Env:HAKONIWA_WORK_DIR
+          $generation = $null
+          foreach ($robot in @('nova5','fr5','nova5')) {
+            $log = .\install.ps1 --shared-root $shared --robot $robot --headless --non-interactive | Tee-Object -FilePath "$shared.log"
+            $log
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            $id = (Get-Content "$shared\robots\$robot\active-install.json" -Raw | ConvertFrom-Json).generation
+            if ($generation -and ($id -ne $generation -or -not ($log -match '\[REUSE\] Runtime'))) {
+              throw 'Shared build was not reused'
+            }
+            $generation = $id
+            .\test.ps1 --shared-root $shared --robot $robot --smoke
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            .\run.ps1 --shared-root $shared --robot $robot start
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            try {
+              .\install.ps1 --shared-root $shared --robot fr5 --headless
+              if ($LASTEXITCODE -ne 1) { throw 'Expected active session protection' }
+            } finally {
+              .\run.ps1 --shared-root $shared --robot $robot stop
+              if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            }
+          }
+      - name: Upload shared build diagnostics
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: windows-shared-diagnostics
+          retention-days: 7
+          path: |
+            ${{ runner.temp }}/s.log
+            ${{ runner.temp }}/s/robots/*/active-install.json
+            ${{ runner.temp }}/s/robots/*/recipes/*/logs/*.out
+            ${{ runner.temp }}/s/robots/*/recipes/*/logs/*.err

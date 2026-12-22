@@ -48,28 +48,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      - uses: ./.github/actions/windows-setup
         with:
-          python-version: '3.12'
-          architecture: x64
-      - name: Check clean runner and record versions
-        run: |
-          $work = Join-Path $env:RUNNER_TEMP "w\$env:ROBOT"
-          if (Test-Path $work) { throw "Work directory already exists" }
-          if (Test-Path ..\hakoniwa-business-pack) { throw "Business Pack already exists" }
-          "HAKONIWA_WORK_DIR=$work" >> $env:GITHUB_ENV
-          "RUNNER_IMAGE_VERSION=$env:ImageVersion" >> $env:GITHUB_ENV
-          "VCPKG_ROOT=$env:VCPKG_INSTALLATION_ROOT" >> $env:GITHUB_ENV
-          "VCPKG_DEFAULT_BINARY_CACHE=$env:RUNNER_TEMP\vcpkg-cache" >> $env:GITHUB_ENV
-          New-Item -ItemType Directory "$env:RUNNER_TEMP\vcpkg-cache"
-          Get-CimInstance Win32_OperatingSystem | Format-List Caption,Version,OSArchitecture
-          Get-CimInstance Win32_Processor | Format-List Name,NumberOfLogicalProcessors
-          $PSVersionTable.PSVersion
-          git --version
-          python --version
-          ruby --version
-          cmake --version
-          & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" version
+          publish-cache: ${{ inputs.robot == 'nova5' }}
       - name: Check PowerShell error propagation before installation
         run: |
           .\install.ps1 --robot invalid --check
@@ -77,24 +58,6 @@ jobs:
           .\test.ps1 --work-dir $env:HAKONIWA_WORK_DIR --robot $env:ROBOT --smoke
           if ($LASTEXITCODE -ne 1) { throw 'Expected a missing installation to fail' }
           exit 0
-      - name: Restore vcpkg binary cache
-        if: github.event_name != 'schedule'
-        id: vcpkg-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
-          key: arms-windows-2025-x64-vcpkg-v2-${{ env.RUNNER_IMAGE_VERSION }}
-          restore-keys: |
-            arms-windows-2025-x64-vcpkg-v2-
-      - name: Prepare Boost and GLFW
-        run: |
-          & "$env:VCPKG_ROOT\vcpkg.exe" install boost-asio:x64-windows boost-beast:x64-windows glfw3:x64-windows
-      - name: Save shared vcpkg binaries
-        if: inputs.robot == 'nova5' && steps.vcpkg-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
-          key: arms-windows-2025-x64-vcpkg-v2-${{ env.RUNNER_IMAGE_VERSION }}
       - name: Check MSVC, install from scratch and repeat
         timeout-minutes: 40
         run: |
@@ -115,38 +78,6 @@ jobs:
           .\install.ps1 --work-dir $env:HAKONIWA_WORK_DIR --robot $env:ROBOT --headless --non-interactive
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           if ($first -ne (Get-FileHash $report).Hash) { throw 'Installation revisions changed' }
-      - name: Reuse Foundation and Runtime across Windows arms
-        if: inputs.robot == 'nova5'
-        timeout-minutes: 35
-        run: |
-          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products '*' -version '[17.0,19.0)' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-          if (!$vs) { throw 'Install Visual Studio 2022 or 2026 with C++' }
-          Import-Module "$vs\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
-          Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments '-arch=amd64 -host_arch=amd64'
-          $env:VCPKG_ROOT = $env:VCPKG_INSTALLATION_ROOT
-          $shared = Join-Path $env:RUNNER_TEMP "s"
-          $generation = $null
-          foreach ($robot in @('nova5','fr5','nova5')) {
-            $log = .\install.ps1 --shared-root $shared --robot $robot --headless --non-interactive | Tee-Object -FilePath "$shared.log"
-            $log
-            if ($LASTEXITCODE) { exit $LASTEXITCODE }
-            $id = (Get-Content "$shared\robots\$robot\active-install.json" -Raw | ConvertFrom-Json).generation
-            if ($generation -and ($id -ne $generation -or -not ($log -match '\[REUSE\] Runtime'))) {
-              throw 'Shared build was not reused'
-            }
-            $generation = $id
-            .\test.ps1 --shared-root $shared --robot $robot --smoke
-            if ($LASTEXITCODE) { exit $LASTEXITCODE }
-            .\run.ps1 --shared-root $shared --robot $robot start
-            if ($LASTEXITCODE) { exit $LASTEXITCODE }
-            try {
-              .\install.ps1 --shared-root $shared --robot fr5 --headless
-              if ($LASTEXITCODE -ne 1) { throw 'Expected active session protection' }
-            } finally {
-              .\run.ps1 --shared-root $shared --robot $robot stop
-              if ($LASTEXITCODE) { exit $LASTEXITCODE }
-            }
-          }
       - name: Verify motion and shutdown
         timeout-minutes: 5
         run: .\test.ps1 --work-dir $env:HAKONIWA_WORK_DIR --robot $env:ROBOT --smoke
