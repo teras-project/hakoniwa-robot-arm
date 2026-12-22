@@ -9,14 +9,19 @@ def workflow(name):
     return yaml.load(path.read_text(), Loader=yaml.BaseLoader)
 
 
-def test_windows_arms_wait_only_for_their_own_rpc_inputs():
+def test_windows_waits_only_at_the_rpc_boundary():
     arm = workflow("windows")["jobs"]["arm"]
     assert "needs" not in arm
     assert arm["with"]["robot"] == "${{ matrix.robot }}"
     jobs = workflow("windows-arm")["jobs"]
     assert jobs["rpc-inputs"]["if"] == "inputs.robot == 'nova5'"
-    assert jobs["windows"]["needs"] == "rpc-inputs"
-    assert "inputs.robot != 'nova5'" in jobs["windows"]["if"]
+    assert "needs" not in jobs["windows"]
+    steps = jobs["windows"]["steps"]
+    wait = next(i for i, s in enumerate(steps) if "wait_windows_rpc.py" in s.get("run", ""))
+    assert any("test.ps1" in s.get("run", "") and "--smoke" in s["run"] for s in steps[:wait])
+    assert steps[wait]["if"] == steps[wait + 1]["if"] == "inputs.robot == 'nova5'"
+    assert steps[wait + 1]["with"]["run-id"] == "${{ github.run_id }}"
+    assert steps[wait + 1]["with"]["name"] == jobs["rpc-inputs"]["steps"][-1]["with"]["name"]
 
 
 @pytest.mark.parametrize("suite", ["windows-arm", "standalone", "ros2", "docker-only"])

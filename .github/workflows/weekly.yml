@@ -12,6 +12,9 @@ jobs:
   standalone:
     uses: ./.github/workflows/standalone.yml
   windows:
+    permissions:
+      actions: read
+      contents: read
     uses: ./.github/workflows/windows.yml
   ros2:
     uses: ./.github/workflows/ros2.yml
