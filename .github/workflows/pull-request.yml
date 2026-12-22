@@ -39,6 +39,9 @@ jobs:
       robots: ${{ needs.changes.outputs.standalone }}
 
   windows:
+    permissions:
+      actions: read
+      contents: read
     needs: changes
     if: needs.changes.outputs.windows != '[]'
     uses: ./.github/workflows/windows.yml

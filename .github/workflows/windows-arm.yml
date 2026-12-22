@@ -12,6 +12,7 @@ permissions:
 
 jobs:
   rpc-inputs:
+    name: Linux RPC inputs (${{ inputs.robot }})
     if: inputs.robot == 'nova5'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -23,7 +24,8 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: windows-rpc-inputs
-          retention-days: 1
+          overwrite: true
+          retention-days: 7
           if-no-files-found: error
           path: |
             ${{ runner.temp }}/inputs/dobot-types/pdu/types/**
@@ -33,8 +35,9 @@ jobs:
             ${{ runner.temp }}/inputs/ros2/ros-workspace.json
 
   windows:
-    needs: rpc-inputs
-    if: ${{ !cancelled() && (needs.rpc-inputs.result == 'success' || inputs.robot != 'nova5') }}
+    permissions:
+      contents: read
+      actions: read
     name: Native Windows (${{ inputs.robot }})
     runs-on: windows-2025
     timeout-minutes: 90
@@ -92,9 +95,18 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $status = .\run.ps1 --work-dir $env:HAKONIWA_WORK_DIR --robot $env:ROBOT status
           if ($LASTEXITCODE -or -not ($status -match '"TERMINATED"')) { throw "Expected TERMINATED, got $status" }
+      - name: Wait for the Linux RPC inputs before linking
+        if: inputs.robot == 'nova5'
+        timeout-minutes: 32
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -I tools/ci/wait_windows_rpc.py
       - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
         if: inputs.robot == 'nova5'
         with:
+          # An individual job retry can reuse an earlier successful upload in this run.
+          github-token: ${{ github.token }}
+          run-id: ${{ github.run_id }}
           name: windows-rpc-inputs
           path: ${{ env.HAKONIWA_WORK_DIR }}
       - name: Link the Windows virtual plant with generated Linux RPC inputs
