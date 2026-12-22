@@ -28,6 +28,8 @@ PR に `full-ci` ラベルを付けると、文書のみの変更でも全構成
 
 週次は前回のキャッシュを復元せず、空の作業先から構築します。ジョブ内の再インストールでは初回の成果物を利用できます。次の PR に向けて週次で作ったコンパイル結果も保存します。PR の ccache キーにはコミットごとの SHA の代わりに `versions/standalone.json` のハッシュを使います。復元後は ccache がコンパイラと入力を照合します。
 
+Nova5 選択時は `Shared Windows build and arm switching` が独立して Nova5 → FR5 → Nova5 の再利用・動作・起動中の保護を確認します。通常構築や Linux の入力生成を待ちません。
+
 Windows は[機種ごと](../../.github/workflows/windows-arm.yml)にジョブを分け、Nova5 だけが Linux の RPC 入力を待ちます。vcpkg のバイナリは runner イメージの版をキーにし、復元したパッケージの再利用可否は vcpkg が ABI で判定します。`Prepare Boost and GLFW` の復元件数と時間を確認してください。
 
 Docker のコンテナ内とホスト側の ccache は別々に保存します。ホスト側は4並列でビルドし、`Build the native host` で始まるステップの末尾に統計を出します。ジョブの実行時間は Actions の各ステップで確認できます。
