@@ -1,4 +1,4 @@
-name: Docker-only Jazzy arms
+name: Docker Jazzy arms
 
 on:
   workflow_call:
@@ -18,17 +18,24 @@ concurrency:
 
 jobs:
   docker:
-    name: Docker-only Jazzy (${{ matrix.robot }})
+    name: ${{ matrix.mode }} Jazzy (${{ matrix.robot }})
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
+        mode: [docker-only, host-docker]
         robot: ${{ fromJSON(inputs.robots || '["nova5","fr5","so101"]') }}
+        include:
+          - mode: docker-only
+            root: work-docker-arms
+          - mode: host-docker
+            root: work-desktop
     env:
       ROBOT: ${{ matrix.robot }}
       HAKONIWA_DOCKER_ROOT: ${{ github.workspace }}/work-docker-arms
-      SLOT: ${{ github.workspace }}/work-docker-arms/${{ matrix.robot }}
+      SLOT: ${{ github.workspace }}/${{ matrix.root }}/${{ matrix.robot }}
+      CACHE_PATH: ${{ matrix.mode == 'docker-only' && format('{0}/work-docker-arms/{1}/.ccache', github.workspace, matrix.robot) || format('{0}/.host-ccache', github.workspace) }}
       LOG_DIR: ${{ github.workspace }}/diagnostics
     defaults:
       run:
@@ -39,7 +46,7 @@ jobs:
         with:
           path: hakoniwa-robot-arm
           persist-credentials: false
-      - name: Build the Jazzy development image
+      - name: Check the runner and work directory
         run: |
           mkdir -p "$LOG_DIR"
           test ! -e "$SLOT"
@@ -49,34 +56,39 @@ jobs:
             id
             docker version
           } | tee "$LOG_DIR/host.log"
+      - name: Build the Jazzy development image
+        if: matrix.mode == 'docker-only'
+        run: |
           ./docker/create-docker-image.bash jazzy 2>&1 | tee "$LOG_DIR/image.log"
           ./docker/arm.bash check --robot "$ROBOT" 2>&1 | tee "$LOG_DIR/check.log"
       - name: Restore compiler cache
         if: github.event_name == 'pull_request'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: |
-            ${{ env.SLOT }}/.ccache
-            ${{ github.workspace }}/.host-ccache
-          key: docker-jazzy-v2-${{ runner.arch }}-${{ matrix.robot }}-${{ hashFiles('hakoniwa-robot-arm/versions/standalone.json') }}
+          path: ${{ env.CACHE_PATH }}
+          key: docker-jazzy-v3-${{ matrix.mode }}-${{ runner.arch }}-${{ matrix.robot }}-${{ hashFiles('hakoniwa-robot-arm/versions/standalone.json') }}
           restore-keys: |
-            docker-jazzy-v2-${{ runner.arch }}-${{ matrix.robot }}-
+            docker-jazzy-v3-${{ matrix.mode }}-${{ runner.arch }}-${{ matrix.robot }}-
       - name: Install from scratch
+        if: matrix.mode == 'docker-only'
         run: |
           ./docker/arm.bash install --robot "$ROBOT" 2>&1 | tee "$LOG_DIR/install.log"
           cp "$SLOT/work/standalone-versions.json" "$LOG_DIR/"
           cat "$LOG_DIR/standalone-versions.json"
       - name: Repeat installation and compare revisions
+        if: matrix.mode == 'docker-only'
         timeout-minutes: 12
         run: |
           ./docker/arm.bash install --robot "$ROBOT" 2>&1 | tee "$LOG_DIR/reinstall.log"
           diff -u "$LOG_DIR/standalone-versions.json" "$SLOT/work/standalone-versions.json"
       - name: Verify virtual ROS motion and shutdown offline
+        if: matrix.mode == 'docker-only'
         timeout-minutes: 4
         run: ./docker/arm.bash test --robot "$ROBOT" 2>&1 | tee "$LOG_DIR/smoke.log"
       - name: Build the native host and isolated Jazzy container twice and test motion
+        if: matrix.mode == 'host-docker'
         env:
-          CCACHE_DIR: ${{ github.workspace }}/.host-ccache
+          CCACHE_DIR: ${{ env.CACHE_PATH }}
           CCACHE_COMPILERCHECK: content
           CCACHE_MAXSIZE: 256M
           CMAKE_C_COMPILER_LAUNCHER: ccache
@@ -91,15 +103,13 @@ jobs:
           trap 'ccache --show-stats | tee "$LOG_DIR/host-ccache.log"' EXIT
           python3.12 -I tools/desktop.py install --robot "$ROBOT" --headless
           python3.12 -I tools/desktop.py install --robot "$ROBOT" --headless
-          python3.12 -I tools/desktop.py test --robot "$ROBOT"
+          python3.12 -I tools/desktop.py test --robot "$ROBOT" 2>&1 | tee "$LOG_DIR/smoke.log"
       - name: Publish clean weekly compiler cache
         if: github.event_name == 'schedule'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: |
-            ${{ env.SLOT }}/.ccache
-            ${{ github.workspace }}/.host-ccache
-          key: docker-jazzy-v2-${{ runner.arch }}-${{ matrix.robot }}-weekly-${{ github.run_id }}
+          path: ${{ env.CACHE_PATH }}
+          key: docker-jazzy-v3-${{ matrix.mode }}-${{ runner.arch }}-${{ matrix.robot }}-weekly-${{ github.run_id }}
       - name: Check ownership and container cleanup
         if: always()
         run: |
@@ -113,10 +123,12 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: docker-jazzy-${{ matrix.robot }}-diagnostics
+          name: ${{ matrix.mode }}-jazzy-${{ matrix.robot }}-diagnostics
           retention-days: 7
           path: |
             ${{ env.LOG_DIR }}/*.log
             ${{ env.LOG_DIR }}/standalone-versions.json
             ${{ env.SLOT }}/ros2-test-*/*.out
             ${{ env.SLOT }}/ros2-test-*/*.err
+            ${{ env.SLOT }}/recipes/*/logs/*-plant.out
+            ${{ env.SLOT }}/recipes/*/logs/*-plant.err

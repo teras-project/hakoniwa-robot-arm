@@ -22,7 +22,7 @@ PR に `full-ci` ラベルを付けると、文書のみの変更でも全構成
 | [Standalone arms](../../.github/workflows/standalone.yml) | Ubuntu・macOS、軽量テスト |
 | [Windows standalone arms](../../.github/workflows/windows.yml) | Windows native |
 | [ROS 2 host arms](../../.github/workflows/ros2.yml) | Ubuntu 22.04／Humble と Ubuntu 24.04／Jazzy |
-| [Docker-only Jazzy arms](../../.github/workflows/docker-only.yml) | Linux Docker Engine の ROS 2 Jazzy |
+| [Docker Jazzy arms](../../.github/workflows/docker-only.yml) | Linux Docker Engine の ROS 2 Jazzy |
 
 ## ビルドキャッシュと実行時間の確認
 
@@ -30,7 +30,7 @@ PR に `full-ci` ラベルを付けると、文書のみの変更でも全構成
 
 Windows は[機種ごと](../../.github/workflows/windows-arm.yml)にジョブを分け、Nova5 だけが Linux の RPC 入力を待ちます。vcpkg のバイナリは runner イメージの版をキーにし、復元したパッケージの再利用可否は vcpkg が ABI で判定します。`Prepare Boost and GLFW` の復元件数と時間を確認してください。
 
-Docker のコンテナ内とホスト側の ccache は別々に保存します。ホスト側は4並列でビルドし、`Build the native host` で始まるステップの末尾に統計を出します。ジョブの実行時間は Actions の各ステップで確認できます。
+Docker は選択された機種ごとに `docker-only` と `host-docker` を別の Ubuntu runner で並列実行します。構成ごとに ccache と診断ファイルを分けます。ホスト側は4並列でビルドし、`Build the native host` で始まるステップの末尾に統計を出します。ジョブの実行時間は Actions の各ステップで確認できます。
 
 週次以外の ROS 2 ホスト試験では、ディストリビューション・CPU・機種ごとに ccache のコンパイル結果を復元します。初回ビルドが途中で失敗した場合も、その時点までの結果を保存します。作業先と ROS 用 venv はジョブごとに構築し、今回のコンパイルのヒット数とミス数を `ccache.log` に記録します。CI でのネイティブビルドは `CMAKE_BUILD_PARALLEL_LEVEL=4` を使います。
 

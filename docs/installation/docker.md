@@ -40,6 +40,6 @@ robot=nova5  # nova5 / fr5 / so101
 
 試験ごとに `--network none`、専用の IPC 名前空間、Foundation の mmap と Launcher セッション用の一時ファイルシステムを使います。起動前にネットワーク名前空間がホストと異なり、インターフェイスがループバックだけであることを検査します。ホストのネットワークやデバイス、Docker ソケットを試験コンテナに渡しません。終了時には試験用コンテナを削除します。
 
-[Docker-only Jazzy arms](../../.github/workflows/docker-only.yml) は Ubuntu 24.04 x86_64 の独立した runner で3機種を検査します。各ジョブでイメージを作成し、初回構築、再構築、記録の比較、動作と停止、ファイル所有者とコンテナの後片付けを確認します。手動実行では前回のコンパイルキャッシュを復元しません。失敗時にはジョブの最初のエラーと `docker-jazzy-<機種>-diagnostics` を確認してください。診断ファイルは7日間保存し、モデルやセッションファイルは含めません。
+[Docker Jazzy arms](../../.github/workflows/docker-only.yml) は Ubuntu 24.04 x86_64 の独立した runner で3機種を検査します。`docker-only` ではイメージを作成し、初回構築、再構築、記録の比較、動作と停止、ファイル所有者とコンテナの後片付けを確認します。`host-docker` は別の runner でホストとコンテナを2回構築し、動作と停止を確認します。手動実行では前回のコンパイルキャッシュを復元しません。失敗時にはジョブの最初のエラーと `docker-only-jazzy-<機種>-diagnostics` または `host-docker-jazzy-<機種>-diagnostics` を確認してください。診断ファイルは7日間保存し、モデルやセッションファイルは含めません。
 
 ローカルの検証環境は Ubuntu 24.04.5 x86_64、Docker Engine 29.10.2、コンテナは Ubuntu 24.04 と ROS 2 Jazzy です。Docker Desktop、リモートの Docker デーモン、Humble、Viewer、実機はこの手順の検証対象外です。
