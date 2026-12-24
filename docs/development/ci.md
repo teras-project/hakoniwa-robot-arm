@@ -30,7 +30,7 @@ PR に `full-ci` ラベルを付けると、文書のみの変更でも全構成
 
 Nova5 選択時は `Shared Windows build and arm switching` が独立して Nova5 → FR5 → Nova5 の再利用・動作・起動中の保護を確認します。通常構築や Linux の入力生成を待ちません。
 
-Windows は[機種ごと](../../.github/workflows/windows-arm.yml)にジョブを分け、Nova5 も Linux の RPC 入力生成と並行して通常構築・動作試験を始めます。RPC 結合直前に同じ実行の生成ジョブの成功を最長30分待ち、成果物を取得します。生成に失敗したら失敗ジョブをまとめて再実行してください。Windows 単独の再試行では同じ実行の成功済み成果物を使います。保存期限（7日）を過ぎたら全ジョブを再実行します。vcpkg のバイナリは runner イメージの版をキーにし、復元したパッケージの再利用可否は vcpkg が ABI で判定します。`Prepare Boost and GLFW` の復元件数と時間を確認してください。
+Nova5 が対象のときだけ[親ワークフロー](../../.github/workflows/windows.yml)で Linux の RPC 入力を1回生成します。Windows は[機種ごと](../../.github/workflows/windows-arm.yml)にジョブを分け、Nova5 も Linux の RPC 入力生成と並行して通常構築・動作試験を始めます。RPC 結合直前に同じ実行の生成ジョブの成功を最長30分待ち、成果物を取得します。生成に失敗したら失敗ジョブをまとめて再実行してください。Windows 単独の再試行では同じ実行の成功済み成果物を使います。保存期限（7日）を過ぎたら全ジョブを再実行します。vcpkg のバイナリは runner イメージの版をキーにし、復元したパッケージの再利用可否は vcpkg が ABI で判定します。`Prepare Boost and GLFW` の復元件数と時間を確認してください。
 
 Docker は選択された機種ごとに `docker-only` と `host-docker` を別の Ubuntu runner で並列実行します。構成ごとに ccache と診断ファイルを分けます。ホスト側は4並列でビルドし、`Build the native host` で始まるステップの末尾に統計を出します。ジョブの実行時間は Actions の各ステップで確認できます。
 

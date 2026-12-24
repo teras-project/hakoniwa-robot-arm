@@ -8,7 +8,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from ci import wait_windows_rpc as rpc
 
-NAME = "windows / arm (nova5) / Linux RPC inputs (nova5)"
+NAME = "windows / Linux RPC inputs (nova5)"
 
 
 @pytest.mark.parametrize("result", ["failure", "timed_out", "cancelled", "skipped"])
@@ -17,11 +17,12 @@ def test_failed_producer_never_allows_download(result):
         rpc.producer_ready([dict(name=NAME, status="completed", conclusion=result)])
 
 
-def test_only_successful_nova5_is_accepted():
+@pytest.mark.parametrize("name", [NAME, "Linux RPC inputs (nova5)"])
+def test_only_successful_nova5_is_accepted(name):
     assert not rpc.producer_ready([])
-    assert not rpc.producer_ready([dict(name=NAME.replace("nova5", "fr5"), status="completed", conclusion="success")])
-    assert not rpc.producer_ready([dict(name=NAME, status="in_progress")])
-    job = dict(name=NAME, status="completed", conclusion="success")
+    assert not rpc.producer_ready([dict(name=name.replace("nova5", "fr5"), status="completed", conclusion="success")])
+    assert not rpc.producer_ready([dict(name=name, status="in_progress")])
+    job = dict(name=name, status="completed", conclusion="success")
     assert rpc.producer_ready([job])
     with pytest.raises(RuntimeError, match="Multiple"):
         rpc.producer_ready([job, job])
