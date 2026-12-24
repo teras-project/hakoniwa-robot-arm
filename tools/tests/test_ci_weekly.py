@@ -131,7 +131,10 @@ def test_every_scheduled_suite_is_reported():
     configs = [
         yaml.load(path.read_text(), Loader=yaml.BaseLoader) for path in workflows.glob("*.yml")
     ]
-    assert not any("workflow_run" in c["on"] for c in configs)
+    # The only completion listener is for PR tests. Weekly runs must never
+    # trigger a separate report workflow, even when their checks fail.
+    listeners = [c["on"]["workflow_run"] for c in configs if "workflow_run" in c["on"]]
+    assert listeners == [{"workflows": ["Pull request tests"], "types": ["completed"]}]
     parent = next(c for c in configs if c["name"] == "Weekly tests")
     assert "schedule" in parent["on"]
     jobs = parent["jobs"]
