@@ -75,7 +75,7 @@ add_library(hako-robot-arm-runtime STATIC
     ${arm_runtime_sources}
 )
 target_compile_features(hako-robot-arm-runtime PUBLIC cxx_std_20)
-target_compile_definitions(hako-robot-arm-runtime PUBLIC HAKONIWA_ROBOT_RUNTIME_ENABLE_MOBILE_BASE=1)
+target_compile_definitions(hako-robot-arm-runtime PUBLIC ${HAKO_RUNTIME_MOBILE_BASE_DEFINE}=1)
 target_include_directories(hako-robot-arm-runtime PUBLIC
     ${HAKO_ROBOT_RUNTIME_INCLUDE_DIR}
     $<BUILD_INTERFACE:${HAKO_ROBOT_RUNTIME_SRC_DIR}>
@@ -93,7 +93,7 @@ if(HAKO_ROBOT_ARM_CONTROLLER_PLUGIN)
     # PUBLIC: the switch changes RuntimeDefinition, so every library that
     # sees it must be compiled with the same value.
     target_compile_definitions(hako-robot-arm-runtime PUBLIC
-        HAKONIWA_ROBOT_RUNTIME_ENABLE_CONTROLLER_PLUGIN=1)
+        ${HAKO_RUNTIME_CONTROLLER_PLUGIN_DEFINE}=1)
     target_link_libraries(hako-robot-arm-runtime PUBLIC ${CMAKE_DL_LIBS})
 endif()
 
@@ -110,6 +110,8 @@ set(HAKO_ROBOT_ARM_SENSOR_IMPLEMENTATIONS "" CACHE STRING
     "Names of the linked sensor implementations, for example hakoniwa;gazebo")
 set(HAKO_ROBOT_ARM_SENSOR_LIBRARIES "" CACHE STRING
     "Libraries of the listed sensor implementations")
+set(HAKO_ROBOT_ARM_SENSOR_HOST_MODELS "" CACHE STRING
+    "Names of the listed sensor implementations that also provide host models (hako_sensor_host_model_<name>), for example the force-torque vibration model")
 if(HAKO_ROBOT_ARM_ENABLE_SENSOR)
     if(NOT EXISTS "${HAKO_ROBOT_ARM_SENSOR_ADAPTER_ROOT}/include/hakoniwa/sensor_adapter/sensor_adapter_implementation.hpp")
         message(FATAL_ERROR "hakoniwa-sensor-adapter with sensor_adapter_implementation.hpp not found: "
@@ -129,6 +131,15 @@ if(HAKO_ROBOT_ARM_ENABLE_SENSOR)
             "HAKO_SENSOR_ADAPTER_DECLARE_IMPLEMENTATION(${_hako_sensor_name});\n")
         string(APPEND _hako_sensor_registrations
             "    add(HAKO_SENSOR_ADAPTER_IMPLEMENTATION_ENTRY(${_hako_sensor_name})());\n")
+    endforeach()
+    foreach(_hako_sensor_name IN LISTS HAKO_ROBOT_ARM_SENSOR_HOST_MODELS)
+        if(NOT _hako_sensor_name IN_LIST HAKO_ROBOT_ARM_SENSOR_IMPLEMENTATIONS)
+            message(FATAL_ERROR "host models of ${_hako_sensor_name}: the implementation is not in HAKO_ROBOT_ARM_SENSOR_IMPLEMENTATIONS")
+        endif()
+        string(APPEND _hako_sensor_declarations
+            "HAKO_SENSOR_HOST_MODEL_DECLARE(${_hako_sensor_name});\n")
+        string(APPEND _hako_sensor_registrations
+            "    add_host_models(HAKO_SENSOR_HOST_MODEL_ENTRY(${_hako_sensor_name})());\n")
     endforeach()
     set(HAKO_ROBOT_ARM_SENSOR_REGISTRATION_SOURCE
         "${CMAKE_CURRENT_BINARY_DIR}/generated/sensor_implementations.cpp")
@@ -151,6 +162,15 @@ void add(const ::hakoniwa::sensor_adapter::SensorAdapterImplementation* implemen
         std::abort();
     }
 }
+void add_host_models(const ::hakoniwa::sensor_adapter::HostModelImplementation* models)
+{
+    std::string error;
+    if (!::hakoniwa::robot_runtime::runtime::sensor::sensor_implementation_registry().add_host_models(
+            models, &error)) {
+        std::cerr << \"[ERROR] \" << error << std::endl;
+        std::abort();
+    }
+}
 const bool registered = [] {
 ${_hako_sensor_registrations}    return true;
 }();
@@ -159,18 +179,8 @@ ${_hako_sensor_registrations}    return true;
     configure_file("${HAKO_ROBOT_ARM_SENSOR_REGISTRATION_SOURCE}.in"
         "${HAKO_ROBOT_ARM_SENSOR_REGISTRATION_SOURCE}" COPYONLY)
     target_sources(hako-robot-arm-runtime PRIVATE
-        ${HAKO_ROBOT_RUNTIME_SRC_DIR}/runtime/sensor/sensor_registry.cpp
-        ${HAKO_ROBOT_RUNTIME_SRC_DIR}/runtime/publisher/sensor_joint_state_publisher.cpp
-        ${HAKO_ROBOT_RUNTIME_SRC_DIR}/runtime/publisher/sensor_wrench_publisher.cpp
-        ${HAKO_ROBOT_RUNTIME_SRC_DIR}/runtime/publisher/sensor_imu_publisher.cpp
-        ${HAKO_ROBOT_RUNTIME_SRC_DIR}/runtime/publisher/sensor_laser_scan_publisher.cpp
-        ${HAKO_ROBOT_RUNTIME_SRC_DIR}/runtime/publisher/sensor_point_cloud_publisher.cpp
-        ${HAKO_ROBOT_RUNTIME_SRC_DIR}/runtime/publisher/sensor_range_publisher.cpp
-        ${HAKO_ROBOT_RUNTIME_SRC_DIR}/runtime/publisher/sensor_depth_image_publisher.cpp
-        ${HAKO_ROBOT_RUNTIME_SRC_DIR}/runtime/publisher/sensor_compressed_image_publisher.cpp
-        ${HAKO_ROBOT_RUNTIME_SRC_DIR}/runtime/publisher/sensor_magnetic_field_publisher.cpp
-        ${HAKO_ROBOT_RUNTIME_SRC_DIR}/runtime/publisher/sensor_fluid_pressure_publisher.cpp
-        ${HAKO_ROBOT_RUNTIME_SRC_DIR}/runtime/publisher/sensor_nav_sat_fix_publisher.cpp
+        ${HAKO_RUNTIME_SENSOR_REGISTRY_SOURCES}
+        ${HAKO_RUNTIME_SENSOR_PUBLISHERS_SOURCES}
     )
     # hakoniwa-sensor-adapter's reference implementation (the true values) is built
     # from source; the other implementations come as HAKO_ROBOT_ARM_SENSOR_LIBRARIES.
@@ -185,8 +195,8 @@ ${_hako_sensor_registrations}    return true;
         # nlohmann/json for it: added below, once hakoniwa-mujoco-robots is imported.
     endif()
     target_compile_definitions(hako-robot-arm-runtime PUBLIC
-        HAKONIWA_ROBOT_RUNTIME_ENABLE_SENSOR=1
-        HAKONIWA_ROBOT_RUNTIME_SENSOR_CATALOG_PATH="${HAKO_ROBOT_RUNTIME_SOURCE_DIR}/catalog/sensor-implementations.json"
+        ${HAKO_RUNTIME_SENSOR_DEFINE}=1
+        ${HAKO_RUNTIME_SENSOR_CATALOG_DEFINITION}
     )
     target_include_directories(hako-robot-arm-runtime PUBLIC
         ${HAKO_ROBOT_ARM_SENSOR_ADAPTER_ROOT}/include)
@@ -307,11 +317,11 @@ find_library(HAKO_PDU_ENDPOINT_LINK_TARGET_IMPORTED
     REQUIRED NO_DEFAULT_PATH)
 
 add_library(hako-robot-arm-mujoco-adapter STATIC
-    ${HAKO_ROBOT_RUNTIME_SRC_DIR}/adapters/physics/mujoco/mujoco_actuator_plant.cpp
+    ${HAKO_RUNTIME_MUJOCO_PLANT_SOURCES}
 )
 if(HAKO_ROBOT_ARM_ENABLE_SENSOR)
     target_sources(hako-robot-arm-mujoco-adapter PRIVATE
-        ${HAKO_ROBOT_RUNTIME_SRC_DIR}/adapters/physics/mujoco/mujoco_sensor_stage.cpp)
+        ${HAKO_RUNTIME_SENSOR_MUJOCO_SOURCES})
     # The world's ray caster for range sensors (hakoniwa-mujoco-robots).
     target_compile_definitions(hako-robot-arm-mujoco-adapter PRIVATE
         HAKO_MUJOCO_ROBOTS_ENABLE_RAY_CASTER
@@ -348,19 +358,10 @@ add_library(hako-robot-arm-endpoint-adapter STATIC
 )
 if(HAKO_ROBOT_ARM_ENABLE_SENSOR)
     target_sources(hako-robot-arm-endpoint-adapter PRIVATE
-        ${HAKO_ROBOT_RUNTIME_SRC_DIR}/adapters/endpoint/wrench_stamped_pdu_writer.cpp
-        ${HAKO_ROBOT_RUNTIME_SRC_DIR}/adapters/endpoint/imu_pdu_writer.cpp
-        ${HAKO_ROBOT_RUNTIME_SRC_DIR}/adapters/endpoint/laser_scan_pdu_writer.cpp
-        ${HAKO_ROBOT_RUNTIME_SRC_DIR}/adapters/endpoint/point_cloud2_pdu_writer.cpp
-        ${HAKO_ROBOT_RUNTIME_SRC_DIR}/adapters/endpoint/range_pdu_writer.cpp
-        ${HAKO_ROBOT_RUNTIME_SRC_DIR}/adapters/endpoint/depth_image_pdu_writer.cpp
-        ${HAKO_ROBOT_RUNTIME_SRC_DIR}/adapters/endpoint/compressed_image_pdu_writer.cpp
-        ${HAKO_ROBOT_RUNTIME_SRC_DIR}/adapters/endpoint/magnetic_field_pdu_writer.cpp
-        ${HAKO_ROBOT_RUNTIME_SRC_DIR}/adapters/endpoint/fluid_pressure_pdu_writer.cpp
-        ${HAKO_ROBOT_RUNTIME_SRC_DIR}/adapters/endpoint/nav_sat_fix_pdu_writer.cpp)
+        ${HAKO_RUNTIME_SENSOR_PDU_SOURCES})
     # JPEG for sensor_msgs/CompressedImage (stb_image_write, vendored in the Runtime).
     target_include_directories(hako-robot-arm-endpoint-adapter SYSTEM PRIVATE
-        ${HAKO_ROBOT_RUNTIME_SOURCE_DIR}/third_party)
+        ${HAKO_RUNTIME_THIRD_PARTY_INCLUDE_DIR})
 endif()
 target_compile_features(hako-robot-arm-endpoint-adapter PUBLIC cxx_std_20)
 target_include_directories(hako-robot-arm-endpoint-adapter PUBLIC
@@ -416,12 +417,11 @@ add_library(hako-robot-arm-manifest-factory STATIC
 )
 if(HAKO_ROBOT_ARM_CONTROLLER_PLUGIN)
     target_sources(hako-robot-arm-manifest-factory PRIVATE
-        ${HAKO_ROBOT_RUNTIME_SRC_DIR}/runtime/runtime_factory_plugin.cpp)
+        ${HAKO_RUNTIME_CONTROLLER_PLUGIN_MANIFEST_SOURCES})
 endif()
 if(HAKO_ROBOT_ARM_ENABLE_SENSOR)
     target_sources(hako-robot-arm-manifest-factory PRIVATE
-        ${HAKO_ROBOT_RUNTIME_SRC_DIR}/runtime/runtime_factory_sensor.cpp
-        ${HAKO_ROBOT_RUNTIME_SRC_DIR}/runtime/sensor/sensor_catalog.cpp)
+        ${HAKO_RUNTIME_SENSOR_MANIFEST_SOURCES})
 endif()
 target_compile_features(hako-robot-arm-manifest-factory PUBLIC cxx_std_20)
 target_include_directories(hako-robot-arm-manifest-factory PUBLIC
@@ -454,3 +454,36 @@ add_subdirectory(
     apps
     "${CMAKE_CURRENT_BINARY_DIR}/robot-arm-apps"
 )
+
+# The sensor stage's truth under strong velocity feedback (hakoniwa-robot-runtime
+# tests/test_sensor_truth_acceleration.cpp, issue #56). Needs the hakoniwa
+# implementation (its ideal force-torque adapter).
+if(BUILD_TESTING AND HAKO_ROBOT_ARM_ENABLE_SENSOR AND "hakoniwa" IN_LIST HAKO_ROBOT_ARM_SENSOR_IMPLEMENTATIONS
+        AND EXISTS "${HAKO_ROBOT_RUNTIME_SOURCE_DIR}/tests/test_sensor_truth_acceleration.cpp")
+    add_executable(test-sensor-truth-acceleration
+        "${HAKO_ROBOT_RUNTIME_SOURCE_DIR}/tests/test_sensor_truth_acceleration.cpp")
+    target_compile_features(test-sensor-truth-acceleration PRIVATE cxx_std_20)
+    target_include_directories(test-sensor-truth-acceleration PRIVATE
+        "${HAKO_ROBOT_RUNTIME_SRC_DIR}")
+    target_include_directories(test-sensor-truth-acceleration SYSTEM PRIVATE
+        ${HAKO_MUJOCO_SOURCE_DIR})
+    target_link_libraries(test-sensor-truth-acceleration PRIVATE
+        hako-robot-arm-mujoco-adapter hako-robot-arm-runtime ${HAKO_ROBOT_ARM_SENSOR_LIBRARIES})
+    add_test(NAME sensor_truth_acceleration COMMAND test-sensor-truth-acceleration)
+endif()
+
+# The force-torque vibration in the MuJoCo sensor stage (hakoniwa-robot-runtime
+# tests/test_sensor_vibration.cpp). Needs the hakoniwa implementation with its
+# host models, as an application that uses the vibration links them.
+if(BUILD_TESTING AND HAKO_ROBOT_ARM_ENABLE_SENSOR AND "hakoniwa" IN_LIST HAKO_ROBOT_ARM_SENSOR_HOST_MODELS)
+    add_executable(test-sensor-vibration
+        "${HAKO_ROBOT_RUNTIME_SOURCE_DIR}/tests/test_sensor_vibration.cpp")
+    target_compile_features(test-sensor-vibration PRIVATE cxx_std_20)
+    target_include_directories(test-sensor-vibration PRIVATE
+        "${HAKO_ROBOT_RUNTIME_SRC_DIR}")
+    target_include_directories(test-sensor-vibration SYSTEM PRIVATE
+        ${HAKO_MUJOCO_SOURCE_DIR})
+    target_link_libraries(test-sensor-vibration PRIVATE
+        hako-robot-arm-mujoco-adapter hako-robot-arm-runtime ${HAKO_ROBOT_ARM_SENSOR_LIBRARIES})
+    add_test(NAME sensor_vibration COMMAND test-sensor-vibration)
+endif()
