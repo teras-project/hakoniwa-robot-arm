@@ -24,6 +24,14 @@ PR に `full-ci` ラベルを付けると、文書のみの変更でも全構成
 | [ROS 2 host arms](../../.github/workflows/ros2.yml) | Ubuntu 22.04／Humble と Ubuntu 24.04／Jazzy |
 | [Docker Jazzy arms](../../.github/workflows/docker-only.yml) | Linux Docker Engine の ROS 2 Jazzy |
 
+## PR テストの結果と macOS の再試行
+
+PR テストが終わると [PR test summary](../../.github/workflows/pr-test-summary.yml) が試行ごとに結果の件数と元の実行へのリンクを Actions に残します。PR 本体のチェック数は変わりません。サマリーの緑色は集計の完了を示します。マージの判断には PR 本体のチェック結果を使います。
+
+失敗の原因がすべて macOS arm64 ランナー不足で、該当ジョブのステップが一つも開始されていない場合に限り、失敗ジョブをまとめて再実行します。初回を含め3回までで、手動再実行も回数に含みます。テスト失敗が混在する場合、手動キャンセル、承認待ち、更新済みの PR、古い実行は対象外です。ランナー不足が続く場合は、時間を置いて手動で失敗ジョブを再実行してください。
+
+サマリーは既定ブランチ上のスクリプトと GitHub API のメタデータだけを使用します。fork の変更や成果物を読み込んで実行しません。
+
 ## ビルドキャッシュと実行時間の確認
 
 週次は前回のキャッシュを復元せず、空の作業先から構築します。ジョブ内の再インストールでは初回の成果物を利用できます。次の PR に向けて週次で作ったコンパイル結果も保存します。PR の ccache キーにはコミットごとの SHA の代わりに `versions/standalone.json` のハッシュを使います。復元後は ccache がコンパイラと入力を照合します。
