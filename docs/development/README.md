@@ -16,4 +16,4 @@
 | [Docker-only の対話操作](docker.md) | コンテナ | 同じコンテナ |
 | [Host + Docker](../advanced/README.md) | ホスト | コンテナ |
 
-[Dobot 仮想サービスの構築](dobot-build.md) · [センサ実装の選択](sensors.md) · [専用デモ](../examples/README.md) · [実機接続](../advanced/real-robot.md)
+[Dobot 仮想サービスの構築](dobot-build.md) · [共通アプリの非同期 RPC](rpc-services.md) · [センサ実装の選択](sensors.md) · [専用デモ](../examples/README.md) · [実機接続](../advanced/real-robot.md)

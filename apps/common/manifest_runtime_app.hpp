@@ -14,6 +14,7 @@ struct ManifestRuntimeAppConfig {
     std::string endpoint_name;
     bool viewer_enabled {true};
     std::uint64_t realtime_sync_cycle_msec {0};
+    std::string rpc_service_config;
     std::function<std::unique_ptr<::hakoniwa::robot_runtime::runner::IRunner>(
         const std::string&, const ManifestRuntimeAppConfig&)> create_runner;
 };
