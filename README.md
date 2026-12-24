@@ -22,6 +22,7 @@ Simulate robot arms with Hakoniwa and MuJoCo. Watch a joint trajectory, inspect 
 - **DOBOT Nova5** (`--robot nova5`) — Six-axis arm with virtual Dobot services for ROS 2.
 - **FAIRINO FR5** (`--robot fr5`) — Six-axis arm with trajectory control over ROS 2 topics.
 - **SO-101 follower** (`--robot so101`) — Five arm joints and a gripper. The [pick-and-place demo](docs/examples/so101-grasp.md) uses a separate setup.
+- **KUKA LBR iiwa 14** ([manual setup](docs/advanced/iiwa14.md)) — Seven-axis arm with a wrist force-torque sensor. Recipe-based manual setup only for now.
 - **MathScavator9000 Excavator** ([manual setup](docs/advanced/excavator/README.md)) — Six-wheel base and a four-joint arm. Digging is experimental.
 
 ## Platforms

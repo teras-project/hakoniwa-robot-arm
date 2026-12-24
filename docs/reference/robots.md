@@ -14,9 +14,11 @@ FR5 は [URDF の既知の不整合](../../sources/models/fr5/README.md)を初�
 
 走行台車と4関節のアームを持つ MathScavator9000 Excavator は [専用 Recipe](../../recipes/excavator/README.md) を使います。`--robot excavator` は未対応です。
 
+KUKA LBR iiwa 14（7軸、手首に力覚センサー）は[専用の手順](../advanced/iiwa14.md)で手動構築します。`--robot iiwa14` は未対応です。
+
 ## ロボット名を置き換えるポイント
 
-以下は[開発用の手動構築](../development/README.md)で使うファイル名の読み替えです。Recipe の `<robot>` には、`nova5`、`fr5`、`so101`、`excavator` を指定できます。
+以下は[開発用の手動構築](../development/README.md)で使うファイル名の読み替えです。Recipe の `<robot>` には、`nova5`、`fr5`、`so101`、`iiwa14`、`excavator` を指定できます。
 
 | Nova5手順中の項目 | 共通表現 |
 | --- | --- |
@@ -26,7 +28,7 @@ FR5 は [URDF の既知の不整合](../../sources/models/fr5/README.md)を初�
 | `model-forge/nova5/` | `model-forge/<robot>/` |
 | `recipes/nova5-joint-trajectory-control/` | `recipes/<robot>-joint-trajectory-control/` |
 
-たとえば、対象を一度だけ選んで次のように参照できます。`ROBOT`には`nova5`、`fr5`、`so101`、`excavator`のいずれかを指定します。以下は`fr5`の例です。
+たとえば、対象を一度だけ選んで次のように参照できます。`ROBOT`には`nova5`、`fr5`、`so101`、`iiwa14`、`excavator`のいずれかを指定します。以下は`fr5`の例です。
 
 ```bash
 export ROBOT=fr5
@@ -56,6 +58,7 @@ python "$ARM_PACK/tools/recipe/$ROBOT.py" doctor
 | Nova5 | `joint1 joint2 joint3 joint4 joint5 joint6` |
 | FR5 | `j1_joint j2_joint j3_joint j4_joint j5_joint j6_joint` |
 | SO-101 | `shoulder_pan shoulder_lift elbow_flex wrist_flex wrist_roll gripper` |
+| iiwa 14 | `joint1 joint2 joint3 joint4 joint5 joint6 joint7` |
 | MathScavator9000 | `base_chassis_joint chassis_boom_joint boom_stick_joint stick_bucket_joint` |
 
 ## MathScavator9000固有情報

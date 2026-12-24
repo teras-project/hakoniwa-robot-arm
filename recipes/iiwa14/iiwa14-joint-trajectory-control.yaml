@@ -1,0 +1,66 @@
+id: iiwa14-joint-trajectory-control
+title: KUKA iiwa 14 Foundation-managed JointTrajectory Runtime
+recipe_version: 1.0
+
+goal:
+  user_request: KUKA iiwa 14 をFoundationとLauncherで起動し、JointTrajectory指令で動かして手首のF/Tを取得したい
+  description: Run the iiwa 14 model with the common Manifest-driven robot runtime and Launcher lifecycle.
+
+feasibility: {status: feasible, confidence: high}
+validation:
+  status: partially_verified
+  verified_at: 2026-12-24
+  summary: >-
+    macOS arm64, headless, open-source reference sensors only (2026-12-24, MuJoCo 4.2.0) - the documented steps ran
+    from an empty folder, all seven joints followed the demo, and the wrist force at rest was 9.146 N, the weight of the
+    0.9323 kg tool. Hakoniwa Lab edition with its Sensor PRO sensor set, which is not in this repository (2026-11-19,
+    macOS arm64 with the viewer) - a 629-point JointTrajectory drove a 180-degree joint-6 turn, and the gravity part of
+    the 1 kHz wrench matched the direct sensor-stage run within 0.02 N RMS in six runs. Sensor builds need GLFW, so
+    build them without --headless. ROS 2, Linux and Windows are not checked.
+
+foundation_contract:
+  mode: required
+  reason: Runtime execution requires Core SHM, hako-cmd, hakopy, Endpoint callback transport, and Launcher.
+
+foundation_requirements:
+  hakoniwa-core-pro:
+    capabilities: {shared_memory: true, hako_cmd: true, python_binding: true}
+  hakoniwa-pdu-endpoint:
+    capabilities: {hakoniwa_core: true, core_callback: true, python_binding: true}
+  hakoniwa-pdu-bridge-core:
+    capabilities: {hakoniwa_app: true, web_bridge: true}
+  hakoniwa-pdu-python:
+    version: {min: 1.6.5}
+    capabilities: {hako_launcher: true, launcher_background_lifecycle: true, shm_backend: true}
+
+recipe_local_requirements_schema_version: 1
+recipe_local_requirements:
+  hakoniwa-business-pack:
+    root: {default_path: ../hakoniwa-business-pack, override_env: HAKONIWA_COMPOSER, relative_to: recipe_repository}
+    source: {type: git, url: "https://github.com/hakoniwalab/hakoniwa-business-pack.git", revision: main}
+    required_artifacts:
+      - {path: tools/foundation.py, kind: file}
+  hakoniwa-mujoco-robots:
+    root: {default_path: ../hakoniwa-mujoco-robots, override_env: HAKONIWA_MUJOCO_ROBOTS_ROOT, relative_to: recipe_repository}
+    source: {type: git, url: "https://github.com/hakoniwalab/hakoniwa-mujoco-robots.git", revision: main}
+    required_artifacts:
+      - {path: src/CMakeLists.txt, kind: file}
+  hakoniwa-robot-runtime:
+    root: {default_path: ../hakoniwa-robot-runtime, override_env: HAKONIWA_ROBOT_RUNTIME_ROOT, relative_to: recipe_repository}
+    source: {type: git, url: "https://github.com/hakoniwalab/hakoniwa-robot-runtime.git", revision: main}
+    required_artifacts:
+      - {path: include/hakoniwa/robot_runtime/factory/manifest_factory.hpp, kind: file}
+      - {path: src/runtime/actuator_runtime.cpp, kind: file}
+
+artifact_sets:
+  physics_artifacts: {status: verified, artifacts: [$HAKONIWA_WORK_DIR/model-forge/iiwa14/install/iiwa14.xml]}
+  visualization_artifacts: {status: partially_verified, artifacts: [MuJoCo viewer on macOS arm64]}
+  pdu_artifacts: {status: partially_verified, artifacts: [JointTrajectory input, JointState output, WrenchStamped output at 1 kHz]}
+  runtime_artifacts: {status: verified, artifacts: [hakoniwa-robot-runtime, robot-arm-hakoniwa-asset, generated Launcher configuration]}
+
+artifacts:
+  - {name: iiwa 14 Asset Manifest, owner: hakoniwa-robot-arm, path: recipes/iiwa14/asset-manifest.json, purpose: Select the iiwa 14 model and runtime bindings.}
+
+missing_pieces:
+  - Complete viewer validation in this repository, and native Linux and Windows validation.
+  - Complete final license and redistribution review.
