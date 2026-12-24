@@ -53,7 +53,7 @@ def test_simulation_uses_candidate_revision(monkeypatch):
     assert len(files) == len(changes) == 3
     assert json.loads(files[assets.STANDALONE])["recipe"]["hakoniwa-mujoco-robots"] == new
     for robot in ("fr5", "nova5"):
-        assert "mujoco==99.1.2" in files[Path(f"recipes/{robot}/model-forge-requirements.txt")]
+        assert "mujoco-core==99.1.2" in files[Path(f"recipes/{robot}/model-forge-requirements.txt")]
 
     monkeypatch.setattr(assets, "mujoco_version", lambda *_: "99.1.2\nother")
     with pytest.raises(ValueError):

@@ -109,9 +109,9 @@ def plan(group):
                 raise ValueError("Unexpected MUJOCO_VERSION.txt")
             for robot in ("fr5", "nova5"):
                 path = Path(f"recipes/{robot}/model-forge-requirements.txt")
-                previous, = re.findall(r"^mujoco==(\d+\.\d+\.\d+)$", path.read_text(), re.M)
+                previous, = re.findall(r"^mujoco-core==(\d+\.\d+\.\d+)$", path.read_text(), re.M)
                 if previous != version:
-                    replace(path, f"mujoco=={previous}", f"mujoco=={version}")
+                    replace(path, f"mujoco-core=={previous}", f"mujoco-core=={version}")
                     changes.append(f"- {robot} Forge MuJoCo {previous} → {version}")
     return files, changes
 
