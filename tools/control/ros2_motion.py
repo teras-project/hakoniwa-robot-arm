@@ -85,17 +85,47 @@ def trajectory_test(executor, node, samples, joints, points):
     publisher.publish(message)
     print(f"Published {len(points)} points to /joint_trajectory")
 
+    wait_for_trajectory(executor, samples, initial, check)
+
+
+def wait_for_trajectory(executor, samples, initial, check):
+    """Use the plant's clock for the trajectory and wall time for stall detection."""
+    def stamp(sample):
+        t = sample.header.stamp
+        return t.sec + t.nanosec * 1e-9
+
+    start = last_progress = time.monotonic()
+    baseline = stamp(initial)
+    elapsed = 0.0
+    count = 0
+
     def moved():
+        nonlocal elapsed, count, last_progress
         while samples:
             sample = samples.popleft()
-            check.observe(sample.name, sample.position)
-        return not check.pending
+            count += 1
+            delta = stamp(sample) - baseline
+            if delta > elapsed:
+                elapsed = delta
+                last_progress = time.monotonic()
+            if elapsed > check.timeout:
+                raise TimeoutError("trajectory exceeded its simulation time budget")
+            if check.observe(sample.name, sample.position):
+                return True
+        if time.monotonic() - last_progress >= check.timeout:
+            raise TimeoutError("no progress in JointState timestamps")
+        return False
+
+    def timing():
+        return f"{count} samples, {elapsed:.3f}s simulated, {time.monotonic() - start:.3f}s wall"
 
     try:
-        wait_until(executor, moved, check.timeout, "motion on /joint_states")
+        # Leave room for discovery (15 + 10 s) and shutdown within the
+        # isolated FR5/SO-101 probe's 90 s process timeout.
+        wait_until(executor, moved, 45, "motion on /joint_states")
     except TimeoutError as exc:
-        raise RuntimeError(f"No expected motion for {sorted(check.pending)}") from exc
-    print("[OK] observed motion on /joint_states: " + ", ".join(joints))
+        raise RuntimeError(f"No expected motion for {sorted(check.pending)} ({timing()})") from exc
+    print(f"[OK] observed motion on /joint_states: {', '.join(check.names)} ({timing()})")
 
 
 def dobot_server(work):
