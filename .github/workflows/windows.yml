@@ -17,6 +17,31 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  rpc-inputs:
+    name: Linux RPC inputs (nova5)
+    if: inputs.robots == '' || contains(fromJSON(inputs.robots || '[]'), 'nova5')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: python3 -I tools/tests/desktop_rpc_ci.py generate "$RUNNER_TEMP/inputs"
+        env:
+          HAKONIWA_DESKTOP_BUILD_JOBS: "4"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: windows-rpc-inputs
+          overwrite: true
+          retention-days: 7
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/inputs/dobot-types/pdu/types/**
+            ${{ runner.temp }}/inputs/dobot-types/pdu/offset/**
+            ${{ runner.temp }}/inputs/dobot-types/python/**
+            ${{ runner.temp }}/inputs/dobot-services/**
+            ${{ runner.temp }}/inputs/ros2/ros-workspace.json
+
   arm:
     permissions:
       actions: read
