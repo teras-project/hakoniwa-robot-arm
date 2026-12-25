@@ -30,7 +30,7 @@
 
 1. モデルを固定したまま、上流の [CMake ソース一覧](https://github.com/hakoniwalab/hakoniwa-robot-runtime/blob/d94af22ef81b8dae52b8094518146673a6846d06/cmake/HakoniwaRobotRuntimeSources.cmake) を使って standalone を検証します。Dobot の移行までは仮想サービスで fork の拡張が必要です。
 2. Foundation の Python は 3.12 以上、ROS 用は Humble で 3.10、Jazzy で 3.12 です。Endpoint の SHA を揃える場合も ROS 用は Core なしで別にビルドし、RPC のサービス生成と import を確認します。
-3. Nova5 のモデルと ROS メッセージは別の入力です。FR5 は手動調整を保護するため新しい生成先を使います。MuJoCo Robots が指定する 3.16.0 と Nova5・FR5 の Forge 用 Python パッケージの一致も確認します。
+3. Nova5 のモデルと ROS メッセージは別の入力です。FR5 は手動調整を保護するため新しい生成先を使います。調査時点で MuJoCo Robots が指定していた 3.16.0 と Nova5・FR5 の Forge 用 Python パッケージの一致も確認します。
 
 ## 比較する実行結果
 
@@ -54,7 +54,7 @@
 
 ### MuJoCo 更新時の3機種比較（#84）
 
-[上流 #67](https://github.com/hakoniwalab/hakoniwa-mujoco-robots/issues/67) の候補版を試すときは、現行版と別の作業先を使います。モデルの固定値、ゲイン、重力、到達判定は揃え、最初は同一の生成済み MJCF を両方の Python 環境で読みます。次に候補版で Forge から再実行し、モデル生成と物理計算の差を分けて調べます。
+[上流 #67](https://github.com/hakoniwalab/hakoniwa-mujoco-robots/issues/67) の更新に合わせ、3.16.0（`8295c924`）と 4.2.0（[PR #139](https://github.com/teras-project/hakoniwa-robot-arm/pull/139) の `d0d3b082`）を別々の作業先で比較しました。MBody Registry は両版とも `c43a36e4` で、ゲイン、重力、関節範囲、接触除外、許容値は変えていません。物理計算とモデル生成の影響を分けるため、まず同じ MJCF を両版で読み込み、次に各版で Forge し直しました。
 
 3.16.0 の基準値は Linux x86_64 で固定版の3機種を Forge し直して計測しました。いずれも `nq=nu=6`、重力は [0, 0, −9.81] m/s²、刻みは 0.002 s です。初期状態から10秒間、Nova5 の第2軸にだけ −8° を与え、他の入力は初期値のままにしました。
 
@@ -91,12 +91,12 @@ PY
 ```
 
 - `mj_versionString()` は Python から読み込んだライブラリの版です。各機種の単体インストールでも `standalone-versions.json` の `mujoco` と上流の `MUJOCO_VERSION.txt` を突き合わせ、Runtime のリンク先を確認します。
-- [CI](ci.md) の3機種のクリーンインストール、軌道追従、ROS 2、Viewer の結果を候補版と比較します。Nova5 は第2軸の指令に対する偏差も残します。
+- 3機種のインストール、軌道追従、ROS 2、Viewer の動作を新旧で比較し、Nova5 は第2軸の指令に対する偏差も記録します。[CI の試験項目](ci.md)も参照してください。
 - [SO-101 の把持](../examples/so101-grasp.md)は別に再生し、出力先を一時ファイルにして記録済みの軌道を保護します。3.16.0 では今回も持ち上げ量 0.0 mm、配置誤差 219.4 mm、傾き 0.0° で失敗しました。
 
 #### 公式 4.2.0 での先行比較
 
-[上流へ共有した結果](https://github.com/hakoniwalab/hakoniwa-mujoco-robots/issues/67#issuecomment-7861327052)は、Linux x86_64、Python 3.12、MBody Registry `c43a36e4` でのモデル単体試験です。Python 配布版の MuJoCo だけを切り替え、各版で Forge を実行しました。箱庭統合版でのリンク、ROS 2、Viewer は候補が出てから検証します。
+[上流へ共有した結果](https://github.com/hakoniwalab/hakoniwa-mujoco-robots/issues/67#issuecomment-7861327052)は、Linux x86_64、Python 3.12、MBody Registry `c43a36e4` でのモデル単体試験です。Python 配布版の MuJoCo だけを切り替え、各版で Forge を実行しました。
 
 - 同じ MJCF で上の手順を実行し、両版で表の値が小数6桁まで一致しました。各配布版のヘッダーと共有ライブラリを使った独立の C++ プログラムでも `mj_loadXML`、`mj_makeData`、`mj_step` で同じ結果を得ました。4.2.0 で再生成した MJCF でも Python の結果は同じでした。
 - 各版で生成したモデルに各機種の `demo-trajectory.json` の6列を軸順に線形補間し、2 ms ごとに直接 `ctrl` に与え、最終点から1秒後まで比較しました。全ステップの関節角の差は最大約 1.03 × 10⁻¹⁵ rad、接触数はいずれも0でした。
@@ -126,4 +126,13 @@ print(model.nmesh, len(hits))
 | 3.16.0 | 4.2.0 | 2,038 |
 | 4.2.0 | 4.2.0 | 2,045 |
 
-旧 MJCF のままでは接触の有無が変わった姿勢は0件でした。再生成後に追加された7姿勢（0始まりで 38、598、1833、5188、6780、7967、8980）はすべて `base_link` と `upperarm_Link` の接触です。移行時は専用 STL の形状を確認し、接触除外や判定の許容値を変えずにこの差を評価します。
+旧 MJCF のままでは接触の有無が変わった姿勢は0件でした。再生成後に追加された7姿勢（0始まりで 38、598、1833、5188、6780、7967、8980）はすべて `base_link` と `upperarm_Link` の接触です。
+
+#### 箱庭統合版 4.2.0 の検証結果
+
+[3機種の比較を完了し、#84 をクローズしました](https://github.com/teras-project/hakoniwa-robot-arm/issues/84#issuecomment-8053184816)。[上流への報告](https://github.com/hakoniwalab/hakoniwa-mujoco-robots/issues/67#issuecomment-8053190128)にも結果をまとめています。
+
+- **起動と操作**　Ubuntu 24.04 x86_64 で Nova5、FR5、SO-101 を構築し、Runtime が読み込んだ共有ライブラリと Python の MuJoCo が各版で一致することを確認しました。両版とも標準デモが動き、Viewer（Xvfb、Mesa）で一時停止・再開、リセット、終了を確認しました。
+- **ROS 2**　Humble、Jazzy ともに [3.16.0 の参考結果（同じベースの #138）](https://github.com/teras-project/hakoniwa-robot-arm/actions/runs/51601170036) と [4.2.0 の CI](https://github.com/teras-project/hakoniwa-robot-arm/actions/runs/51603723807) で3機種の動作・停止試験が通りました。
+- **動作と既知の制約**　再生成した3機種のモデルでも、5,000 ステップ後の全関節角は上の表と小数6桁まで一致しました。Nova5 の第2軸は両版とも −8° の指令に対して −10.267517° でした。SO-101 の任意試験である把持の `--verify`は両版とも持ち上げ量 0.0 mm、配置誤差 219.4 mm で失敗しました。
+- **FR5 の接触判定**　台座と上腕の衝突形状だけを専用 STL から従来の OBJ に戻すと、上記の7姿勢はすべて非接触になりました。専用 STL での最大侵入量は約 0.062 mm です。干渉判定に依存する軌道は[移行手順](../installation/standalone.md)に沿って更新後に再確認してください。
