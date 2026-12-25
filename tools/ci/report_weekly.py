@@ -77,6 +77,8 @@ def retry_or_explain(root, run, api, jobs):
     capacity = "macOS arm64 ランナー不足のため、対象ジョブは開始されませんでした。"
     if run["run_attempt"] > retry_macos.MAX_RETRIES:
         return capacity + " 再試行の上限に達しました。"
+    if not retry_macos.covers_prior_failures(api, run["run_attempt"], jobs):
+        return "前の試行で失敗したジョブの結果が不足しているため、再試行しません。"
     ref = f'{root}/git/ref/heads/{run["head_branch"]}'
     head = json.loads(subprocess.check_output(["gh", "api", ref], text=True))
     if head["object"]["sha"] != run["head_sha"]:

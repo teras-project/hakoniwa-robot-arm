@@ -194,7 +194,7 @@ def capacity(event, api, monkeypatch):
                    html_url="https://github.com/org/repo/actions/runs/123/job/42", name="macOS")],
         annotations=[dict(path=".github", annotation_level="failure", message=weekly.retry_macos.NO_RUNNER),
                      dict(path=".github", annotation_level="notice", message=weekly.retry_macos.CAPACITY)],
-        retries=[], head="abcd", current={}, reject=False,
+        retries=[], head="abcd", current={}, reject=False, prior=[dict(name="macOS", conclusion="cancelled")],
     )
     original = weekly.items
 
@@ -207,6 +207,8 @@ def capacity(event, api, monkeypatch):
     def get(args, text):
         assert args[:2] == ["gh", "api"] and text
         if args[2] == "--paginate":
+            if args[3] == f"{endpoint}/attempts/1/jobs?per_page=100":
+                return "\n".join(map(json.dumps, state["prior"]))
             assert args[3] in (f"{root}/check-runs/42/annotations?per_page=100", f"{check}/annotations?per_page=100")
             return "\n".join(map(json.dumps, state["annotations"]))
         if args[2] == f"{root}/git/ref/heads/main":
@@ -269,6 +271,14 @@ def test_outdated_commit_is_reported_without_retry(event, capacity, api):
     weekly.report(event)
     assert not capacity["retries"]
     assert "更新済み" in api[0][0][1]["body"]
+
+
+def test_partial_rerun_cannot_hide_a_failing_job(event, capacity, api):
+    event["workflow_run"]["run_attempt"] = 2
+    capacity["prior"].append(dict(name="Linux", conclusion="failure"))
+    weekly.report(event)
+    assert not capacity["retries"]
+    assert "前の試行" in api[0][0][1]["body"]
 
 
 def test_superseded_week_on_same_sha_is_not_retried(event, capacity, api):

@@ -47,12 +47,32 @@ def current_pr(root, run):
         return False
     # A label can start a newer run for the very same commit. Check the
     # attempt as well, in case a maintainer already clicked Re-run.
-    query = urlencode({"event": "pull_request", "head_sha": run["head_sha"], "per_page": 1})
+    query = urlencode({"event": "pull_request", "head_sha": run["head_sha"], "per_page": 100})
     url = f"{root}/actions/workflows/pull-request.yml/runs?{query}"
-    runs = json.loads(subprocess.check_output(["gh", "api", url], text=True))["workflow_runs"]
-    return bool(runs) and all(runs[0][key] == run[key] for key in (
+    runs = pages(url, "workflow_runs")
+    latest = next((r for r in runs if r["head_branch"] == run["head_branch"]
+                   and (r["head_repository"] or {}).get("id") == repo["id"]), None)
+    return bool(latest) and all(latest[key] == run[key] for key in (
         "id", "run_attempt", "status", "conclusion", "head_sha", "head_branch",
     ))
+
+
+def covers_prior_failures(api, attempt, jobs):
+    # A partial manual rerun can omit a failure that rerun-failed-jobs
+    # would pick up. Require a current result for each such job name,
+    # including all siblings when the matrix uses duplicate display names.
+    if attempt == 1:
+        return True
+    current = Counter(j["name"] for j in jobs)
+    for earlier in range(1, attempt):
+        prior = pages(f"{api}/attempts/{earlier}/jobs?per_page=100", "jobs")
+        counts = Counter(j["name"] for j in prior)
+        if not prior or any(
+            j["conclusion"] not in ("success", "skipped") and current[j["name"]] < counts[j["name"]]
+            for j in prior
+        ):
+            return False
+    return True
 
 
 def inspect_run(root, run, *, dry_run=False):
@@ -75,6 +95,8 @@ def inspect_run(root, run, *, dry_run=False):
     # a real test failure, a manual cancellation or a job that started.
     if not failed or not all(missed_mac(root, j) for j in failed):
         return "No retry. Could not attribute all failures to macOS runner capacity."
+    if not covers_prior_failures(api, attempt, jobs):
+        return "No retry. An earlier failure is missing from this attempt."
     if not current_pr(root, run):
         return "No retry. PR closed, head changed or run superseded."
     if dry_run:

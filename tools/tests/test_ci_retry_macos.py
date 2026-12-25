@@ -28,7 +28,8 @@ def data(monkeypatch):
         dict(path=".github", annotation_level="notice", message=retry.CAPACITY),
     ]
     head = dict(repo=dict(id=12), ref="ci/a+b", sha="abc")
-    state = dict(run=run, jobs=[job], notices=notices, head=head, latest=[run.copy()], requests=[])
+    job["name"] = "Mac"
+    state = dict(run=run, jobs=[job], prior=[job], notices=notices, head=head, latest=[run.copy()], requests=[])
 
     def get(args, text):
         assert args[:2] == ["gh", "api"] and text
@@ -40,9 +41,11 @@ def data(monkeypatch):
         elif path.startswith(f"{ROOT}/pulls?"):
             assert parse_qs(urlparse(path).query) == dict(state=["open"], base=["main"], head=["fork:ci/a+b"])
             items = [dict(head=head)]
+        elif path == f"{RUN}/attempts/1/jobs?per_page=100":
+            items = state["prior"]
         else:
-            assert path == f"{ROOT}/actions/workflows/pull-request.yml/runs?event=pull_request&head_sha=abc&per_page=1"
-            return json.dumps(dict(workflow_runs=state["latest"]))
+            assert path == f"{ROOT}/actions/workflows/pull-request.yml/runs?event=pull_request&head_sha=abc&per_page=100"
+            items = state["latest"]
         return "\n".join(map(json.dumps, items))
 
     def post(args, check):
@@ -57,7 +60,7 @@ def data(monkeypatch):
 @pytest.mark.parametrize("attempt", [1, 2])
 def test_groups_unstarted_jobs_once(data, attempt, capsys):
     data["run"]["run_attempt"] = data["latest"][0]["run_attempt"] = attempt
-    data["jobs"] += [dict(data["jobs"][0], id=85), dict(conclusion="success"), dict(conclusion="skipped")]
+    data["jobs"] += [dict(data["jobs"][0], id=85), dict(name="Linux", conclusion="success"), dict(name="Other", conclusion="skipped")]
     retry.inspect_run(ROOT, data["run"])
     assert "2 cancelled, 1 skipped, 1 success" in capsys.readouterr().out
     assert data["requests"] == [["gh", "api", "--method", "POST", "--silent", f"{RUN}/rerun-failed-jobs"]]
@@ -103,6 +106,23 @@ def test_newer_run_or_attempt(data, change):
     data["latest"][0].update(change)
     retry.inspect_run(ROOT, data["run"])
     assert not data["requests"]
+
+
+def test_other_forks_and_branches_can_share_a_sha(data):
+    data["latest"][:0] = [dict(data["run"], id=124, head_branch="other"),
+                          dict(data["run"], id=125, head_repository=dict(id=13))]
+    retry.inspect_run(ROOT, data["run"])
+    assert len(data["requests"]) == 1
+
+
+def test_partial_rerun_must_account_for_previous_failures(data):
+    data["run"]["run_attempt"] = data["latest"][0]["run_attempt"] = 2
+    data["prior"].append(dict(name="Windows", conclusion="failure"))
+    retry.inspect_run(ROOT, data["run"])
+    assert not data["requests"]
+    data["jobs"].append(dict(name="Windows", conclusion="success"))
+    retry.inspect_run(ROOT, data["run"])
+    assert len(data["requests"]) == 1
 
 
 def test_success_still_summarized(data, capsys):
