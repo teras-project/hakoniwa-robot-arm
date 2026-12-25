@@ -1,15 +1,16 @@
-name: PR test summary
-run-name: PR tests ${{ github.event.workflow_run.run_number }} · attempt ${{ github.event.workflow_run.run_attempt }} · ${{ github.event.workflow_run.conclusion }}
+name: Test summary
+run-name: ${{ github.event.workflow_run.name }} ${{ github.event.workflow_run.run_number }} · attempt ${{ github.event.workflow_run.run_attempt }} · ${{ github.event.workflow_run.conclusion }}
 
 on:
   workflow_run:
-    workflows: [Pull request tests]
+    workflows: [Pull request tests, Weekly tests]
     types: [completed]
 
 permissions: {}
 
 jobs:
   summary:
+    if: github.event.workflow_run.event == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     concurrency: pr-summary-${{ github.event.workflow_run.id }}
@@ -30,3 +31,28 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 -I tools/ci/retry_macos.py >> "$GITHUB_STEP_SUMMARY"
+
+  weekly:
+    if: >-
+      github.event.workflow_run.name == 'Weekly tests' &&
+      github.event.workflow_run.head_repository.id == github.event.repository.id &&
+      (github.event.workflow_run.event == 'schedule' || github.event.workflow_run.event == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    concurrency: weekly-report
+    permissions:
+      actions: write
+      checks: read
+      contents: read
+      issues: write
+    steps:
+      # Read only the default branch reporter and API metadata. Never run artifacts.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: tools/ci
+      - name: Summarize weekly tests and report unresolved scheduled failures
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I tools/ci/report_weekly.py >> "$GITHUB_STEP_SUMMARY"

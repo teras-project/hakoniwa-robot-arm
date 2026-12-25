@@ -39,27 +39,79 @@ def missed_mac(root, job):
     return {("failure", NO_RUNNER), ("notice", CAPACITY)} <= messages
 
 
-def current_pr(root, run):
-    # Fork workflow_run events can have an empty pull_requests array.
+def active_runs(path, scope):
+    # Reruns retain their creation order and may use an older SHA.
+    for status in ("requested", "waiting", "pending", "queued", "in_progress"):
+        yield from pages(f"{path}?{scope}&status={status}&per_page=100", "workflow_runs")
+
+
+def latest_pr_run(root, run, path):
+    # Fork runs often lack pull_requests. Look across all bases so a
+    # second PR from the exact same source cannot masquerade as main.
     repo = run["head_repository"]
     if not repo:
-        return False
-    params = urlencode({"state": "open", "base": "main", "head": f'{repo["owner"]["login"]}:{run["head_branch"]}'})
-    pulls = pages(f"{root}/pulls?{params}")
-    if not any(
-        p["head"]["sha"] == run["head_sha"] and p["head"]["ref"] == run["head_branch"]
-        and (p["head"]["repo"] or {}).get("id") == repo["id"]
-        for p in pulls
-    ):
-        return False
-    # A label can start a newer run for the very same commit. Check the
-    # attempt as well, in case a maintainer already clicked Re-run.
-    query = urlencode({"event": "pull_request", "head_sha": run["head_sha"], "per_page": 1})
-    url = f"{root}/actions/workflows/pull-request.yml/runs?{query}"
-    runs = json.loads(subprocess.check_output(["gh", "api", url], text=True))["workflow_runs"]
-    return bool(runs) and all(runs[0][key] == run[key] for key in (
+        return None
+    query = urlencode({"state": "open", "head": f'{repo["owner"]["login"]}:{run["head_branch"]}'})
+    pulls = [
+        p for p in pages(f"{root}/pulls?{query}")
+        if (p["head"]["repo"] or {}).get("id") == repo["id"]
+        and p["head"]["ref"] == run["head_branch"] and p["head"]["sha"] == run["head_sha"]
+    ]
+    main = [p["number"] for p in pulls if p["base"]["ref"] == "main"]
+    if len(main) != 1:
+        return None
+
+    def matches(candidate):
+        if (candidate["head_branch"] != run["head_branch"]
+                or (candidate["head_repository"] or {}).get("id") != repo["id"]):
+            return False
+        links = candidate.get("pull_requests") or []
+        if not links:
+            return len(pulls) == 1
+        return (len(links) == 1 and links[0]["number"] == main[0]
+                and links[0]["base"]["ref"] == "main")
+
+    if not matches(run):
+        return None
+    # An older attempt can still own refs/pull/<number>/merge. For fork
+    # runs without links, conservatively protect the same source branch.
+    for active in active_runs(path, "event=pull_request"):
+        links = active.get("pull_requests") or []
+        if links:
+            if any(link["number"] == main[0] for link in links):
+                return None
+        elif (active["head_branch"] == run["head_branch"]
+              and (active["head_repository"] or {}).get("id") == repo["id"]):
+            return None
+
+    query = urlencode({"event": "pull_request", "head_sha": run["head_sha"], "per_page": 100})
+    runs = pages(f"{path}?{query}", "workflow_runs")
+    return next((candidate for candidate in runs if matches(candidate)), None)
+
+
+def current_pr(root, run):
+    latest = latest_pr_run(root, run, f"{root}/actions/workflows/pull-request.yml/runs")
+    return bool(latest) and all(latest[key] == run[key] for key in (
         "id", "run_attempt", "status", "conclusion", "head_sha", "head_branch",
     ))
+
+
+def covers_prior_failures(api, attempt, jobs):
+    # A partial manual rerun can omit a failure that rerun-failed-jobs
+    # would pick up. Require a current result for each such job name,
+    # including all siblings when the matrix uses duplicate display names.
+    if attempt == 1:
+        return True
+    current = Counter(j["name"] for j in jobs)
+    for earlier in range(1, attempt):
+        prior = pages(f"{api}/attempts/{earlier}/jobs?per_page=100", "jobs")
+        counts = Counter(j["name"] for j in prior)
+        if not prior or any(
+            j["conclusion"] not in ("success", "skipped") and current[j["name"]] < counts[j["name"]]
+            for j in prior
+        ):
+            return False
+    return True
 
 
 def inspect_run(root, run, *, dry_run=False):
@@ -82,6 +134,8 @@ def inspect_run(root, run, *, dry_run=False):
     # a real test failure, a manual cancellation or a job that started.
     if not failed or not all(missed_mac(root, j) for j in failed):
         return "No retry. Could not attribute all failures to macOS runner capacity."
+    if not covers_prior_failures(api, attempt, jobs):
+        return "No retry. An earlier failure is missing from this attempt."
     if not current_pr(root, run):
         return "No retry. PR closed, head changed or run superseded."
     if dry_run:
