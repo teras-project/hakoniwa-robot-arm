@@ -119,7 +119,7 @@ robot=nova5
 作業ディレクトリを変えても、Robot Arm と同じ親にある依存リポジトリは共有されます。インストーラは以下のように取得先を選びます。
 
 - 通常は Robot Arm の隣に取得します。既存の checkout は SHA が一致し、未コミットの変更や未追跡ファイルがなく、サブモジュールも揃っている場合に再利用します。
-- 既存のものが異なる場合はそのまま残し、生成先の `sources/<robot>/` に取得します。Business Pack は隣の Foundation を参照するため、どれか1つが異なる場合はこの一式を別途取得します。分離して取得したものは再実行時にも優先されます。
+- 既存のものが異なる場合はそのまま残し、生成先の `sources/<robot>/` に取得します。Business Pack の取得先を決めた後、隣の Foundation に相違があれば Foundation の4部品をまとめて分けます。分離した取得先は再実行時も優先されます。[Foundation の取得先を指定](../development/dependencies.md#foundation-の取得先と更新候補の照合)する場合は `HAKONIWA_FOUNDATION_SOURCE_ROOT` と `--inherit-env` を使います。
 - `--inherit-env` を付けると `HAKONIWA_COMPOSER`（旧名 `HAKONIWA_BUSINESS_PACK_ROOT`）、`HAKONIWA_ROBOT_RUNTIME_ROOT`、`HAKONIWA_MUJOCO_ROBOTS_ROOT`、`HAKONIWA_MBODY_REGISTRY_ROOT` には既存の checkout の絶対パスを指定できます。明示した取得先や分離先の SHA が違う場合、または Foundation のインストール記録が古い場合は停止します。エラーの機種名、対象、期待値、実際の値を確認し、環境変数を見直すか新しい `HAKONIWA_WORK_DIR` を指定してください。
 - `run.sh start` と `test.sh --smoke` は起動前に3機種とも `standalone-versions.json` の機種、依存リポジトリ、モデルの取得元と SHA を現在の指定と照合します。依存の取得やモデルの再生成は行いません。構築記録がない場合や指定が異なる場合は `install.sh` を再実行してください。モデルの指定を変えた場合も、旧版の作業先はそのまま残ります。
 
