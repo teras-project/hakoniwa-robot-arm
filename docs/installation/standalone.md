@@ -1,6 +1,6 @@
 # Ubuntu 24.04 と macOS でロボットアームを自動構築する
 
-Nova5 (`nova5`)、FR5 (`fr5`)、SO-101 (`so101`) から1機種を選び、ROS 2 なしで実行する環境を作ります。[コマンド一覧と各オプション](README.md)も参照してください。
+[ホストを準備](#1-ホストを準備する)してから、Nova5（`nova5`）、FR5（`fr5`）、SO-101（`so101`）の[関節デモ](#2-構築して確認する)か、[Excavator の走行とアーム動作](#mathscavator9000-の移動モデル)を選びます。ROS 2 は不要です。[コマンド一覧と各オプション](README.md)も参照してください。
 
 ## DualSense で手動操作する
 
@@ -100,7 +100,7 @@ robot=nova5
 ./test.sh --robot "$robot" --smoke
 ```
 
-`doctor` の後、画面なしで標準デモを起動します。`observed motion` に6関節が並び、最後に `Launcher TERMINATED` が表示されて終了コードが 0 なら成功です。Viewer 付きで構築していた場合は `--headless` を付けて再構築してください。
+`doctor` の後、画面なしで標準デモを起動します。Nova5・FR5・SO-101 では `observed motion` に6関節が並び、最後に `Launcher TERMINATED` が表示されて終了コードが 0 なら成功です。Viewer 付きで構築していた場合は `--headless` を付けて再構築してください。
 
 | 機種 | 固有の確認内容 |
 | --- | --- |
@@ -121,7 +121,7 @@ robot=nova5
 - 通常は Robot Arm の隣に取得します。既存の checkout は SHA が一致し、未コミットの変更や未追跡ファイルがなく、サブモジュールも揃っている場合に再利用します。
 - 既存のものが異なる場合はそのまま残し、生成先の `sources/<robot>/` に取得します。Business Pack は隣の Foundation を参照するため、どれか1つが異なる場合はこの一式を別途取得します。分離して取得したものは再実行時にも優先されます。
 - `--inherit-env` を付けると `HAKONIWA_COMPOSER`（旧名 `HAKONIWA_BUSINESS_PACK_ROOT`）、`HAKONIWA_ROBOT_RUNTIME_ROOT`、`HAKONIWA_MUJOCO_ROBOTS_ROOT`、`HAKONIWA_MBODY_REGISTRY_ROOT` には既存の checkout の絶対パスを指定できます。明示した取得先や分離先の SHA が違う場合、または Foundation のインストール記録が古い場合は停止します。エラーの機種名、対象、期待値、実際の値を確認し、環境変数を見直すか新しい `HAKONIWA_WORK_DIR` を指定してください。
-- `run.sh start` と `test.sh --smoke` は起動前に3機種とも `standalone-versions.json` の機種、依存リポジトリ、モデルの取得元と SHA を現在の指定と照合します。依存の取得やモデルの再生成は行いません。構築記録がない場合や指定が異なる場合は `install.sh` を再実行してください。モデルの指定を変えた場合も、旧版の作業先はそのまま残ります。
+- `run.sh start` と `test.sh --smoke` は起動前に `standalone-versions.json` の機種、依存リポジトリ、モデルの取得元と SHA を現在の指定と照合します。依存の取得やモデルの再生成は行いません。構築記録がない場合や指定が異なる場合は `install.sh` を再実行してください。モデルの指定を変えた場合も、旧版の作業先はそのまま残ります。
 
 失敗時は `error:` に示す工程と直前のコマンドの出力を確認してください。不足パッケージや接続先を修正したら、同じコマンドを再実行できます。手元の関節制限と上流の定義が異なる場合は、設定を上書きせず停止します。モデル本体や変換結果の扱いは[モデル管理方針](../license/robot-models.md)を参照してください。
 
@@ -192,7 +192,7 @@ root="$HOME/hako-shared"
 - `common/<id>/` が Business Pack の作業先です。Foundation、Python とネイティブ実行ファイルを共有します。互換性のある実行ファイルがあれば `[REUSE] Runtime` を表示します。viewer の有無やソース変更で実行ファイルは分かれます。実行時にも必要なので common は削除できません。
 - `robots/<robot>/<id>/` に構築記録を置き、Linux / macOS では機種ごとの Recipe およびモデルへのリンクを作ります。ログは `recipe/logs/` で確認できます。共有先は移動せず、同時に複数機種を起動しないでください。
 - `--shared-root` は ROS 2、`--inherit-env`、`--work-dir`、`--clean` と併用できません。全工程の再実行には `--force` を使います。
-- `--robot` の代わりに `--all` を指定すると順番に構築します。`--list` は構築記録の有無を表示します。動作確認には機種を指定して `--doctor` を使います。どちらも共有先の指定を省略すると機種ごとの既定の作業先を使います。
+- `--robot` の代わりに `--all` を指定すると Nova5、FR5、SO-101 の順で構築します。`--list` はこの3機種の構築記録の有無を表示します。動作確認には機種を指定して `--doctor` を使います。どちらも共有先の指定を省略すると機種ごとの既定の作業先を使います。
 
 ### 共有先の削除（Linux / macOS）
 
@@ -213,17 +213,27 @@ root="$HOME/hako-shared"
 
 ## MathScavator9000 の移動モデル
 
-Ubuntu 24.04 と Apple Silicon Mac では上記の前提パッケージを用意し、専用の作業先にインストールします。3機種向けの `--all`、`--list`、共有構成、ROS 2、実験的な掘削環境は対象外です。モデル生成用の Python 環境はランタイムと分離します。
+Ubuntu 24.04・macOS（Apple Silicon）では[手順1](#1-ホストを準備する)の後、リポジトリのルートで次を実行します。既定の作業先は `../work-standalone/excavator` です。インストーラはバケットの衝突形状を生成する Python 環境もランタイムとは別に用意します。
 
 ```bash
 ./install.sh --robot excavator --headless --non-interactive
 ./install.sh --robot excavator --doctor
 ./test.sh --robot excavator --smoke
+```
+
+6輪の台車が前進・旋回して停止し、続いてアームが動きます。試験は車輪の駆動、車体の移動・姿勢・停止、4関節の動作、数値の安定性を確認して自動で終了します。`observed motion` に4関節が並び、`Launcher TERMINATED` が表示されて終了コードが 0 なら成功です。
+
+起動と停止を個別に行う場合も同じ構築結果を使えます。`--headless` で構築した場合は画面が開きません。
+
+```bash
 ./run.sh --robot excavator start
 ./run.sh --robot excavator status
 ./run.sh --robot excavator stop
+./run.sh --robot excavator status
 ```
 
-起動すると前進、旋回、停止の後に4関節のデモが始まります。再構築する前に停止し、同じ install コマンドを再実行します。失敗時は `../work-standalone/excavator/recipes/excavator-joint-trajectory-control/logs/` の plant と demo-sender の出力を確認してください。
+起動後は `RUNNING`、停止後は `TERMINATED` を確認します。失敗時は作業先の `recipes/excavator-joint-trajectory-control/logs/` で `excavator-plant` と `excavator-demo-sender` の出力を確認してください。
 
-Ubuntu 24.04 コンテナで再インストールと画面なしの動作・停止を確認しました。CI は両 OS で再インストール、6輪の指令、車体の移動と停止、姿勢と数値の安定性、4関節の JointState の変化と終了を画面なしで試験します。従来の手動検証では macOS、WSL2、Windows で走行と停止、macOS で関節動作を確認済みです。Viewer 表示は未確認です。
+- `--all` と `--list` は Excavator を含みません。`--robot excavator` に `--shared-root`、`--ros2`、`--gamepad` は併用できません。
+- `--environment yes` を付けても移動モデルを使います。[実験的な掘削と Windows native](../advanced/excavator/README.md)は手動で構築します。
+- [CI](../../.github/workflows/standalone.yml) は両 OS で画面なしの再構築、動作試験、起動・停止を確認します。移動モデルの Viewer 表示は未確認です。[手動構築の確認状況](../../recipes/excavator/README.md#確認状況)も参照してください。

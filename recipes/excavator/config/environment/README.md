@@ -32,8 +32,8 @@
 - 中心間隔：`0.42 m`
 - 最下層中心Z：`-1.01 m`
 
-`particle_radius_m`は半径です。見た目の直径を0.30 mにしたい場合、設定値は
-`0.18`です。`spacing_m`は粒子直径より大きくし、初期状態で粒子同士が貫通しない
+`particle_radius_m`は半径です。直径を0.30 mにしたい場合、設定値は
+`0.15`です。`spacing_m`は粒子直径より大きくし、初期状態で粒子同士が貫通しない
 ようにします。
 
 ## 粒子数を変更する場合
@@ -59,15 +59,7 @@ particle_count = grid_count[0] × grid_count[1] × grid_count[2]
 
 ## 再生成と実行
 
-通常は、`--digging-worksite`付きの`configure`が`bucket-collision.yaml`、
-`terrain.json`、`soil.json`を順にmaterializeします。設定変更後にForgeを別途実行する
-必要はありません。
-
-```bash
-python tools/recipe/excavator.py configure --digging-worksite --gamepad
-python tools/recipe/excavator.py build
-python tools/recipe/excavator.py start
-```
+[手動構築](../../../../docs/advanced/excavator/standalone.md#準備)で Model Forge まで完了したら、`host-hako` 端末で Robot Arm のルートに移ります。シミュレータの停止後、`configure --digging-worksite` で `bucket-collision.yaml`、`terrain.json`、`soil.json` の変更を反映します。設定変更だけなら Forge のやり直しは不要です。
 
 `configure`は、次の生成物と`SHA256SUMS`を更新してからLauncherを生成します。
 
@@ -77,25 +69,24 @@ python tools/recipe/excavator.py start
 - `excavator-worksite-height.png`
 - `excavator.soil.xml`
 
-上流モデルの取得・正規化を含むForge全体を再現したい場合だけ、次を実行します。
+上流モデルの取得からやり直す場合は、先に `python tools/recipe/excavator.py forge` を実行します。
 
-Forge全体を再現する場合は次を実行します。
+### PS5 コントローラーで操作する
 
-```bash
-PYTHON_CMD=../hakoniwa-mbody-registry/.venv/bin/python3 \
-  recipes/excavator/forge-excavator.sh
-```
-
-PS5で掘削モデルを確認する場合は、モデル生成と選択をLauncherへ反映するため、必ず
-`configure`からやり直します。
+macOS 用の[ボタン設定](../../ps5-controller-macos.json)を使う実験的な手順です。コントローラーを接続し、Excavator 専用の Recipe に `--gamepad` を渡します。共通インストーラの `--gamepad` は Excavator に対応していません。
 
 ```bash
 python tools/recipe/excavator.py configure --digging-worksite --gamepad
 python tools/recipe/excavator.py build
+python tools/recipe/excavator.py doctor
 python tools/recipe/excavator.py start
+```
 
-# 確認後
+L1 を押しながら左スティックで走行・旋回、右スティックで上部旋回とブームを操作します。R1 を併用すると右スティックでアームとバケットを操作できます。確認後は停止します。
+
+```bash
 python tools/recipe/excavator.py stop
+python tools/recipe/excavator.py status
 ```
 
 ## 適用範囲
