@@ -12,6 +12,7 @@
 #include <iostream>
 #include <memory>
 #include <mutex>
+#include <utility>
 
 namespace hakoniwa::robot_arm::apps::common {
 namespace {
@@ -36,10 +37,19 @@ int run_manifest_runtime_app(
 {
     std::unique_ptr<::hakoniwa::robot_runtime::runner::IRunner> runtime_runner;
     try {
-        runtime_runner = config.create_runner
-            ? config.create_runner(manifest_path, config)
-            : ::hakoniwa::robot_runtime::factory::ManifestFactory::create(
-                manifest_path, {config.asset_name, config.endpoint_name, config.realtime_sync_cycle_msec});
+        if (config.create_runner) {
+            runtime_runner = config.create_runner(manifest_path, config);
+        } else {
+            ::hakoniwa::robot_runtime::factory::ManifestFactoryConfig factory_config;
+            factory_config.asset_name = config.asset_name;
+            factory_config.endpoint_name = config.endpoint_name;
+            factory_config.realtime_sync_cycle_msec = config.realtime_sync_cycle_msec;
+            factory_config.async_rpc_service_definition_path = config.rpc_service_config;
+            runtime_runner =
+                ::hakoniwa::robot_runtime::factory::ManifestFactory::create(
+                    manifest_path,
+                    std::move(factory_config));
+        }
     } catch (const std::exception& error) {
         std::cerr << "[ERROR] Failed to create Runtime from manifest: "
                   << error.what() << std::endl;
@@ -54,6 +64,8 @@ int run_manifest_runtime_app(
     if (config.viewer_enabled) {
         print_viewer_help();
         try {
+            // The viewer draws the Runner's copy of the world under its own lock:
+            // it never waits for a step, which may wait for this thread to render.
             run_mujoco_viewer(
                 runtime_runner->model(),
                 runtime_runner->view_data(),

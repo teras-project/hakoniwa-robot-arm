@@ -4,6 +4,8 @@
 
 Ubuntu 22.04／Humble のホストでは [ROS 2 用インストーラ](../installation/ros2.md#ubuntu-2204humble)を使えます。Python 3.10 対応の RPC を選び、CPython 3.12 以上の Foundation と ROS 用 venv を分けて構築します。
 
+このページの設定は Nova5 専用アプリ `robot-arm-dobot-asset` のものです。共通アプリに独自のサービスを追加する `--rpc-service-config` との違いは[使い分けの表](rpc-services.md#dobot-仮想サービスの設定との使い分け)を参照してください。
+
 ## 1. ROS 端末：公式ソース、メッセージ、RPC、PDU 型
 
 Dobot 公式ソースは**変更せず**に取得します。既存 checkout がある場合は clone / checkout 行を省略し、手元の対応版であることを確認します。箱庭で公式 `dobot_demo/demo.py` を動かすため、メッセージとデモの2パッケージだけをビルドします。実機 driver は Ubuntu host-ros2 の[実機追加手順](../advanced/real-robot.md)でビルドします。先に ROS の profile または `/opt/ros/$ROS_DISTRO/setup.bash` を source してください。
