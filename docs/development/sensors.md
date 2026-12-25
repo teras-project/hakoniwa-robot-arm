@@ -26,6 +26,31 @@ cmake --build hakoniwa-sensor-adapter-airsim/build -j
 | --- | --- |
 | `HAKO_ROBOT_ARM_SENSOR_IMPLEMENTATIONS` | 組み込む実装の名前をセミコロンで並べる。既定は `reference`（例：`hakoniwa;reference`） |
 | `HAKO_ROBOT_ARM_SENSOR_LIBRARIES` | `reference` 以外の実装のライブラリ（`airsim` なら `hakoniwa-sensor-adapter-airsim/build/libhakoniwa_sensor_adapter_airsim.a`）。`reference` だけなら要らない |
+| `HAKO_ROBOT_ARM_SENSOR_HOST_MODELS` | 任意。`HAKO_ROBOT_ARM_SENSOR_IMPLEMENTATIONS` に並べた実装のうち、センサ以外のモデル（力覚に加わる振動など）も提供するものの名前。`reference` にはないので、`reference` だけなら設定しない |
+| `HAKO_ROBOT_ARM_SENSOR_ADAPTER_ROOT` | 任意。hakoniwa-sensor-adapter を同じ階層以外に置いたときの場所 |
+
+追加のライブラリなしで（OSS だけで）使える範囲と、ライブラリが要る機能は次のとおりです。
+
+| 機能 | OSS だけ（`reference`） | 追加のライブラリ |
+| --- | --- | --- |
+| LiDAR・力覚・関節のエンコーダの真の値 | 使える | 不要 |
+| IMU・地磁気・気圧・GPS | 使えない | `airsim`、`gazebo`（どちらも OSS を自分でビルド）または `hakoniwa` |
+| 誤差やノイズを含むセンサ、カメラなど残りの種類 | 使えない | 実装ごとに異なる（上の「実装」の表を参照） |
+| 力覚に加わる振動（`HAKO_ROBOT_ARM_SENSOR_HOST_MODELS`） | 使えない | `hakoniwa` |
+
+OSS だけで SO-101 のセンサを使う場合、環境変数は設定しません。[ホストの準備](host-setup.md)の手順3と [SO-101 のモデル生成](../examples/so101-grasp.md#1-so-101のモデルを生成する)の後、`hakoniwa-robot-arm` のルートで実行します。
+
+```bash
+git clone https://github.com/hakoniwalab/hakoniwa-sensor-adapter.git ../hakoniwa-sensor-adapter
+python tools/recipe/so101.py configure --sensors --headless --realtime-sync-cycle-msec 20
+python tools/recipe/so101.py build --sensors
+python tools/recipe/so101.py doctor
+python tools/recipe/so101.py start
+python tools/recipe/so101.py status
+python tools/recipe/so101.py stop
+```
+
+画面を出さない場合も、`--headless` は `configure` だけに付けます。センサ入りのビルドは画像の描画に GLFW を使うため、`build --sensors --headless` は macOS ではリンクに失敗します。
 
 - 設定で選んだ実装がリンクされていないと、起動時に理由を示して止まります。
 - 定義ファイルの書き方は実装ごとに違います（`airsim` は Project AirSim のセンサの JSON、`gazebo` は SDFormat を JSON に写したもの）。
