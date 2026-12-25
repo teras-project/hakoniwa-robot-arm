@@ -123,9 +123,10 @@ def test_privileged_summary_only_uses_default_branch():
     directory = Path(__file__).resolve().parents[2] / ".github/workflows"
     workflow = yaml.load((directory / "pr-test-summary.yml").read_text(), Loader=yaml.BaseLoader)
     parent = yaml.load((directory / "pull-request.yml").read_text(), Loader=yaml.BaseLoader)
-    assert workflow["on"] == {"workflow_run": {"workflows": [parent["name"]], "types": ["completed"]}}
+    assert workflow["on"] == {"workflow_run": {"workflows": [parent["name"], "Weekly tests"], "types": ["completed"]}}
     job = workflow["jobs"]["summary"]
-    assert "if" not in job
+    assert job["if"] == "github.event.workflow_run.event == 'pull_request'"
+    assert "issues" not in job["permissions"]
     checkout, report = job["steps"]
     assert checkout["with"]["ref"] == "${{ github.sha }}"
     assert checkout["with"]["persist-credentials"] == "false"

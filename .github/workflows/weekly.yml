@@ -20,27 +20,3 @@ jobs:
     uses: ./.github/workflows/ros2.yml
   docker:
     uses: ./.github/workflows/docker-only.yml
-
-  report:
-    needs: [standalone, windows, ros2, docker]
-    if: >-
-      failure() && !cancelled() && github.event_name == 'schedule' &&
-      github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    concurrency: weekly-report
-    permissions:
-      actions: read
-      contents: read
-      issues: write
-    steps:
-      # Read only the default branch reporter and API metadata. Never run artifacts.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-          sparse-checkout: tools/ci
-      - name: Open or update the weekly issue
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 -I tools/ci/report_weekly.py
