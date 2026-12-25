@@ -4,26 +4,51 @@ Nova5 (`nova5`)、FR5 (`fr5`)、SO-101 (`so101`) から1機種を選び、ROS 2 
 
 ## DualSense で手動操作する
 
-Apple Silicon Mac と Ubuntu 24.04 native で Nova5、FR5、SO-101 に使えます。標準の作業先は `../work-gamepad/<robot>` です。自動デモは従来の `../work-standalone/<robot>` に残ります。作業先を明示して同じ場所を使う場合は、モードを切り替えるたびに停止してから install を実行します。
+[手順1でホストを準備](#1-ホストを準備する)してから、リポジトリのルートで実行します。対象は Apple Silicon Mac と Ubuntu 24.04 native の Nova5・FR5・SO-101 です。WSL、Windows、Docker、ROS 2、共有構成、Excavator ではインストーラの `--gamepad` は使えません。
+
+### コントローラーなしで動作を試験する
 
 ```bash
-robot=nova5
+robot=nova5  # fr5 または so101 も指定可能
 ./install.sh --robot "$robot" --gamepad --headless --non-interactive
 ./test.sh --robot "$robot" --gamepad --smoke
-# Viewer を使う場合
+```
+
+CI と同じ疑似入力を Joy に変換し、第1関節が両方向に動くことを JointState で確認します。`[OK] DualSense Joy moved ... in both directions` が表示され、終了コードが 0 なら成功です。残りの関節の割り当ては[単体テスト](../../tools/tests/test_arm_gamepad.py)で確認します。
+
+### Viewer で操作する
+
+画面のある端末で次を実行します。上の試験の後も、Viewer 用に `--headless` を外して構築し直します。
+
+```bash
+robot=nova5  # fr5 または so101
 ./install.sh --robot "$robot" --gamepad
+```
+
+DualSense を USB または Bluetooth で接続してから起動します。認識されない場合は他のパッドを外し、最初の機器として接続し直してください。
+
+```bash
 ./run.sh --robot "$robot" --gamepad start
 ./run.sh --robot "$robot" --gamepad status
+```
+
+[機種別のボタン割り当て](../examples/gamepad.md#操作方法)を参照し、L1 を押しながらスティックを動かします。操作を終えたら停止します。
+
+```bash
 ./run.sh --robot "$robot" --gamepad stop
-# 自動デモに戻す
+```
+
+### 自動デモに戻す
+
+ゲームパッドの既定の作業先は `../work-gamepad/<robot>` です。自動デモの `../work-standalone/<robot>` はそのまま残ります。自動デモを Viewer 付きで構築済みなら次の install は省略できます。
+
+```bash
 ./install.sh --robot "$robot"
 ./run.sh --robot "$robot" start
 ./run.sh --robot "$robot" stop
 ```
 
-インストールと試験は実機不要です。起動前に DualSense を USB または Bluetooth で接続してください。認識されないときは他のパッドを外し、最初の機器として接続し直します。L1 を押して右スティックで第1・第2関節を操作します。R1 併用で第3・第4関節、△ 併用で左スティックが第5・第6関節（SO-101 は手首とグリッパー）を操作します。L1 を離すと目標の更新が止まります。終了は stop を実行します。
-
-CI は両 OS で疑似入力を Joy に変換し、最初の関節の正逆方向への変化を JointState で確認します。他の関節と操作の切り替えは単体テストで確認します。実際の USB・Bluetooth 接続と Viewer 操作は未検証です。WSL、Windows、Docker、ROS 2、Excavator は対象外です。
+`--work-dir` で同じ場所を使う場合は、モードを切り替えるたびに停止してから新しい設定で構築します。すべてのコマンドに同じ `--work-dir` を付けてください。
 
 ## 1. ホストを準備する
 
@@ -87,7 +112,7 @@ robot=nova5
 
 - `--check` はホストのツールとヘッダを確認して終了します。通信や環境の構築は行いません。
 - `--robot` の既定は `nova5` です。機種ごとの [Recipe とモデル](../reference/robots.md) を使います。
-- `--headless` は Launcher と CMake の両方で Viewer を無効にします。Viewer が必要なら省略し、[run.sh の操作手順](../operation/standalone.md)で表示を確認してください。CI では Viewer、ゲームパッド、実機は確認しません。macOS で ROS 2 コンテナを併用する場合は [host+docker](../advanced/host-docker/macos-linux.md#準備) を参照してください。
+- `--headless` は Launcher と CMake の両方で Viewer を無効にします。Viewer が必要なら省略し、[run.sh の操作手順](../operation/standalone.md)で表示を確認してください。CI のゲームパッド試験では疑似入力を使います。Viewer、物理コントローラー、実機の操作は CI の対象外です。macOS で ROS 2 コンテナを併用する場合は [host+docker](../advanced/host-docker/macos-linux.md#準備) を参照してください。
 - `--non-interactive` は標準入力を閉じ、Git と pip の入力待ちを無効にします。構築には GitHub と Python パッケージへのアクセスが必要です。
 
 インストーラは固定した依存リポジトリを準備し、Business Pack の Workspace で Runtime Recipe の準備、Foundation の検査、Model Forge、Launcher 生成、ビルド、機種別の `doctor` を実行します。最後に依存バージョンを照合し、`[OK] Installed` と生成先が表示されれば構築完了です。`install.sh` はここまでで終了します。
