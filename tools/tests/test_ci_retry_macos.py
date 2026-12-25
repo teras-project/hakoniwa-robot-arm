@@ -31,6 +31,8 @@ def data(monkeypatch):
     job["name"] = "Mac"
     state = dict(run=run, jobs=[job], prior=[job], notices=notices, head=head, latest=[run.copy()], requests=[])
 
+    state["pulls"] = [dict(number=5, base=dict(ref="main"), head=head)]
+
     def get(args, text):
         assert args[:2] == ["gh", "api"] and text
         path = args[2] if args[2] != "--paginate" else args[3]
@@ -39,8 +41,8 @@ def data(monkeypatch):
         elif path.startswith(f"{ROOT}/check-runs/"):
             items = notices
         elif path.startswith(f"{ROOT}/pulls?"):
-            assert parse_qs(urlparse(path).query) == dict(state=["open"], base=["main"], head=["fork:ci/a+b"])
-            items = [dict(head=head)]
+            assert parse_qs(urlparse(path).query) == dict(state=["open"], head=["fork:ci/a+b"])
+            items = state["pulls"]
         elif path == f"{RUN}/attempts/1/jobs?per_page=100":
             items = state["prior"]
         else:
@@ -111,6 +113,21 @@ def test_newer_run_or_attempt(data, change):
 def test_other_forks_and_branches_can_share_a_sha(data):
     data["latest"][:0] = [dict(data["run"], id=124, head_branch="other"),
                           dict(data["run"], id=125, head_repository=dict(id=13))]
+    retry.inspect_run(ROOT, data["run"])
+    assert len(data["requests"]) == 1
+
+
+def test_same_source_on_other_base_requires_an_exact_pr(data):
+    main = dict(number=5, base=dict(ref="main"))
+    other = dict(number=8, base=dict(ref="release"))
+    data["pulls"].append(dict(other, head=data["head"]))
+    data["latest"][0]["pull_requests"] = [main]
+    data["latest"].insert(0, dict(data["run"], id=126, pull_requests=[other]))
+    for links in ([], [other], [dict(main, number=9)], [main, other]):
+        data["run"]["pull_requests"] = links
+        retry.inspect_run(ROOT, data["run"])
+        assert not data["requests"]
+    data["run"]["pull_requests"] = [main]
     retry.inspect_run(ROOT, data["run"])
     assert len(data["requests"]) == 1
 

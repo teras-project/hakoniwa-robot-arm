@@ -32,26 +32,41 @@ def missed_mac(root, job):
     return {("failure", NO_RUNNER), ("notice", CAPACITY)} <= messages
 
 
-def current_pr(root, run):
-    # Fork workflow_run events can have an empty pull_requests array.
+def latest_pr_run(root, run, path):
+    # Fork runs often lack pull_requests. Look across all bases so a
+    # second PR from the exact same source cannot masquerade as main.
     repo = run["head_repository"]
     if not repo:
-        return False
-    params = urlencode({"state": "open", "base": "main", "head": f'{repo["owner"]["login"]}:{run["head_branch"]}'})
-    pulls = pages(f"{root}/pulls?{params}")
-    if not any(
-        p["head"]["sha"] == run["head_sha"] and p["head"]["ref"] == run["head_branch"]
-        and (p["head"]["repo"] or {}).get("id") == repo["id"]
-        for p in pulls
-    ):
-        return False
-    # A label can start a newer run for the very same commit. Check the
-    # attempt as well, in case a maintainer already clicked Re-run.
+        return None
+    query = urlencode({"state": "open", "head": f'{repo["owner"]["login"]}:{run["head_branch"]}'})
+    pulls = [
+        p for p in pages(f"{root}/pulls?{query}")
+        if (p["head"]["repo"] or {}).get("id") == repo["id"]
+        and p["head"]["ref"] == run["head_branch"] and p["head"]["sha"] == run["head_sha"]
+    ]
+    main = [p["number"] for p in pulls if p["base"]["ref"] == "main"]
+    if len(main) != 1:
+        return None
+
+    def matches(candidate):
+        if (candidate["head_branch"] != run["head_branch"]
+                or (candidate["head_repository"] or {}).get("id") != repo["id"]):
+            return False
+        links = candidate.get("pull_requests") or []
+        if not links:
+            return len(pulls) == 1
+        return (len(links) == 1 and links[0]["number"] == main[0]
+                and links[0]["base"]["ref"] == "main")
+
+    if not matches(run):
+        return None
     query = urlencode({"event": "pull_request", "head_sha": run["head_sha"], "per_page": 100})
-    url = f"{root}/actions/workflows/pull-request.yml/runs?{query}"
-    runs = pages(url, "workflow_runs")
-    latest = next((r for r in runs if r["head_branch"] == run["head_branch"]
-                   and (r["head_repository"] or {}).get("id") == repo["id"]), None)
+    runs = pages(f"{path}?{query}", "workflow_runs")
+    return next((candidate for candidate in runs if matches(candidate)), None)
+
+
+def current_pr(root, run):
+    latest = latest_pr_run(root, run, f"{root}/actions/workflows/pull-request.yml/runs")
     return bool(latest) and all(latest[key] == run[key] for key in (
         "id", "run_attempt", "status", "conclusion", "head_sha", "head_branch",
     ))
