@@ -65,7 +65,7 @@ runtime_dependencies:
     requirements: recipes/excavator/bucket-proxy-requirements.txt
     packages:
       - {name: PyYAML, version: 6.0.3, purpose: Parse the human-authored bucket collision calibration YAML.}
-      - {name: mujoco, version: 3.10.0, purpose: Load and display the generated calibration MJCF.}
+      - {name: mujoco-core, version: 4.2.0, purpose: Load and display the generated calibration MJCF.}
       - {name: numpy, version: 2.5.1, purpose: Support STL section visualization.}
       - {name: trimesh, version: 4.12.2, purpose: Render reference-only STL sections without semantic inference.}
 

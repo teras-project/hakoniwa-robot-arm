@@ -26,7 +26,7 @@
 
 | Component | 主な役割 | 確認したライセンス | versionの管理元 |
 | --- | --- | --- | --- |
-| [MuJoCo](https://github.com/google-deepmind/mujoco) | 物理シミュレーション | Apache License 2.0 | `hakoniwa-mujoco-robots/MUJOCO_VERSION.txt`。Nova5 Forge Python packageは`3.16.0`、MathScavator9000 bucket proxy環境は`3.10.0` |
+| [MuJoCo](https://github.com/google-deepmind/mujoco) | 物理シミュレーション | Apache License 2.0 | `hakoniwa-mujoco-robots/MUJOCO_VERSION.txt`。Nova5 ForgeとMathScavator9000 bucket proxy環境のPython package（`mujoco-core`）も同じ`4.2.0` |
 | [PyYAML](https://github.com/yaml/pyyaml) | Forge設定のYAML読込み | MIT | 各`recipes/<robot>/model-forge-requirements.txt` |
 | [NumPy](https://github.com/numpy/numpy) | MathScavator9000 bucket proxy解析 | BSD-3-Clause | `recipes/excavator/bucket-proxy-requirements.txt` |
 | [trimesh](https://github.com/mikedh/trimesh) | FR5のDAE mesh変換、MathScavator9000 bucket断面解析 | MIT | `recipes/fr5/model-forge-requirements.txt`、`recipes/excavator/bucket-proxy-requirements.txt` |

@@ -740,11 +740,12 @@ class Installer:
             # The separate calibration venv does not supply the runtime library.
             return mujoco
         requirements = (self.forge.parent / "model-forge-requirements.txt").read_text()
-        if re.search(r"^mujoco==", requirements, re.MULTILINE):
+        package = re.search(r"^(mujoco(?:-core)?)==", requirements, re.MULTILINE)
+        if package:
             installed = self.run(
                 self.python,
                 "-c",
-                "from importlib.metadata import version; print(version('mujoco'))",
+                f"from importlib.metadata import version; print(version('{package.group(1)}'))",
                 capture=True,
             ).strip()
             if installed != mujoco:

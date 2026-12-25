@@ -165,7 +165,7 @@ def _check_forge_python_dependencies(
             + _configure_hint(composer_root_path, recipe_file)
         )
 
-    installed_mujoco = _installed_python_package_version(python, "mujoco")
+    installed_mujoco = _installed_python_package_version(python, "mujoco-core")
     if installed_mujoco != expected_mujoco_version:
         raise HakoniwaComposerError(
             "Composer Python MuJoCo version does not match "

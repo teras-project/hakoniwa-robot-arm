@@ -18,7 +18,7 @@ updates:
       day: tuesday
     ignore:
       # The simulation PR synchronizes these with MUJOCO_VERSION.txt.
-      - dependency-name: mujoco
+      - dependency-name: mujoco-core
     groups:
       forge:
         patterns: ["*"]

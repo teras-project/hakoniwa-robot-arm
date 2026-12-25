@@ -103,7 +103,7 @@ class ExcavatorBucketCollisionTest(unittest.TestCase):
             requirements,
             [
                 "PyYAML==6.0.3",
-                "mujoco==3.10.0",
+                "mujoco-core[rendering]==4.2.0",
                 "numpy==2.5.1",
                 "trimesh==4.12.2",
             ],
