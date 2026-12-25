@@ -1,4 +1,6 @@
-# Windows で Excavator を動かす
+# Windows で Excavator を手動構築する
+
+Windows native の `install.ps1` は Excavator に対応していません。以下では PowerShell で Recipe を直接実行します。
 
 [準備](#準備) → [ビルド](#ビルド) → [起動と停止](#起動と停止)
 

@@ -4,16 +4,12 @@ MathWorksの公開MathScavator9000モデルから、移動可能な6輪差動走
 
 ## 確認状況
 
-macOS Host、WSL2 Ubuntu 24.04、Windows 11 nativeで、mobile excavatorのheadless実行（6輪差動Twist走行・停止、数値安定性）を確認済み。macOS Hostでは続く4関節JointTrajectoryとJointState出力も確認済み。移動モデルのViewer表示は未確認。掘削worksite（bucket proxy、terrain hfield、soil）は実験的で、bucket collision calibrationの`accepted`が必要。Ubuntu native／Docker／ROS 2経路は未確認。
+[箱庭単体の CI](../../.github/workflows/standalone.yml) は Ubuntu 24.04・macOS（Apple Silicon）で、6輪の走行と停止、4関節の動作、数値安定性、終了を画面なしで試験します。手動構築では macOS、WSL2 Ubuntu 24.04、Windows 11 native で走行と停止、macOS で4関節の動作も確認済みです。移動モデルの Viewer 表示は未確認です。ROS 2 と Docker-only のインストーラは Excavator に対応していません。
 
 ## 実行手順
 
-fresh checkoutからのFoundation、Runtime Recipe、Model Forge、headless build、smoke、停止は公開手順を正本とします。
-
-- [macOS／Ubuntu 24.04 native／WSL2 Ubuntu 24.04](../../docs/advanced/excavator/standalone.md#準備)
-- [Windows native PowerShell](../../docs/advanced/excavator/windows.md#準備)
-
-WSL2 Ubuntu 24.04、Windows 11 native：headlessで確認済み。Viewer実行：未確認。
+- [Ubuntu・macOS の自動構築と動作試験](../../docs/installation/standalone.md#mathscavator9000-の移動モデル)は `install.sh`、`test.sh`、`run.sh` に `--robot excavator` を指定します。
+- Recipe を直接実行する場合は [macOS・Ubuntu・WSL2](../../docs/advanced/excavator/standalone.md#準備) または [Windows native PowerShell](../../docs/advanced/excavator/windows.md#準備) の手動手順を使います。
 
 ## Recipe固有ファイルとデモ
 
@@ -21,7 +17,7 @@ WSL2 Ubuntu 24.04、Windows 11 native：headlessで確認済み。Viewer実行�
 
 ## 実験的な掘削worksite
 
-掘削worksiteは、[`bucket-collision.yaml`](bucket-collision.yaml)の`calibration.status`が`accepted`の場合だけ生成できます。bucket proxy、terrain hfield、簡易剛体soilをmaterializeします。
+[手動構築の準備](../../docs/advanced/excavator/standalone.md#準備)で Model Forge まで完了し、`host-hako` 端末で実行します。Forge は移動モデルと掘削モデルの両方を生成します。`configure --digging-worksite` でバケットの衝突形状、地形、土の粒子を再生成し、Launcher が使うモデルを `excavator.soil.xml` に切り替えます。
 
 ```bash
 python tools/recipe/excavator.py bucket-proxy
@@ -30,7 +26,9 @@ python tools/recipe/excavator.py build --headless
 python tools/recipe/excavator.py doctor
 ```
 
-設定値と生成物は[`config/environment/README.md`](config/environment/README.md)を参照してください。soilは土質力学モデルではなく、掘削操作の実験用PoCです。
+バケットの衝突形状を変更した場合は、`bucket-proxy --viewer` で実物のメッシュと照合してから校正結果を [`bucket-collision.yaml`](bucket-collision.yaml) に記録します。`calibration.status` が `accepted` の場合に限り、`python tools/recipe/excavator.py validate-bucket` で球1個を使った衝突試験を実行できます。
+
+[地形・粒子の設定と PS5 コントローラーでの操作](config/environment/README.md)も参照してください。土は掘削操作を試すための簡易剛体モデルです。
 
 ## ライセンス
 
