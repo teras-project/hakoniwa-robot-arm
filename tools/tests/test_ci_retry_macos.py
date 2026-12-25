@@ -33,6 +33,7 @@ def data(monkeypatch):
     job["name"] = "Mac"
     state = dict(run=run, jobs=[job], prior=[job], notices=notices, head=head, latest=[run.copy()], requests=[])
 
+    state["active"] = []
     state["pulls"] = [dict(number=5, base=dict(ref="main"), head=head)]
 
     def get(args, text):
@@ -45,6 +46,9 @@ def data(monkeypatch):
         elif path.startswith(f"{ROOT}/pulls?"):
             assert parse_qs(urlparse(path).query) == dict(state=["open"], head=["fork:ci/a+b"])
             items = state["pulls"]
+        elif path.startswith(f"{ROOT}/actions/workflows/pull-request.yml/runs?event=pull_request&status="):
+            status = parse_qs(urlparse(path).query)["status"][0]
+            items = [r for r in state["active"] if r["status"] == status]
         elif path == f"{RUN}/attempts/1/jobs?per_page=100":
             items = state["prior"]
         else:
@@ -140,6 +144,17 @@ def test_same_source_on_other_base_requires_an_exact_pr(data):
         retry.inspect_run(ROOT, data["run"])
         assert not data["requests"]
     data["run"]["pull_requests"] = [main]
+    retry.inspect_run(ROOT, data["run"])
+    assert len(data["requests"]) == 1
+
+
+def test_active_old_pr_attempt_blocks_retry_even_on_another_sha(data):
+    older = dict(data["run"], id=11, head_sha="older", run_attempt=2, status="in_progress")
+    for links in ([], [dict(number=5)]):
+        data["active"] = [dict(older, pull_requests=links)]
+        retry.inspect_run(ROOT, data["run"])
+        assert not data["requests"]
+    data["active"] = [dict(older, pull_requests=[dict(number=6)]), dict(older, head_branch="other")]
     retry.inspect_run(ROOT, data["run"])
     assert len(data["requests"]) == 1
 
