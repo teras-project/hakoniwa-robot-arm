@@ -14,15 +14,17 @@ from ci import retry_macos as retry
 
 ROOT = "repos/org/arm"
 RUN = f"{ROOT}/actions/runs/123"
+CHECK = f"https://example.org/api/v3/{ROOT}/check-runs/987"
 
 
 @pytest.fixture
 def data(monkeypatch):
+    monkeypatch.setenv("GITHUB_API_URL", "https://example.org/api/v3")
     run = dict(id=123, run_number=76, run_attempt=1, event="pull_request", path=retry.WORKFLOW,
                status="completed", conclusion="failure", head_sha="abc", html_url="https://github.com/org/arm/actions/runs/123",
                head_branch="ci/a+b", head_repository=dict(id=12, owner=dict(login="fork")), pull_requests=[])
     job = dict(id=84, status="completed", conclusion="cancelled", labels=["macos-15"],
-               steps=[], runner_id=0, runner_name="")
+               steps=[], runner_id=0, runner_name="", check_run_url=CHECK)
     notices = [
         dict(path=".github", annotation_level="failure", message=retry.NO_RUNNER),
         dict(path=".github", annotation_level="notice", message=retry.CAPACITY),
@@ -38,7 +40,7 @@ def data(monkeypatch):
         path = args[2] if args[2] != "--paginate" else args[3]
         if path == f"{RUN}/attempts/{run['run_attempt']}/jobs?per_page=100":
             items = state["jobs"]
-        elif path.startswith(f"{ROOT}/check-runs/"):
+        elif path == f"{CHECK}/annotations?per_page=100":
             items = notices
         elif path.startswith(f"{ROOT}/pulls?"):
             assert parse_qs(urlparse(path).query) == dict(state=["open"], head=["fork:ci/a+b"])
@@ -92,6 +94,16 @@ def test_no_retry_for_mixed_failure(data, change):
 @pytest.mark.parametrize("index", [0, 1])
 def test_both_annotations_required(data, index):
     data["notices"].pop(index)
+    retry.inspect_run(ROOT, data["run"])
+    assert not data["requests"]
+
+
+@pytest.mark.parametrize("url", [
+    None, "", CHECK.replace("example.org", "other.org"), CHECK.replace("org/arm", "org/other"),
+    CHECK + "/extra", CHECK + "?query", CHECK.rstrip("987"), CHECK + "abc",
+])
+def test_invalid_check_url_fails_closed(data, url):
+    data["jobs"][0]["check_run_url"] = url
     retry.inspect_run(ROOT, data["run"])
     assert not data["requests"]
 
