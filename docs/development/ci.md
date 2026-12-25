@@ -1,6 +1,15 @@
 # GitHub Actions の検証範囲と失敗時の対応
 
-対象は Nova5・FR5・SO-101 のシミュレーションです。GitHub Actions では Viewer や実機を操作しません。
+GitHub Actions で実行する結合試験は構成ごとに対象機種が異なります。[利用できる構成](../reference/robots.md)のうち、以下の範囲を画面なしで試験します。Viewer とロボット実機は操作しません。
+
+| ワークフロー | 実行環境 | 結合試験の対象 |
+| --- | --- | --- |
+| [Standalone arms](../../.github/workflows/standalone.yml) | Ubuntu 24.04・macOS 15（Apple Silicon） | Nova5・FR5・SO-101・Excavator（移動モデル） |
+| [Windows standalone arms](../../.github/workflows/windows.yml) | Windows native | Nova5・FR5・SO-101 |
+| [ROS 2 host arms](../../.github/workflows/ros2.yml) | Ubuntu 22.04／Humble・Ubuntu 24.04／Jazzy | Nova5・FR5・SO-101 |
+| [Docker Jazzy arms](../../.github/workflows/docker-only.yml) | Ubuntu の Docker Engine で Docker-only と Host + Docker | Nova5・FR5・SO-101 |
+
+単体構成での DualSense 入力再生と自動デモへの復帰は Nova5・FR5・SO-101 が対象です。実際のパッド接続、[SO-101 のキューブ把持](../examples/so101-grasp.md)、[実験的な掘削](../advanced/excavator/README.md)は確認しません。iiwa 14 は[モデル変換ツールの軽量テスト](../../tools/tests/test_iiwa14_forge_tools.py)のみです。
 
 ## いつ何をテストするか
 
@@ -8,21 +17,18 @@
 | --- | --- |
 | PR | 軽量テストと変更に関係する構成・機種。実行サマリーの PR coverage に選択理由を表示 |
 | main への push | [Main smoke tests](../../.github/workflows/main-smoke.yml) で軽量テストと Nova5 の Ubuntu 24.04 standalone・ROS 2 Jazzy |
-| 毎週月曜 04:17 JST（予定） | main の最新コミットで全機種の全構成と軽量テスト |
-| 手動 | Weekly tests で全構成、または選んだワークフローの全機種 |
+| 毎週月曜 04:17 JST（予定） | main の最新コミットで上表の全組み合わせと軽量テスト |
+| 手動 | Weekly tests で上表の全組み合わせ、または選んだワークフローの対象機種 |
 
-[PR ワークフロー](../../.github/workflows/pull-request.yml)は PR 全体の差分を[選択処理](../../tools/ci/select_tests.py)に渡します。文書のみなら重いビルドを省略します。機種固有の Recipe はその機種を全環境で、Windows 用スクリプトは Windows の全機種で検証します。複数の変更は対象を合わせ、共通ファイルや未知のパス、差分の取得に失敗した場合は全構成を選びます。選択ジョブ自体が失敗した場合は PR のチェックに失敗します。
+[PR ワークフロー](../../.github/workflows/pull-request.yml)は PR 全体の差分を[選択処理](../../tools/ci/select_tests.py)に渡します。README や `docs/` の Markdown のみなら軽量テストを実行し、結合試験を省略します。例外として、ROS パッケージに含める `ros2_packages/hakoniwa_dobot/README.md` の削除時には関連ビルドも実行します。
 
-`run.sh` だけの変更は Nova5 を代表機種として standalone と ROS 2 で検証します。Excavator 固有の変更はその機種の standalone、Desktop の Python 実装は Docker 全機種と Windows の Nova5、CI の単体試験だけなら軽量テストを実行します。週次は全構成を検証します。
+- Nova5・FR5・SO-101 の Recipe 変更はその機種を上表の各構成で試験します。Excavator の Recipe やモデル定義の変更は単体構成だけです。
+- `run.sh` のみなら Nova5 の単体構成と ROS 2、`install.ps1` なら Windows の3機種を試験します。
+- `tools/desktop.py` は Docker の3機種と Windows の Nova5、`desktop.ps1` は Docker と Windows の Nova5 を選びます。
 
-PR に `full-ci` ラベルを付けると、文書のみの変更でも全構成を実行します。ラベル追加時に選択を再実行し、外した場合は次の push から通常の差分判定に戻ります。
+複数の変更は選択結果を合わせます。共通ファイルや未分類のパスがある場合、差分を取得できない場合は上表の全組み合わせを選びます。たとえば iiwa 14 の Recipe 変更でも、専用の結合試験は追加されません。選択ジョブ自体が失敗した場合は PR のチェックに失敗します。
 
-| ワークフロー | 環境 |
-| --- | --- |
-| [Standalone arms](../../.github/workflows/standalone.yml) | Ubuntu・macOS、軽量テスト |
-| [Windows standalone arms](../../.github/workflows/windows.yml) | Windows native |
-| [ROS 2 host arms](../../.github/workflows/ros2.yml) | Ubuntu 22.04／Humble と Ubuntu 24.04／Jazzy |
-| [Docker Jazzy arms](../../.github/workflows/docker-only.yml) | Linux Docker Engine の ROS 2 Jazzy |
+PR に `full-ci` ラベルを付けると、文書のみの変更でも上表の全組み合わせを実行します。ラベル追加時に選択を再実行し、外した場合は次の push から通常の差分判定に戻ります。
 
 ## PR テストの結果と macOS の再試行
 
@@ -66,7 +72,7 @@ sudo apt install -y git ruby cmake python3.12 python3-pytest python3-yaml python
 ./tools/tests/run_lightweight.sh
 ```
 
-対象は CI のテスト選択・週次報告、インストーラ、起動・停止コマンド、3機種の Recipe と関節設定、FR5 の正規化、SO-101 のモデル検査、動作と停止の判定、CMake 設定、ROS 2 と Dobot のオフラインテストです。対象ファイルは [実行スクリプト](../../tools/tests/run_lightweight.sh) に列挙し、スキップ時は理由を表示します。Foundation、取得済みモデル、ROS 2 の実行環境、実機は不要です。
+対象は CI のテスト選択・週次報告、インストーラ、起動・停止コマンド、Recipe と関節設定、FR5 の正規化、SO-101 のモデル検査、iiwa 14 のモデル変換、動作と停止の判定、CMake 設定、ROS 2 と Dobot のオフラインテストです。対象ファイルは [実行スクリプト](../../tools/tests/run_lightweight.sh) に列挙し、スキップ時は理由を表示します。Foundation、取得済みモデル、ROS 2 の実行環境、実機は不要です。
 
 ### 文書のリンクと索引を確認する
 
@@ -86,7 +92,7 @@ python3.12 -m pytest -q tools/tests/test_ci_docs.py
 
 ## 箱庭単体の GitHub Actions と失敗時の調査
 
-PR では軽量テストと影響先を選択し、`main` では Ubuntu の Nova5、週次実行では Ubuntu 24.04 および macOS 15（Apple Silicon、arm64）の全機種を検証します。OS と機種ごとに専用の runner を割り当て、空の作業領域から4並列でビルドします。失敗した場合も他の試験は続行します。各ジョブの `Record host tools and resolved revisions` に OS と CPU の情報を記録します。macOS では `sw_vers` と `sysctl` の出力でバージョンと CPU 名を確認できます。
+PR では軽量テストと影響先を選択し、`main` では Ubuntu の Nova5、週次実行では Ubuntu 24.04 および macOS 15（Apple Silicon、arm64）で単体構成に対応する4機種を検証します。OS と機種ごとに専用の runner を割り当て、空の作業領域から4並列でビルドします。失敗した場合も他の試験は続行します。各ジョブの `Record host tools and resolved revisions` に OS と CPU の情報を記録します。macOS では `sw_vers` と `sysctl` の出力でバージョンと CPU 名を確認できます。
 
 PR と `main` では C/C++ のコンパイル結果を OS、CPU アーキテクチャ、機種ごとに ccache で再利用します。兄弟リポジトリ、Foundation のインストール先、モデル、CMake のビルドディレクトリは毎回作り直します。GitHub Actions の `Restore compiler cache` で復元の成否を、`Report ccache statistics` の `Hits` と `Misses` で今回のコンパイル結果の再利用状況を確認できます。
 
