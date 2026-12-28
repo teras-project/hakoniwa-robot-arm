@@ -4,23 +4,23 @@
 
 | 対象 | 固定値や取得元の管理場所 |
 | --- | --- |
-| 3機種共通の Business Pack、Foundation 4部品、MuJoCo Robots、MBody Registry | [versions/standalone.json](../../versions/standalone.json) に SHA を集約。Foundation の取得元は固定した Business Pack の `catalog/foundation-components.json`、その他の Recipe 依存の取得元は各 Recipe を参照 |
-| Robot Runtime | [versions/standalone.json](../../versions/standalone.json) の `runtime` に上流 URL と SHA を集約。3機種の standalone と ROS 2（Dobot 仮想サービスを含む）で同じ版を使い、各 Recipe の URL も照合 |
+| 単体構成の4機種で使う Business Pack、Foundation 4部品、MuJoCo Robots、MBody Registry | [versions/standalone.json](../../versions/standalone.json) に SHA を集約。Foundation の取得元は固定した Business Pack の `catalog/foundation-components.json`、その他の Recipe 依存の取得元は各 Recipe を参照 |
+| Robot Runtime | [versions/standalone.json](../../versions/standalone.json) の `runtime` に上流 URL と SHA を集約。4機種の単体構成と Nova5・FR5・SO-101 の ROS 2 構成で同じ版を使い、各 Recipe の URL も照合 |
 | モデル | [sources/models](../../sources/models) の各機種の `source.yaml`。FR5 は取得時に `model-forge/fr5/source.json` を保存。取得定義の変更時や、記録のない旧環境に原本・調整済み URDF が残っている場合は[新しい生成先を使用](../../sources/models/fr5/README.md) |
 | MuJoCo | 固定した MuJoCo Robots の `MUJOCO_VERSION.txt`。実行ファイルのリンク先を Ubuntu では `readelf -d`、macOS では `otool -L` で検査し、Nova5 と FR5 では `recipes/<robot>/model-forge-requirements.txt` で導入した Python 版も照合 |
 
 `install.sh` が Recipe の実行前に固定した checkout を用意するため、手動操作と共用の Recipe や Business Pack の `plan` には `main` や `unpinned` が残ります。構築後は各 checkout と Foundation のインストール記録（`source_revision`）を検査します。OS パッケージや Python の推移的依存までは固定しません。[tools/dobot/versions.json](../../tools/dobot/versions.json) は ROS 2 の Dobot サービス用で、Nova5 のモデル取得には使いません。
 
-Foundation の4部品は Nova5・FR5・SO-101 の `*-joint-trajectory-control.yaml` の `foundation_requirements.<部品>.source.revision` にも同じ SHA を指定します。週次更新では JSON と3つの Recipe を一緒に更新します。手動で版を試す際も4ファイルを揃えてください。インストーラは取得前に不一致を検出し、Business Pack は導入記録と照合します。単独で Recipe を実行する場合は [#304](https://github.com/hakoniwalab/hakoniwa-business-pack/pull/304) を含む版を使用してください。手動の configure ではクリーンな兄弟 checkout が切り替わることがあるため、別の版も使用する場合は取得先を分けます。
+Foundation の4部品は Nova5・FR5・SO-101・Excavator の `*-joint-trajectory-control.yaml` の `foundation_requirements.<部品>.source.revision` にも同じ SHA を指定します。週次更新では JSON と4つの Recipe を一緒に更新します。手動で版を試す際も5ファイルを揃えてください。インストーラは取得前に不一致を検出し、Business Pack は導入記録と照合します。単独で Recipe を実行する場合は [#304](https://github.com/hakoniwalab/hakoniwa-business-pack/pull/304) を含む版を使用してください。手動の configure ではクリーンな兄弟 checkout が切り替わることがあるため、別の版も使用する場合は取得先を分けます。
 
 ### Foundation の取得先と更新候補の照合
 
-インストーラは兄弟の Foundation に別の版や作業中の変更があると、Business Pack はそのまま利用し、Foundation 一式だけを作業先の `sources/<機種>` に分けます。取得先を指定する場合は既存ディレクトリの絶対パスを `HAKONIWA_FOUNDATION_SOURCE_ROOT` に設定し、`--inherit-env` を使います。指定先の既存 checkout も固定版と一致する必要があります。
+[インストーラ](../../tools/standalone.py)はまず Business Pack の取得先を決め、その隣を Foundation の取得先の候補にします。Foundation の1部品でも版や作業状態が異なるか、分離先に既存の部品があれば、4部品をまとめて作業先の `sources/<機種>` に分けます。Foundation の相違だけで Business Pack の取得先は変わりません。取得先を指定する場合は既存ディレクトリの絶対パスを `HAKONIWA_FOUNDATION_SOURCE_ROOT` に設定し、`--inherit-env` を使います。指定先の既存 checkout も固定版と一致する必要があります。
 
 固定版の Business Pack で候補を照合するには、リポジトリ直下から次を実行します（Bash、Ruby、Python、Git が必要です）。`HAKONIWA_COMPOSER` には検証済みの Business Pack のパスを指定してください。
 
 ```bash
-for arm in nova5 fr5 so101; do
+for arm in nova5 fr5 so101 excavator; do
   python3 "${HAKONIWA_COMPOSER:?}/tools/recipe.py" outdated \
     --recipe "recipes/$arm/$arm-joint-trajectory-control.yaml" \
     --track foundation/hakoniwa-core-pro=main \
@@ -48,7 +48,7 @@ git ls-remote --exit-code https://github.com/hakoniwalab/hakoniwa-business-pack.
 1. 検証用 clone の `versions/standalone.json` で `hakoniwa-business-pack` の値を表示された40桁の SHA に置き換えます。ほかの依存を試す場合も、上表の管理場所で対象だけを変更します。MuJoCo を更新する場合は Forge の Python 版も揃えます。
 2. 変更を検証用ブランチにコミットし、同じコミットを各機種につき2つの空の親ディレクトリに clone します。既存の取得先や生成先を指す環境変数を外し、各 clone で[箱庭単体の手順2と3](../installation/standalone.md#2-構築して確認する)を実行します。スモークテストは同一ホストで1つずつ実行してください。
 3. 同じ機種の2つの `standalone-versions.json` を `diff -u` で比較し、差分がないことを確認します。さらに同じ生成先で再インストールして、記録が変わらないことを確認します。
-4. 3機種で `doctor`、動作、停止が成功した組み合わせを更新用 PR にします。更新前後の SHA と試験結果を記載し、失敗した場合は従来の固定値で再現するかを切り分けます。
+4. 更新対象の機種で `doctor`、動作、停止が成功した組み合わせを更新用 PR にします。更新前後の SHA と試験結果を記載し、失敗した場合は従来の固定値で再現するかを切り分けます。
 
 [#36 の更新前の比較基準と候補 SHA](upstream-36.md)
 
@@ -56,9 +56,9 @@ git ls-remote --exit-code https://github.com/hakoniwalab/hakoniwa-business-pack.
 
 ## 週次の更新 PR
 
-通常のインストールは引き続き固定 SHA を使います。対象は Nova5、FR5、SO-101 です。
+通常のインストールは引き続き固定 SHA を使います。更新処理ごとに対象が異なります。Foundation は上記の4機種、モデルの追跡と Dependabot の Python 更新は Nova5・FR5・SO-101 が対象です。iiwa 14 の Recipe は自動更新の対象外です。
 
-- [Dependabot](../../.github/dependabot.yml) が火曜に GitHub Actions と Forge の Python パッケージを別グループで調べます。手動確認は Insights → Dependency graph → Dependabot で対象の Check for updates を実行します。個別の保留は `ignore` に追加します。
+- [Dependabot](../../.github/dependabot.yml) が火曜に GitHub Actions と Forge の Python パッケージを別グループで調べます。`mujoco-core` は除外します。手動確認は Insights → Dependency graph → Dependabot で対象の Check for updates を実行します。個別の保留は `ignore` に追加します。
 - [Propose asset updates](../../.github/workflows/update-assets.yml) が火曜 03:23 UTC に箱庭やモデルを調べます。Actions → Propose asset updates → Run workflow で main を選びます。既定では概要の表示だけです。Only show candidates を外すと差分のあるグループごとに PR を作成または更新します。
 - 独自の JSON と YAML には Git SHA のほかに同期条件があります。Renovate の Custom Manager で SHA を抽出しても、候補コミットの MUJOCO_VERSION.txt を読んで別のパッケージの版を決める処理が必要なので、ここは[専用スクリプト](../../tools/ci/update_assets.py)で管理します。
 
@@ -66,7 +66,9 @@ git ls-remote --exit-code https://github.com/hakoniwalab/hakoniwa-business-pack.
 | --- | --- |
 | foundation、runtime、simulation | それぞれ Business Pack と Foundation、Robot Runtime、MuJoCo Robots と MBody Registry の main。simulation で Nova5 と FR5 の Python MuJoCo も同期 |
 | ros、dobot | PDU 関連は main、Dobot のメッセージとデモは jazzy |
-| model-機種名 | source.yaml の branch を追跡し LICENSE_INFO.yaml も更新。[FR5WM の保留理由](upstream-36.md)を参照 |
+| model-nova5、model-fr5、model-so101 | source.yaml の branch を追跡し LICENSE_INFO.yaml も更新。[FR5WM の保留理由](upstream-36.md)を参照 |
+
+Excavator の[掘削用パッケージ](../../recipes/excavator/bucket-proxy-requirements.txt)は `simulation` の同期対象外です。MuJoCo を更新する際は別途確認してください。
 
 ローカルではリポジトリ直下で GitHub CLI にログイン済みの状態から `python3 -I tools/ci/update_assets.py simulation` で比較できます。`--write /tmp/body.md` を付けると差分がある場合に作業ツリーを書き換え、PR 本文を出力します。上流のコードはこの工程では実行しません。
 
