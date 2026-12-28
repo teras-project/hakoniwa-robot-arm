@@ -1090,7 +1090,7 @@ def motion_probe(foundation, workspace) -> list[str]:
     manifest = args[1] if len(args) >= 2 and args[0] == "--manifest" else None
     allowed_manifests = [
         str(workspace.recipe_config / name)
-        for name in ("asset-manifest.json", "asset-manifest-environment.json")
+        for name in ("asset-manifest.json", "asset-manifest-environment.json", "asset-manifest-sensors.json")
     ]
     trajectory = str(arm_root() / "recipes" / ROBOT_ID / "demo-trajectory.json")
     if (

@@ -25,6 +25,7 @@ Nova5（`nova5`）、FR5（`fr5`）、SO-101（`so101`）は上記の全構成�
 | `--shared-root <path>` | 箱庭単体の3機種で[互換性のあるビルドを共有](standalone.md#単体構成の共通基盤を試すlinux--macos--windows)する。Excavator は対象外 |
 | `--rpc-service-config` | [SO-101 の非同期 RPC](../development/rpc-services.md)。install では `--rpc-manifest` と組にして指定。必要なら `--rpc-client` を追加。run の start にも同じサービス定義を指定 |
 | `--gamepad` | [DualSense 用の構成](standalone.md#dualsense-で手動操作する)。install・run・test に指定し、既定では `../work-gamepad/<robot>` を使う |
+| `--sensors` | SO-101 の箱庭単体で [OSS の力覚と LiDAR](../development/sensors.md)を有効化。install・run・test に指定 |
 | `--ros2 humble`・`--ros2 jazzy` | Ubuntu の ROS 2 連携用。省略時は箱庭単体を選択 |
 | `--check` | install 専用。前提ツールなどをオフラインで調べて終了。構築は行わない |
 | `--environment yes`・`--environment no` | install 専用。既定は `yes`。機種ごとの床や障害物とその衝突判定を有効にする。Excavator は指定にかかわらず `no` |

@@ -21,7 +21,7 @@
 
 - **DOBOT Nova5**（`--robot nova5`）— 6軸アーム。ROS 2 では仮想 Dobot サービスで操作
 - **FAIRINO FR5**（`--robot fr5`）— 6軸アーム。ROS 2 のトピックで関節軌道を指令
-- **SO-101 follower**（`--robot so101`）— アーム5軸とグリッパー。GIF の[把持デモ](docs/examples/so101-grasp.md)は別手順で準備し、[把持を検証](docs/examples/so101-grasp.md#把持の再生試験)
+- **SO-101 follower**（`--robot so101`）— アーム5軸とグリッパー。[`--sensors`](docs/development/sensors.md) で手首の力覚と LiDAR を利用可能。GIF の[把持デモ](docs/examples/so101-grasp.md)は別手順で準備し、[把持を検証](docs/examples/so101-grasp.md#把持の再生試験)
 - **KUKA LBR iiwa 14**（[手動構築](docs/advanced/iiwa14.md)）— 7軸アームと手首の力覚センサー。現時点では Recipe による手動構築のみ
 - **MathScavator9000 Excavator**（`--robot excavator`）— [箱庭単体のデモ](docs/installation/standalone.md#mathscavator9000-の移動モデル)で6輪の台車と4関節のアームが動作。[実験的な掘削](docs/advanced/excavator/README.md)は別手順
 

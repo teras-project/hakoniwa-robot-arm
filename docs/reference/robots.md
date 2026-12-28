@@ -23,6 +23,7 @@
 | 機能 | Nova5 | FR5 | SO-101 | Excavator | iiwa 14 |
 | --- | :---: | :---: | :---: | :---: | :---: |
 | [箱庭単体の自動デモ](../operation/standalone.md) | ✅ | ✅ | ✅ | [✅](../installation/standalone.md#mathscavator9000-の移動モデル) | [手動構築](../advanced/iiwa14.md#アームを動かす) |
+| [OSS センサー](../development/sensors.md) | — | — | 力覚・LiDAR | — | [力覚（手動構築）](../advanced/iiwa14.md#力覚センサーを使う) |
 | [ゲームパッド操作](../installation/standalone.md#dualsense-で手動操作する) | ✅ | ✅ | ✅ | [手動構築](../../recipes/excavator/config/environment/README.md#再生成と実行) | — |
 | [デジタルツイン動作](dobot-services.md) | ✅ | — | — | — | — |
 

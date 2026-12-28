@@ -22,6 +22,7 @@ INSTALL = ".\\install.ps1" if sys.platform == "win32" else "./install.sh"
 RUN = ".\\run.ps1" if sys.platform == "win32" else "./run.sh"
 TEST = ".\\test.ps1" if sys.platform == "win32" else "./test.sh"
 ROBOTS = ("nova5", "fr5", "so101")
+SENSOR_ADAPTER = "hakoniwa-sensor-adapter"
 COMPOSER = "hakoniwa-business-pack"
 RUNTIME = "hakoniwa-robot-runtime"
 
@@ -57,6 +58,7 @@ def arguments(argv=None):
             selection.add_argument("--all", action="store_true", help="install the three standard arms")
             selection.add_argument("--list", action="store_true", help="list local installations")
         command.add_argument("--gamepad", action="store_true", help="use the standalone DualSense launcher")
+        command.add_argument("--sensors", action="store_true", help="use standalone reference sensors")
         command.add_argument("--ros2", choices=ROS_HOSTS, help="use the host ROS 2 integration")
         command.add_argument("--shared-root", type=Path, help="shared standalone workspace")
         command.add_argument("--work-dir", type=Path, help="override this robot's work directory")
@@ -115,6 +117,13 @@ def arguments(argv=None):
             parser.error("--all/--list require separate managed directories without --clean")
         if args.list and any((args.check, args.doctor, args.dry_run, args.force, args.update)):
             parser.error("--list cannot be combined with another installation mode")
+    if args.sensors:
+        if (args.robot != "so101" or args.ros2 or args.gamepad or args.shared_root
+                or getattr(args, "rpc_service_config", None)
+                or platform.system() not in ("Linux", "Darwin")):
+            parser.error("--sensors requires standalone SO-101 on Ubuntu or macOS")
+        if args.action == "install" and args.environment == "no":
+            parser.error("--sensors requires --environment yes")
     if args.robot == "excavator":
         if platform.system() not in ("Linux", "Darwin") or args.ros2 or args.shared_root:
             parser.error("Excavator requires standalone Ubuntu or macOS without --shared-root")
@@ -413,6 +422,12 @@ class Installer:
         if self.ros:
             wanted.update({f"ros2/{name}": pin for name, pin in self.ros.revisions().items()})
         actual = {name: spec["revision"] for name, spec in installed["repositories"].items()}
+        # Adding/removing sensors changes the build inputs. Only a pin change
+        # on an already-installed adapter requires a new generation.
+        if self.args.sensors and SENSOR_ADAPTER in actual:
+            wanted[SENSOR_ADAPTER] = pins["sensors"]["revision"]
+        else:
+            actual.pop(SENSOR_ADAPTER, None)
         source = {"url": model["repo"], "revision": model["revision"]}
         changes = [name for name in sorted(actual.keys() | wanted.keys())
                    if actual.get(name) != wanted.get(name)]
@@ -480,6 +495,16 @@ class Installer:
                 self.mismatch(name, revision, actual)
         self.prepare_foundation(pins, composer)
         self.prepare_recipes({COMPOSER: pins[COMPOSER], **pins["recipe"]}, pins["runtime"])
+        if self.args.sensors:
+            pin = pins["sensors"]["revision"]
+            override = "HAKO_ROBOT_ARM_SENSOR_ADAPTER_ROOT"
+            path = self.select_root(SENSOR_ADAPTER, override, {SENSOR_ADAPTER: pin})
+            self.checkout(SENSOR_ADAPTER, path, pins["sensors"]["url"], pin)
+            # Only the manual Recipe can opt in to third-party sensor libraries.
+            self.env[override] = str(path)
+            self.env["HAKO_ROBOT_ARM_SENSOR_IMPLEMENTATIONS"] = "reference"
+            self.env["HAKO_ROBOT_ARM_SENSOR_LIBRARIES"] = ""
+            self.env["HAKO_ROBOT_ARM_SENSOR_HOST_MODELS"] = ""
         if self.ros:
             self.ros.prepare_sources()
         if self.report.is_file():
@@ -591,6 +616,8 @@ class Installer:
             raise RuntimeError(
                 f"Select a standalone HAKONIWA_WORK_DIR or specify --ros2 {installed['ros2']}."
             )
+        if self.args.action != "install" and installed.get("sensors", False) != self.args.sensors:
+            raise RuntimeError("Sensor mode mismatch. Match --sensors and --work-dir to the installation.")
         if installed.get("robot") != self.args.robot:
             self.mismatch("installed robot", self.args.robot, installed.get("robot"))
         if installed.get("ros2") != self.args.ros2:
@@ -609,10 +636,17 @@ class Installer:
                 raise RuntimeError("Unexpected RPC launcher. Reinstall with the intended --rpc-service-config.")
             return
         if not self.args.gamepad and not path.is_file():
+            if self.args.sensors:
+                raise RuntimeError("Missing sensor launcher. Reinstall with --sensors.")
             return
         assets = json.loads(path.read_text())["assets"]
         robot = self.args.robot
         names = [item["name"] for item in assets]
+        if self.args.sensors:
+            manifest = str(path.parent / "asset-manifest-sensors.json")
+            if not any(item["name"] == f"{robot}-plant" and item["args"][:2] == ["--manifest", manifest]
+                       for item in assets):
+                raise RuntimeError("Expected a sensor launcher. Reinstall with --sensors.")
         role = "gamepad-controller" if self.args.gamepad else "trajectory-sender"
         if sorted(names) != sorted([f"{robot}-plant", f"{robot}-{role}"]):
             raise RuntimeError("Unexpected launcher. Reinstall with the intended --gamepad setting.")
@@ -800,6 +834,8 @@ class Installer:
             "model_source": self.model,
             "repositories": repositories,
         }
+        if self.args.sensors:
+            result["sensors"] = True
         if self.args.gamepad:
             result["gamepad"] = True
         if self.args.rpc_service_config:
@@ -863,6 +899,8 @@ class Installer:
                             bootstrap=True)
             self.inside("Forge model", self.cli, "forge")
         mode = ["--headless"] if self.args.headless else []
+        if self.args.sensors:
+            mode.append("--sensors")
         if "configure" in plan.steps:
             self.inside(
                 "Configure launcher",

@@ -161,6 +161,18 @@ jobs:
           "${ctl[@]}" status | grep '"RUNNING"'
           "${ctl[@]}" stop
           "${ctl[@]}" status | grep '"TERMINATED"'
+      - name: Check headless reference sensors
+        if: matrix.robot == 'so101'
+        timeout-minutes: 15
+        run: |
+          test ! -d hakoniwa-sensor-adapter
+          args=(--work-dir "$HAKONIWA_WORK_DIR" --robot "$ROBOT" --sensors)
+          ./hakoniwa-robot-arm/install.sh "${args[@]}" --headless --non-interactive 2>&1 | tee "$LOG_DIR/sensor-install.log"
+          ./hakoniwa-robot-arm/test.sh "${args[@]}" --smoke 2>&1 | tee "$LOG_DIR/sensor-smoke.log"
+          ./hakoniwa-robot-arm/run.sh "${args[@]}" start
+          ./hakoniwa-robot-arm/run.sh "${args[@]}" status | grep '"RUNNING"'
+          ./hakoniwa-robot-arm/run.sh "${args[@]}" stop
+          ./hakoniwa-robot-arm/run.sh "${args[@]}" status | grep '"TERMINATED"'
       - name: Replay DualSense inputs and restore the automatic demo
         if: matrix.robot != 'excavator'
         timeout-minutes: 12

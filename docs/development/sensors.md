@@ -1,6 +1,24 @@
 # センサの実装を選ぶ準備
 
-センサ（関節のエンコーダ、力覚、IMU、LiDAR、カメラなど）を使うときだけ必要です。センサの設定の `implementation` で、センサごとに実装を選びます（書き方は [hakoniwa-robot-runtime の設定](https://github.com/hakoniwalab/hakoniwa-robot-runtime/blob/main/docs/configuration.md#34-センサopt-in)）。選んだ実装を、アームのビルドに組み込んでおきます。
+## SO-101 で OSS のセンサを試す
+
+Ubuntu 24.04 または macOS（Apple Silicon）で[ホストを準備](../installation/standalone.md#1-ホストを準備する)し、リポジトリのルートで実行します。
+
+```bash
+./install.sh --robot so101 --sensors --headless --non-interactive
+./test.sh --robot so101 --sensors --smoke
+./run.sh --robot so101 --sensors start
+./run.sh --robot so101 --sensors status
+./run.sh --robot so101 --sensors stop
+```
+
+`--sensors` を指定したときだけ、[固定版](../../versions/standalone.json)の Sensor Adapter を取得し、OSS の `reference` をビルドします。Sensor PRO や追加の実装ライブラリは使いません。画面なしでも GLFW と OpenGL の開発用ファイルは必要です。ROS 2、共有構成、ゲームパッド、`--environment no` とは併用できません。通常デモに戻すには停止後に `--sensors` を外して再インストールします。
+
+`test.sh` は関節の動作に続いて手首の力・トルクの6成分が有限であることと、LiDAR 点群が[設定](../../recipes/so101/config/sensors/lidar/overhead-lidar3d-true.json)どおり 360 × 32 ＝ 11,520 点あることを確認します。反射がない点の `inf` は許容します。両方の出力で異なる時刻の値が2回以上表示され、最後に `TERMINATED` になれば成功です。
+
+## 手動の Recipe で実装を選ぶ
+
+センサの設定の `implementation` で、センサごとに実装を選びます（書き方は [hakoniwa-robot-runtime の設定](https://github.com/hakoniwalab/hakoniwa-robot-runtime/blob/main/docs/configuration.md#34-センサopt-in)）。選んだ実装を、アームのビルドに組み込んでおきます。
 
 既定は `reference`（真の値だけを返す参照実装）です。ライブラリは要らず、[hakoniwa-sensor-adapter](https://github.com/hakoniwalab/hakoniwa-sensor-adapter) をアームのリポジトリと同じ階層に置くだけで、ソースから一緒にビルドされます。SO-101 の既定のセンサ（作業台の上の LiDAR、手首の力覚）は、これで動きます。
 
@@ -42,15 +60,16 @@ OSS だけで SO-101 のセンサを使う場合、環境変数は設定しま�
 
 ```bash
 git clone https://github.com/hakoniwalab/hakoniwa-sensor-adapter.git ../hakoniwa-sensor-adapter
+git -C ../hakoniwa-sensor-adapter checkout --detach be1940d6334b78531bcbdaa021fcde722c53d230
 python tools/recipe/so101.py configure --sensors --headless --realtime-sync-cycle-msec 20
-python tools/recipe/so101.py build --sensors
+python tools/recipe/so101.py build --sensors --headless
 python tools/recipe/so101.py doctor
 python tools/recipe/so101.py start
 python tools/recipe/so101.py status
 python tools/recipe/so101.py stop
 ```
 
-画面を出さない場合も、`--headless` は `configure` だけに付けます。センサ入りのビルドは画像の描画に GLFW を使うため、`build --sensors --headless` は macOS ではリンクに失敗します。
+Viewer を使う場合は `configure`、`build` の両方から `--headless` を外します。
 
 - 設定で選んだ実装がリンクされていないと、起動時に理由を示して止まります。
 - 定義ファイルの書き方は実装ごとに違います（`airsim` は Project AirSim のセンサの JSON、`gazebo` は SDFormat を JSON に写したもの）。

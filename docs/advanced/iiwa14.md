@@ -75,10 +75,11 @@ python tools/recipe/iiwa14.py smoke --verify-motion
 
 OSS の `reference` 実装を使います。真の値だけを返し、ノイズや誤差は含みません。センサ用の環境変数と追加のライブラリは不要です。
 
-アームを停止してから、[hakoniwa-sensor-adapter](https://github.com/hakoniwalab/hakoniwa-sensor-adapter) を同じ階層に取得し、`--sensors` を付けて構築し直します。画面を出さない場合は `configure` だけに `--headless` を付けます。`build --sensors --headless` は GLFW をリンクしないため、macOS では失敗します。
+アームを停止してから、[hakoniwa-sensor-adapter](https://github.com/hakoniwalab/hakoniwa-sensor-adapter) を同じ階層に取得し、`--sensors` を付けて構築し直します。画面を出さない場合は `configure` と `build` の両方に `--headless` を付けます。
 
 ```bash
 git clone https://github.com/hakoniwalab/hakoniwa-sensor-adapter.git ../hakoniwa-sensor-adapter
+git -C ../hakoniwa-sensor-adapter checkout --detach be1940d6334b78531bcbdaa021fcde722c53d230
 python tools/recipe/iiwa14.py configure --sensors --realtime-sync-cycle-msec 20
 python tools/recipe/iiwa14.py build --sensors
 python tools/recipe/iiwa14.py doctor
