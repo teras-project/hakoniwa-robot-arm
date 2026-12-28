@@ -77,7 +77,7 @@ def test_foundation_update_keeps_all_arm_recipes_in_sync(monkeypatch):
         repo: "test" for repo, *_ in assets.pins("foundation") if repo != f"hakoniwalab/{target}"
     })
     files, changes = assets.plan("foundation")
-    assert len(changes) == 1 and len(files) == 5
+    assert len(changes) == 1 and len(files) == 6
     expected = {**old, target: new}
     assert json.loads(files.pop(assets.STANDALONE))["foundation"] == expected
     for content in files.values():
@@ -135,7 +135,7 @@ def test_group_verification_precedes_writes(monkeypatch, tmp_path):
     heads[held] = "c" * 40
     monkeypatch.setattr(assets, "HOLDS", {held: "hold"})
     files, _ = assets.plan("foundation")
-    assert len(files) == 5
+    assert len(files) == 6
     digest = verify_foundation.verify("editor", files)
     body = tmp_path / "body.md"
     args = ["update_assets", "foundation", "--write", str(body), "--require-digest"]

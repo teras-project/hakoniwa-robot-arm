@@ -46,10 +46,11 @@ def check_cloud(cloud, points):
     return points
 
 
-def check_stream(manager, channel, decode, validate, count=2, timeout=5):
+def check_stream(manager, channel, decode, validate, count=2, timeout=5, settle=0):
     robot, name = channel
     samples = []
-    deadline = time.monotonic() + timeout
+    first_stamp = None
+    deadline = time.monotonic() + timeout + settle
     while time.monotonic() < deadline:
         if not manager.run_nowait():
             raise RuntimeError("cannot refresh shared-memory channels")
@@ -57,7 +58,9 @@ def check_stream(manager, channel, decode, validate, count=2, timeout=5):
         if raw is not None and any(raw):
             sample = decode(raw)
             stamp = sample_time(sample)
-            if stamp > 0 and (not samples or stamp > samples[-1][0]):
+            if first_stamp is None and stamp > 0:
+                first_stamp = stamp
+            if first_stamp is not None and stamp >= first_stamp + settle and (not samples or stamp > samples[-1][0]):
                 samples.append((stamp, validate(sample)))
                 if len(samples) == count:
                     print(f"[OK] {robot}/{name} (time, value): {samples}")
@@ -66,7 +69,17 @@ def check_stream(manager, channel, decode, validate, count=2, timeout=5):
     raise RuntimeError(f"{robot}/{name}: expected {count} advancing samples before timeout, got {samples}")
 
 
-def verify_sensors(manager, manifest, directory):
+def check_tool_weight(samples, mass):
+    expected = mass * 9.81
+    if not math.isfinite(expected) or expected <= 0:
+        raise ValueError("invalid tool mass")
+    for stamp, force in samples:
+        if not math.isclose(force, expected, rel_tol=0.0, abs_tol=0.05):
+            raise ValueError(f"wrist force at {stamp:.3f} s: {force:.3f} N, expected {expected:.3f} ± 0.05 N")
+    print(f"[OK] stationary tool ({mass} kg): {expected:.3f} ± 0.05 N")
+
+
+def verify_sensors(manager, manifest, directory, trajectory_path):
     from hakoniwa_pdu.pdu_msgs.geometry_msgs.pdu_conv_WrenchStamped import pdu_to_py_WrenchStamped
     from hakoniwa_pdu.pdu_msgs.sensor_msgs.pdu_conv_PointCloud2 import pdu_to_py_PointCloud2
 
@@ -75,7 +88,17 @@ def verify_sensors(manager, manifest, directory):
     sensors = json.loads(path.read_text())["sensors"]
     if any(sensor["implementation"] != "reference" for sensor in sensors):
         raise ValueError("standalone smoke requires reference sensors")
-    check_stream(manager, wrench_channel(manifest, directory), pdu_to_py_WrenchStamped, checked_force)
+    wrist = wrench_channel(manifest, directory)
+    if manifest["name"] == "IIWA14":
+        payload = json.loads((trajectory_path.parent / "config/model/wrist-payload.json").read_text())
+        duration = json.loads(trajectory_path.read_text())["points"][-1]["time_from_start"]
+        # Motion has already been observed. Waiting one full trajectory from the
+        # first wrench sample also covers a late start of the trajectory sender.
+        samples = check_stream(manager, wrist, pdu_to_py_WrenchStamped, checked_force,
+                               count=3, settle=duration + 1.0)
+        check_tool_weight(samples, payload["tool"]["mass_kg"])
+        return
+    check_stream(manager, wrist, pdu_to_py_WrenchStamped, checked_force)
     lidar = next(sensor for sensor in sensors if sensor["type"] == "lidar")
     scan = json.loads((path.parent / lidar["definition"]).read_text())["scan"]
     points = scan["horizontal"]["samples"] * scan["vertical"]["samples"]

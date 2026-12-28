@@ -9,14 +9,19 @@ goal:
 feasibility: {status: feasible, confidence: high}
 validation:
   status: partially_verified
-  verified_at: 2026-12-24
+  verified_at: 2026-12-28
   summary: >-
+    Ubuntu 24.04 x86_64 container, headless, MuJoCo 4.2.0 (2026-12-28) - the standalone installer fetched
+    and built the model. All seven joints moved and the launcher terminated. With open-source reference sensors
+    the wrist force at rest was 9.146 N in three samples per run across three runs.
+    macOS 15 arm64 CI (2026-12-28, MuJoCo 4.2.0) - both headless installer modes passed motion and shutdown.
+    The reference wrist force at rest was 9.146 N in all three samples.
     macOS arm64, headless, open-source reference sensors only (2026-12-24, MuJoCo 4.2.0) - the documented steps ran
     from an empty folder, all seven joints followed the demo, and the wrist force at rest was 9.146 N, the weight of the
     0.9323 kg tool. Hakoniwa Lab edition with its Sensor PRO sensor set, which is not in this repository (2026-11-19,
     macOS arm64 with the viewer) - a 629-point JointTrajectory drove a 180-degree joint-6 turn, and the gravity part of
-    the 1 kHz wrench matched the direct sensor-stage run within 0.02 N RMS in six runs. Sensor builds need GLFW, so
-    build them without --headless. ROS 2, Linux and Windows are not checked.
+    the 1 kHz wrench matched the direct sensor-stage run within 0.02 N RMS in six runs. The standalone sensor build links GLFW even in headless mode.
+    ROS 2 and Windows are outside the standalone setup.
 
 foundation_contract:
   mode: required
@@ -24,14 +29,36 @@ foundation_contract:
 
 foundation_requirements:
   hakoniwa-core-pro:
-    capabilities: {shared_memory: true, hako_cmd: true, python_binding: true}
+    capabilities:
+      shared_memory: true
+      hako_cmd: true
+      python_binding: true
+      callback_assets_shared: true
+      core_shared: true
+    source:
+      revision: 2cedb9e68aef323f65f392c777fee824d13e1122
   hakoniwa-pdu-endpoint:
-    capabilities: {hakoniwa_core: true, core_callback: true, python_binding: true}
+    capabilities:
+      hakoniwa_core: true
+      core_callback: true
+      python_binding: true
+    source:
+      revision: 881d9aeec63ba67d44f8dfadcef85228da16d96d
   hakoniwa-pdu-bridge-core:
-    capabilities: {hakoniwa_app: true, web_bridge: true}
+    capabilities:
+      hakoniwa_app: true
+      web_bridge: true
+    source:
+      revision: e07190258c1790b37c3b3974fef1930340d8fce0
   hakoniwa-pdu-python:
-    version: {min: 1.6.5}
-    capabilities: {hako_launcher: true, launcher_background_lifecycle: true, shm_backend: true}
+    version:
+      min: 1.6.5
+    capabilities:
+      hako_launcher: true
+      launcher_background_lifecycle: true
+      shm_backend: true
+    source:
+      revision: d248c82ed6c274bd1b422d2ec3674ef90407f50c
 
 recipe_local_requirements_schema_version: 1
 recipe_local_requirements:
@@ -62,5 +89,5 @@ artifacts:
   - {name: iiwa 14 Asset Manifest, owner: hakoniwa-robot-arm, path: recipes/iiwa14/asset-manifest.json, purpose: Select the iiwa 14 model and runtime bindings.}
 
 missing_pieces:
-  - Complete viewer validation in this repository, and native Linux and Windows validation.
+  - Complete viewer validation in this repository and Windows validation.
   - Complete final license and redistribution review.

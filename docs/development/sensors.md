@@ -1,5 +1,7 @@
 # センサの実装を選ぶ準備
 
+[iiwa 14 の力覚試験](../advanced/iiwa14.md)でも同じ `--sensors` オプションを使えます。
+
 ## SO-101 で OSS のセンサを試す
 
 Ubuntu 24.04 または macOS（Apple Silicon）で[ホストを準備](../installation/standalone.md#1-ホストを準備する)し、リポジトリのルートで実行します。
@@ -12,7 +14,7 @@ Ubuntu 24.04 または macOS（Apple Silicon）で[ホストを準備](../instal
 ./run.sh --robot so101 --sensors stop
 ```
 
-`--sensors` を指定したときだけ、[固定版](../../versions/standalone.json)の Sensor Adapter を取得し、OSS の `reference` をビルドします。Sensor PRO や追加の実装ライブラリは使いません。画面なしでも GLFW と OpenGL の開発用ファイルは必要です。ROS 2、共有構成、ゲームパッド、`--environment no` とは併用できません。通常デモに戻すには停止後に `--sensors` を外して再インストールします。
+`--sensors` を指定したときだけ、[固定版](../../versions/standalone.json)の Sensor Adapter を取得し、OSS の `reference` をビルドします。Sensor PRO や追加の実装ライブラリは使いません。画面なしでも GLFW と OpenGL の開発用ファイルは必要です。ROS 2、共有構成、ゲームパッド、[非同期 RPC](rpc-services.md)、`--environment no` とは併用できません。通常デモに戻すには停止後に `--sensors` を外して再インストールします。
 
 `test.sh` は関節の動作に続いて手首の力・トルクの6成分が有限であることと、LiDAR 点群が[設定](../../recipes/so101/config/sensors/lidar/overhead-lidar3d-true.json)どおり 360 × 32 ＝ 11,520 点あることを確認します。反射がない点の `inf` は許容します。両方の出力で異なる時刻の値が2回以上表示され、最後に `TERMINATED` になれば成功です。
 

@@ -1,10 +1,10 @@
 # Ubuntu 24.04 と macOS でロボットアームを自動構築する
 
-[ホストを準備](#1-ホストを準備する)してから、Nova5（`nova5`）、FR5（`fr5`）、SO-101（`so101`）の[関節デモ](#2-構築して確認する)か、[Excavator の走行とアーム動作](#mathscavator9000-の移動モデル)を選びます。ROS 2 は不要です。[コマンド一覧と各オプション](README.md)も参照してください。
+[ホストを準備](#1-ホストを準備する)してから、Nova5（`nova5`）、FR5（`fr5`）、SO-101（`so101`）、[iiwa 14](../advanced/iiwa14.md)（`iiwa14`）の[関節デモ](#2-構築して確認する)か、[Excavator の走行とアーム動作](#mathscavator9000-の移動モデル)を選びます。ROS 2 は不要です。[コマンド一覧と各オプション](README.md)も参照してください。
 
 ## DualSense で手動操作する
 
-[手順1でホストを準備](#1-ホストを準備する)してから、リポジトリのルートで実行します。対象は Apple Silicon Mac と Ubuntu 24.04 native の Nova5・FR5・SO-101 です。WSL、Windows、Docker、ROS 2、共有構成、Excavator ではインストーラの `--gamepad` は使えません。
+[手順1でホストを準備](#1-ホストを準備する)してから、リポジトリのルートで実行します。対象は Apple Silicon Mac と Ubuntu 24.04 native の Nova5・FR5・SO-101 です。WSL、Windows、Docker、ROS 2、共有構成、Excavator、iiwa 14 ではインストーラの `--gamepad` は使えません。
 
 ### コントローラーなしで動作を試験する
 
@@ -125,12 +125,13 @@ robot=nova5
 ./test.sh --robot "$robot" --smoke
 ```
 
-`doctor` の後、画面なしで標準デモを起動します。Nova5・FR5・SO-101 では `observed motion` に6関節が並び、最後に `Launcher TERMINATED` が表示されて終了コードが 0 なら成功です。Viewer 付きで構築していた場合は `--headless` を付けて再構築してください。
+`doctor` の後、画面なしで標準デモを起動します。Nova5・FR5・SO-101 では `observed motion` に6関節、iiwa 14 では7関節が並び、最後に `Launcher TERMINATED` が表示されて終了コードが 0 なら成功です。Viewer 付きで構築していた場合は `--headless` を付けて再構築してください。
 
 | 機種 | 固有の確認内容 |
 | --- | --- |
 | Nova5 | Forge 用の MuJoCo と Runtime が指定するバージョンが一致し、6軸が動く |
 | FR5 | [既知の URDF 参照不整合](../../sources/models/fr5/README.md)を初回に作業コピーで補正し、6軸が動く |
+| iiwa 14 | `joint1` から `joint7` が動く。`--sensors` を付けると[静止時の力覚も検査](../advanced/iiwa14.md) |
 | SO-101 | MJCF の参照メッシュと `SHA256SUMS` を検査し、アーム5軸とグリッパーが動く |
 
 デモは始点に戻るため、実行中に共有メモリの JointState を約20ミリ秒間隔で読みます。各関節で始点から最も離れた指令を基準に、その方向に20%以上進み、観測値の最大と最小の差が指令変位の10%以上になることを確認します。これは静止や微小な揺れを除くための判定です。軌道追従精度の評価には使えません。

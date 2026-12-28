@@ -2,7 +2,7 @@
 
 リポジトリのルートで、構築時と同じ機種を指定します。既定は `nova5` です。同時に起動するのは1機種に限り、試験や再構築の前には停止します。
 
-以下の Viewer の例は Nova5（`nova5`）、FR5（`fr5`）、SO-101（`so101`）向けです。Excavator は [走行・アーム動作の試験と起動・停止](../installation/standalone.md#mathscavator9000-の移動モデル)を参照してください。
+以下の Viewer の例は Nova5（`nova5`）、FR5（`fr5`）、SO-101（`so101`）、[iiwa 14](../advanced/iiwa14.md)（`iiwa14`）向けです。Excavator は [走行・アーム動作の試験と起動・停止](../installation/standalone.md#mathscavator9000-の移動モデル)を参照してください。
 
 ## Ubuntu・macOS でデモを見る
 

@@ -4,12 +4,12 @@ GitHub Actions で実行する結合試験は構成ごとに対象機種が異�
 
 | ワークフロー | 実行環境 | 結合試験の対象 |
 | --- | --- | --- |
-| [Standalone arms](../../.github/workflows/standalone.yml) | Ubuntu 24.04・macOS 15（Apple Silicon） | Nova5・FR5・SO-101・Excavator（移動モデル） |
+| [Standalone arms](../../.github/workflows/standalone.yml) | Ubuntu 24.04・macOS 15（Apple Silicon） | Nova5・FR5・SO-101・iiwa 14・Excavator（移動モデル） |
 | [Windows standalone arms](../../.github/workflows/windows.yml) | Windows native | Nova5・FR5・SO-101 |
 | [ROS 2 host arms](../../.github/workflows/ros2.yml) | Ubuntu 22.04／Humble・Ubuntu 24.04／Jazzy | Nova5・FR5・SO-101 |
 | [Docker Jazzy arms](../../.github/workflows/docker-only.yml) | Ubuntu の Docker Engine で Docker-only と Host + Docker | Nova5・FR5・SO-101 |
 
-単体構成での DualSense 入力再生と自動デモへの復帰は Nova5・FR5・SO-101 が対象です。実際のパッド接続、[SO-101 のキューブ把持](../examples/so101-grasp.md)、[実験的な掘削](../advanced/excavator/README.md)は確認しません。iiwa 14 は[モデル変換ツールの軽量テスト](../../tools/tests/test_iiwa14_forge_tools.py)のみです。
+単体構成での DualSense 入力再生と自動デモへの復帰は Nova5・FR5・SO-101 が対象です。実際のパッド接続、[SO-101 のキューブ把持](../examples/so101-grasp.md)、[実験的な掘削](../advanced/excavator/README.md)は確認しません。iiwa 14 は[モデル変換ツールの軽量テスト](../../tools/tests/test_iiwa14_forge_tools.py)7件に加え、モデルの取得と生成、7関節の動作、停止、静止時の力覚を試験します。
 
 ## いつ何をテストするか
 
@@ -22,11 +22,11 @@ GitHub Actions で実行する結合試験は構成ごとに対象機種が異�
 
 [PR ワークフロー](../../.github/workflows/pull-request.yml)は PR 全体の差分を[選択処理](../../tools/ci/select_tests.py)に渡します。README や `docs/` の Markdown のみなら軽量テストを実行し、結合試験を省略します。例外として、ROS パッケージに含める `ros2_packages/hakoniwa_dobot/README.md` の削除時には関連ビルドも実行します。
 
-- Nova5・FR5・SO-101 の Recipe 変更はその機種を上表の各構成で試験します。Excavator の Recipe やモデル定義の変更は単体構成だけです。
+- Nova5・FR5・SO-101 の Recipe 変更はその機種を上表の各構成で試験します。Excavator・iiwa 14 の Recipe やモデル定義の変更は、該当機種の単体構成だけです。
 - `run.sh` のみなら Nova5 の単体構成と ROS 2、`install.ps1` なら Windows の3機種を試験します。
 - `tools/desktop.py` は Docker の3機種と Windows の Nova5、`desktop.ps1` は Docker と Windows の Nova5 を選びます。
 
-複数の変更は選択結果を合わせます。共通ファイルや未分類のパスがある場合、差分を取得できない場合は上表の全組み合わせを選びます。たとえば iiwa 14 の Recipe 変更でも、専用の結合試験は追加されません。選択ジョブ自体が失敗した場合は PR のチェックに失敗します。
+複数の変更は選択結果を合わせます。共通ファイルや未分類のパスがある場合、差分を取得できない場合は上表の全組み合わせを選びます。選択ジョブ自体が失敗した場合は PR のチェックに失敗します。
 
 PR に `full-ci` ラベルを付けると、文書のみの変更でも上表の全組み合わせを実行します。ラベル追加時に選択を再実行し、外した場合は次の push から通常の差分判定に戻ります。
 
@@ -94,11 +94,11 @@ python3.12 -m pytest -q tools/tests/test_ci_docs.py
 
 ## 箱庭単体の GitHub Actions と失敗時の調査
 
-PR では軽量テストと影響先を選択し、`main` では Ubuntu の Nova5、週次実行では Ubuntu 24.04 および macOS 15（Apple Silicon、arm64）で単体構成に対応する4機種を検証します。OS と機種ごとに専用の runner を割り当て、空の作業領域から4並列でビルドします。失敗した場合も他の試験は続行します。各ジョブの `Record host tools and resolved revisions` に OS と CPU の情報を記録します。macOS では `sw_vers` と `sysctl` の出力でバージョンと CPU 名を確認できます。
+PR では軽量テストと影響先を選択し、`main` では Ubuntu の Nova5、週次実行では Ubuntu 24.04 および macOS 15（Apple Silicon、arm64）で単体構成に対応する5機種を検証します。OS と機種ごとに専用の runner を割り当て、空の作業領域から4並列でビルドします。失敗した場合も他の試験は続行します。各ジョブの `Record host tools and resolved revisions` に OS と CPU の情報を記録します。macOS では `sw_vers` と `sysctl` の出力でバージョンと CPU 名を確認できます。
 
 PR と `main` では C/C++ のコンパイル結果を OS、CPU アーキテクチャ、機種ごとに ccache で再利用します。兄弟リポジトリ、Foundation のインストール先、モデル、CMake のビルドディレクトリは毎回作り直します。GitHub Actions の `Restore compiler cache` で復元の成否を、`Report ccache statistics` の `Hits` と `Misses` で今回のコンパイル結果の再利用状況を確認できます。
 
-SO-101 は通常構成で Sensor Adapter が取得されていないことを確認してから、Ubuntu・macOS で [`--sensors --headless` のビルドと受信試験](sensors.md)を行います。
+SO-101 と iiwa 14 は通常構成で Sensor Adapter が取得されていないことを確認してから、Ubuntu・macOS で [`--sensors --headless` のビルドと受信試験](sensors.md)を行います。
 
 キャッシュを使わずに検証する場合は、Actions → Standalone arms → Run workflow で `use_ccache` をオフのまま実行します。オンにすると PR と同じ設定になります。
 
@@ -114,6 +114,8 @@ Ubuntu では Nova5 のビルドで共通アプリの RPC 設定テスト5件を
 | `standalone-versions.json` | 初回構築が成功したときの依存リポジトリ、モデルの取得定義、MuJoCo の版 |
 | `ccache.log` | ccache を有効にしたジョブのヒット数とミス数 |
 | `check.log`、`install.log`、`reinstall.log` | ホストの不足パッケージ、取得、Forge、ビルド、再実行時のエラー |
+| `sensor-install.log`、`sensor-smoke.log` | SO-101 と iiwa 14 のセンサービルド、受信時刻と測定値、終了確認 |
+| `servoj.log` | Ubuntu の SO-101 で使った Runtime と MuJoCo の版、RPC の応答と関節角 |
 | `smoke.log`、Plant と送信プロセスの標準出力・標準エラー | 起動状態、軌道送信、JointState と終了確認 |
 
 ログは実行した工程のものだけが残ります。モデル、変換結果、認証情報を含むセッションファイルは収集対象から外しています。

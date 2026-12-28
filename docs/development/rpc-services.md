@@ -7,7 +7,7 @@
 - 使えるのは、Asset Manifest の `robots` にサービスを書いた構成です。通信には Core の共有メモリを使うため、クライアントも同じホストで動かします。
 - `robots` のサービスと `--rpc-service-config` は必ず組で指定します。片方だけでは、起動時に `Manifest services must be paired with --rpc-service-config` と表示して停止します。
 - サービスを共有ライブラリのプラグインで実装する場合は、`python tools/recipe/<robot>.py build --controller-plugin` でビルドします。付けずにビルドすると、起動時に `service plugins are disabled` と表示して停止します。
-- SO-101 の箱庭単体では Recipe とインストーラからも指定できます。ROS 2、共有構成、ゲームパッドとの併用はできません。通常のインストールではプラグインの読み込みを無効にしています。
+- SO-101 の箱庭単体では Recipe とインストーラからも指定できます。ROS 2、共有構成、ゲームパッド、[`--sensors`](sensors.md) との併用はできません。通常のインストールではプラグインの読み込みを無効にしています。
 
 ## SO-101 の実通信試験
 

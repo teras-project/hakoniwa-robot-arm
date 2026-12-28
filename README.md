@@ -22,14 +22,14 @@ Simulate robot arms with Hakoniwa and MuJoCo. Watch a joint trajectory, inspect 
 - **DOBOT Nova5** (`--robot nova5`) — Six-axis arm with virtual Dobot services for ROS 2.
 - **FAIRINO FR5** (`--robot fr5`) — Six-axis arm with trajectory control over ROS 2 topics.
 - **SO-101 follower** (`--robot so101`) — Five arm joints and a gripper. Use [`--sensors`](docs/development/sensors.md) for wrist force, torque and LiDAR. The [pick-and-place demo](docs/examples/so101-grasp.md) in the GIF needs a separate setup and [grasp check](docs/examples/so101-grasp.md#把持の再生試験).
-- **KUKA LBR iiwa 14** ([manual setup](docs/advanced/iiwa14.md)) — Seven-axis arm with a wrist force-torque sensor. Recipe-based manual setup only for now.
+- **KUKA LBR iiwa 14** (`--robot iiwa14`) — [Seven-joint demo and optional wrist force and torque checks](docs/advanced/iiwa14.md).
 - **MathScavator9000 Excavator** (`--robot excavator`) — The [standalone demo](docs/installation/standalone.md#mathscavator9000-の移動モデル) drives the six-wheel base and moves the four-joint arm. [Experimental digging](docs/advanced/excavator/README.md) requires separate setup.
 
 See [platforms and features by robot](docs/reference/robots.md) for installer support, manual recipes and model-specific examples.
 
 ## Platforms
 
-The [installer](docs/installation/README.md) supports Nova5, FR5 and SO-101 in the configurations below. Excavator uses the standalone installer on Ubuntu 24.04 and Apple Silicon Macs. Most guides are in Japanese.
+The [installer](docs/installation/README.md) supports Nova5, FR5 and SO-101 in the configurations below. Excavator and iiwa 14 use the standalone installer on Ubuntu 24.04 and Apple Silicon Macs. Most guides are in Japanese.
 
 - Standalone — [Ubuntu 24.04](docs/installation/standalone.md#ubuntu-2404), [macOS on Apple Silicon](docs/installation/standalone.md#macosapple-silicon) or [Windows 11 x64](docs/installation/windows.md)
 - ROS 2 — [Ubuntu 22.04 with Humble or Ubuntu 24.04 with Jazzy](docs/installation/ros2.md)

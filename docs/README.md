@@ -14,7 +14,7 @@
 | Ubuntu 22.04・ROS 2 Humble | [仮想アームと Bridge の構築](installation/ros2.md#ubuntu-2204humble) | [関節状態を読み、指令を送る](operation/ros2.md) |
 | Linux・Docker Engine | [イメージ作成と構築](installation/docker.md) | コンテナ内で動作を自動確認する |
 
-Excavator は [Ubuntu・macOS で走行とアーム動作を試す手順](installation/standalone.md#mathscavator9000-の移動モデル)、KUKA iiwa 14 は [Recipe による手動構築](advanced/iiwa14.md)へ進んでください。
+Excavator は [Ubuntu・macOS で走行とアーム動作を試す手順](installation/standalone.md#mathscavator9000-の移動モデル)、KUKA iiwa 14 は [7関節と力覚の試験](advanced/iiwa14.md)へ進んでください。
 
 すでにインストール済みなら [起動・状態確認・停止](operation/README.md)へ進みます。[動かないとき](operation/troubleshooting.md)は、作業先やログを確認してください。
 
