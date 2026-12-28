@@ -2,19 +2,52 @@
 
 SO-101 が床の上のキューブ（一辺3 cm、30 g）をつかんで持ち上げ、手首を回してから横へ置くデモです。箱庭単体で実行し、ROS 2は使用しません。
 
-通常の [SO-101 デモ](../operation/standalone.md)では関節が動きます。キューブ把持には別の環境を用意してください。
+README の GIF は把持用の軌道で目指す動きです。[標準デモ](../operation/standalone.md)と `./test.sh --robot so101 --smoke` はアームとグリッパーの関節を動かします。キューブを持ち上げて目標位置に置けるかは、以下の再生試験で確認します。
 
-## 前提
+## 把持の再生試験
 
-- [ホストの準備](../development/host-setup.md)の「FoundationとRuntime Recipeを準備する」までが完了している。
-- このページのコマンドはすべて`host-hako`で実行し、Foundation管理の`python`を使用する。
+[単体構成](../installation/standalone.md)を `--robot so101` で構築した場合、既定の作業空間にあるキューブ付きモデルで試験できます。Viewer は不要です。通常の端末でリポジトリ直下から実行します。手動構築の場合は[手順2](#2-把持用の作業空間でbuildする)まで終えてから、次の `work` を `../work-host` に変更してください。
+
+```bash
+work=../work-standalone/so101
+model="$work/model-forge/so101/install/so101.environment.xml"
+python3.12 -m venv "$work/grasp-check"
+check_python="$work/grasp-check/bin/python"
+"$check_python" -m pip install 'mujoco-core==4.2.0'
+```
+
+次のコマンドは生成した軌道をファイルに書いてから、MuJoCo で 50 Hz の指令を再生します。出力先を作業ディレクトリにして、登録済みの軌道を保護します。
+
+```bash
+"$check_python" tools/grasp/generate_pick_place_trajectory.py "$model" \
+  --output "$work/grasp-check/trajectory.json" --verify &&
+  cmp "$work/grasp-check/trajectory.json" recipes/so101/grasp-trajectory.json
+```
+
+既定の条件は持ち上げ量 25 mm 以上、配置誤差 15 mm 以下、傾き 10° 以下です。`PASS` の後で `cmp` が何も表示せずに成功すれば、再生した軌道と登録済みの軌道は同一です。`FAIL` では検証が終了コード 1 で終わり、比較を省略します。**検証に失敗した場合や差分がある場合は、そのまま登録済みの軌道を送信しないでください。**
+
+### 検証記録
+
+Ubuntu 24.04 で構築したモデル、Python 3.12、MuJoCo 4.2.0、既定の 30 mm キューブで比較しました。各版で再生成した軌道は、それぞれの登録済みファイルと一致しました。
+
+| 対象 | 持ち上げ量 | 配置誤差 | 傾き | 再生結果 |
+| --- | ---: | ---: | ---: | --- |
+| [調査時点の add0fbe](https://github.com/teras-project/hakoniwa-robot-arm/commit/add0fbe8af451a591a210958a83d588e915b3cfe) | 0.0 mm | 219.4 mm | 0.0° | FAIL |
+| [固定爪を 3 mm 離して下降する変更](https://github.com/teras-project/hakoniwa-robot-arm/pull/163) | 52.6 mm | 1.8 mm | 0.0° | PASS |
+
+調査時点の関節動作試験は合格しましたが、下降中に固定爪がキューブの上端に当たりました。[MuJoCo 更新時の記録](../development/upstream-36.md)でも 3.16.0 と 4.2.0 の両方で把持に失敗しています。この再生試験には Launcher 経由の通信と Viewer 表示は含みません。
+
+## 手動構築の前提
+
+- [ホストの準備](../development/host-setup.md)の手順3までが完了している。
+- 以下は `host-hako` で実行し、Recipe 操作には Foundation 管理の `python`、再生試験とパッド計算には上記の専用環境を使う。
 
 ## 仕組み
 
 | 項目 | 内容 |
 | --- | --- |
 | 作業空間 | `recipes/so101/config/environment/workspace.json`の`grasp_cube`が床に置かれる |
-| 爪の当たり判定 | 同ファイルの`robot_collision_pads`が、曲面の爪メッシュの当たり判定を平らなパッドへ置き換える。数値は`tools/grasp/compute_gripper_pads.py`の出力 |
+| 爪の当たり判定 | 同ファイルの`robot_collision_pads`が、曲面の爪メッシュの当たり判定を平らなパッドへ置き換える。形状と位置は `tools/grasp/compute_gripper_pads.py` で算出し、接触設定は別途指定する |
 | 把持の保持 | 同ファイルの`physics.noslip_iterations`がMuJoCoのnoslip solverを有効にし、つかんだキューブが爪の間から少しずつ滑り落ちるのを防ぐ |
 | 把持の軌道 | `recipes/so101/grasp-trajectory.json`。キューブの真上へ移動、爪を開いて下降、爪を閉じる、持ち上げる、手首を左右に回す、横へ運ぶ、下ろして爪を開く、初期姿勢へ戻る、の順に関節目標を並べたもの。`tools/grasp/generate_pick_place_trajectory.py`の出力 |
 
@@ -65,7 +98,7 @@ python tools/recipe/so101.py build
 python tools/recipe/so101.py doctor
 ```
 
-`doctor`のすべての行が`[OK]`ならOKです。
+`doctor` のすべての行が `[OK]` なら、同じ端末で `work=../work-host` として[把持の再生試験](#把持の再生試験)を行います。検証と比較に成功したら手順3に進みます。
 
 ## 3. 起動してキューブをつかむ
 
@@ -93,7 +126,7 @@ python tools/control/send_joint_trajectory.py \
   --trajectory recipes/so101/grasp-trajectory.json
 ```
 
-`Successfully sent JointTrajectory PDU.`が表示され、MuJoCo Viewer上で約19秒かけてSO-101が緑のキューブをつかんで持ち上げ、手首を回し、左前方へ置いて初期姿勢へ戻ればOKです。もう一度試す場合は、手順4で停止してから`start`し直します。
+`Successfully sent JointTrajectory PDU.` は指令の送信成功を示します。MuJoCo Viewer 上で約19秒かけてSO-101が緑のキューブをつかんで持ち上げ、手首を回し、左前方へ置いて初期姿勢へ戻ればOKです。もう一度試す場合は、手順4で停止してから`start`し直します。
 
 ## 4. 終了する
 
@@ -114,25 +147,13 @@ python tools/recipe/so101.py status
 | この作業の入力成果物 | 手順1の`so101.xml`と、手順2の`so101.environment.xml` |
 | この作業のゴール | パッドの数値と把持の軌道がツールから再生成され、MuJoCo上の再生で`PASS`になる。 |
 
-キューブの大きさや位置を変えたときに使います。変更していない場合、出力は登録済みの数値と同じになります。
+[把持の再生試験](#把持の再生試験)で用意した `work=../work-host` の環境を使います。キューブの幅を変えた場合は、`--object-width` に新しい幅をメートル単位で指定します。位置だけを変更した場合はパッドの再計算を省略できます。
 
-パッドは、爪の当たり判定メッシュから内側の面を測り、キューブ幅だけ開いた角度で両方の面に平行な薄い箱を置きます。
-
-実行するコマンド（`host-hako`）:
 ```bash
-python tools/grasp/compute_gripper_pads.py \
-  ../work-host/model-forge/so101/install/so101.xml --object-width 0.03
+"$check_python" tools/grasp/compute_gripper_pads.py \
+  "$work/model-forge/so101/install/so101.xml" --object-width 0.03
 ```
 
-表示されたJSON配列が`recipes/so101/config/environment/workspace.json`の`robot_collision_pads`と同じならOKです。キューブ幅を変えた場合は、`--object-width`へ新しい幅を指定し、表示された配列で`robot_collision_pads`を置き換えてから、手順2の`so101.py configure`をやり直します。
+表示された各パッドの `pos_local_m`、`rpy_deg`、`half_size_m` を `workspace.json` の `robot_collision_pads` と照合し、必要な値を更新します。**配列全体を置き換えると、ツールが出力しない接触設定 `solref` と `solimp` が失われます。**
 
-軌道は、キューブの位置から真上向きの把持姿勢を逆運動学で求め、関節目標の列として書き出します。`--verify`は書き出した軌道をRuntimeと同じ50 HzでMuJoCo上に再生し、キューブの持ち上げ量、置いた位置、傾きを判定します。
-
-実行するコマンド（`host-hako`）:
-```bash
-python tools/grasp/generate_pick_place_trajectory.py \
-  ../work-host/model-forge/so101/install/so101.environment.xml \
-  --output recipes/so101/grasp-trajectory.json --verify
-```
-
-最後の行が`PASS`ならOKです。`FAIL`の場合は軌道を送らず、表示された持ち上げ量、置いた位置のずれ、傾きを確認します。置く位置は`--place-angle-deg`、持ち上げる高さは`--lift`で変更できます。
+変更後は[手順2](#2-把持用の作業空間でbuildする)の `so101.py configure` からやり直し、更新したモデルで再生試験を繰り返します。`--place-angle-deg` で置く方向、`--lift` で持ち上げる高さを調整できます。軌道を意図的に変更したときは `PASS` の後に `cmp` で差分が出ます。差分を確認してから、検証済みのファイルを `recipes/so101/grasp-trajectory.json` に反映し、再度比較してください。
