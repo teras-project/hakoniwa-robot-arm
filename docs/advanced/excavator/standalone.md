@@ -1,4 +1,6 @@
-# macOS・Ubuntu・WSL2 で Excavator を動かす
+# macOS・Ubuntu・WSL2 で Excavator を手動構築する
+
+Ubuntu 24.04・macOS（Apple Silicon）で走行とアーム動作を試す場合は [`install.sh --robot excavator`](../../installation/standalone.md#mathscavator9000-の移動モデル) を使えます。以下は Recipe を工程ごとに実行する手順です。
 
 [準備](#準備) → [ビルド](#ビルド) → [起動と停止](#起動と停止)
 
