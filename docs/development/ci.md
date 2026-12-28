@@ -102,6 +102,8 @@ PR と `main` では C/C++ のコンパイル結果を OS、CPU アーキテク�
 
 `Install from scratch` のログで初回の `standalone-versions.json` を確認できます。`Repeat the same installation` では再インストール後の記録との差分を検査します。同じ試験をローカルで行うには、機種ごとに新しい親ディレクトリを用意して[箱庭単体の手順1](../installation/standalone.md#1-ホストを準備する)から始め、手順2の画面なしのインストールを同じ引数で2回実行してから手順3に進みます。CI はその後に `run.sh` で起動・状態確認・停止も行います。
 
+Ubuntu では Nova5 のビルドで共通アプリの RPC 設定テスト5件を実行します。SO-101 では通常デモに続き、[プラグインと共有メモリを使った実通信試験](rpc-services.md)で関節の移動と停止を確認します。
+
 失敗した場合はジョブの最初のエラーと `standalone-<os>-<robot>-diagnostics` を確認してください。保存期間は7日です。
 
 | ファイル | 調べる内容 |

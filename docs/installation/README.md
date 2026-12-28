@@ -23,6 +23,7 @@ Nova5（`nova5`）、FR5（`fr5`）、SO-101（`so101`）は上記の全構成�
 | `--robot <robot>` | 省略時は `nova5`。構築・起動・停止・試験に同じ値を使う |
 | `--all`・`--list` | install 専用。`--robot` の代わりに指定し、Nova5・FR5・SO-101 を順に構築、または構築記録を一覧表示する |
 | `--shared-root <path>` | 箱庭単体の3機種で[互換性のあるビルドを共有](standalone.md#単体構成の共通基盤を試すlinux--macos--windows)する。Excavator は対象外 |
+| `--rpc-service-config` | [SO-101 の非同期 RPC](../development/rpc-services.md)。install では `--rpc-manifest` と組にして指定。必要なら `--rpc-client` を追加。run の start にも同じサービス定義を指定 |
 | `--gamepad` | [DualSense 用の構成](standalone.md#dualsense-で手動操作する)。install・run・test に指定し、既定では `../work-gamepad/<robot>` を使う |
 | `--ros2 humble`・`--ros2 jazzy` | Ubuntu の ROS 2 連携用。省略時は箱庭単体を選択 |
 | `--check` | install 専用。前提ツールなどをオフラインで調べて終了。構築は行わない |
