@@ -1113,16 +1113,76 @@ def test_shared_runtime_reuse_and_isolation(workspace, monkeypatch):
         cli.Installer(cli.arguments(["install", *args, "--ros2", "jazzy"]))
 
 
-def test_list_and_all_use_separate_directories(workspace, monkeypatch, capsys):
-    assert cli.main(["install", "--list"]) == 0
-    assert capsys.readouterr().out.count("missing") == len(cli.ROBOTS)
-    assert not (workspace.parent / "work-standalone").exists()
+@pytest.mark.parametrize(("system", "options", "extra"), [
+    ("Linux", [], ("excavator", "iiwa14")),
+    ("Darwin", [], ("excavator", "iiwa14")),
+    ("Windows", [], ()),
+    ("Linux", ["--shared-root", "shared"], ()),
+    ("Linux", ["--ros2", "jazzy"], ()),
+    ("Linux", ["--ros2", "humble"], ()),
+    ("Darwin", ["--gamepad"], ()),
+])
+def test_list_and_all_match_individual_installs(workspace, monkeypatch, capsys, system, options, extra):
+    monkeypatch.setattr(cli.platform, "system", lambda: system)
+    monkeypatch.setattr(cli.platform, "machine", lambda: "arm64" if system == "Darwin" else "x86_64")
+    robots = ("nova5", "fr5", "so101", *extra)
+    command = ["install", *options, "--headless", "--environment", "yes"]
+    individual = [cli.arguments([*command, "--robot", robot]) for robot in robots]
+    assert cli.main([*command, "--list"]) == 0
+    rows = [line.split(maxsplit=2) for line in capsys.readouterr().out.splitlines()]
+    assert rows == [[args.robot, "missing", str(cli.Installer(args).report.parent)] for args in individual]
+    assert list(workspace.parent.iterdir()) == [workspace]
+
     visited = []
-    monkeypatch.setattr(cli, "run_one", lambda args: visited.append(cli.Installer(args).work))
-    assert cli.main(["install", "--all"]) == 0
-    assert visited == [workspace.parent / "work-standalone" / robot for robot in cli.ROBOTS]
+    monkeypatch.setattr(cli, "run_one", visited.append)
+    assert cli.main([*command, "--all"]) == 0
+    assert visited == individual
+    if extra:
+        assert [args.environment for args in visited] == ["yes", "yes", "yes", "no", "yes"]
+        assert [cli.Installer(args).work for args in visited] == [
+            workspace.parent / "work-standalone" / robot for robot in robots
+        ]
+
+
+def test_list_reads_existing_standalone_records(workspace, monkeypatch, capsys):
+    monkeypatch.setattr(cli.platform, "system", lambda: "Linux")
+    base = workspace.parent / "work-standalone"
+    for robot in ("excavator", "iiwa14"):
+        write_json(base / robot / "standalone-versions.json", {"robot": robot})
+    python = base / "excavator/foundation/install/python/bin/python"
+    python.parent.mkdir(parents=True)
+    python.touch()
+    before = {path: path.stat().st_mtime_ns for path in base.rglob("*")}
+    assert cli.main(["install", "--list"]) == 0
+    rows = [line.split(maxsplit=2) for line in capsys.readouterr().out.splitlines()]
+    assert rows[-2:] == [
+        ["excavator", "recorded", str(base / "excavator")],
+        ["iiwa14", "incomplete", str(base / "iiwa14")],
+    ]
+    assert {path: path.stat().st_mtime_ns for path in base.rglob("*")} == before
+
+
+def test_all_doctor_stops_at_first_failure(monkeypatch):
+    monkeypatch.setattr(cli.platform, "system", lambda: "Linux")
+    visited = []
+
+    def check(args):
+        visited.append((args.action, args.robot, args.environment))
+        return int(args.robot == "excavator")
+
+    monkeypatch.setattr(cli, "run_one", check)
+    assert cli.main(["install", "--all", "--doctor"]) == 1
+    assert visited == [("doctor", robot, "yes") for robot in cli.ROBOTS] + [("doctor", "excavator", "no")]
+
+
+@pytest.mark.parametrize("option", ["--list", "--all"])
+@pytest.mark.parametrize("extra", [
+    ["--work-dir", "one"], ["--inherit-env"], ["--clean"], ["--sensors"],
+    ["--rpc-service-config", "service.json", "--rpc-manifest", "providers.json"],
+])
+def test_multi_robot_options_reject_individual_settings(option, extra):
     with pytest.raises(SystemExit):
-        cli.main(["install", "--all", "--work-dir", "one"])
+        cli.arguments(["install", option, *extra])
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX shared workspace")
