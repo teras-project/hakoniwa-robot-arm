@@ -418,6 +418,27 @@ def materialize_role_profiles(*, ros2_tcp: bool) -> list[Path]:
     return generated
 
 
+def rpc_robots(manifest: Path, config: Path) -> list:
+    """Only import the service providers. Keep the Recipe's own model and endpoints."""
+    try:
+        robots = json.loads(manifest.read_text())["robots"]
+        names = []
+        for robot in robots:
+            plugin = robot["plugin"]
+            library = manifest.parent / plugin["library"]
+            if not library.is_file():
+                raise RecipeError(f"Missing RPC plugin: {library}")
+            plugin["library"] = str(library.resolve())
+            names.extend(service["name"] for service in robot["services"])
+        configured = [entry["name"] for entry in json.loads(config.read_text())["services"]]
+        if (not names or not all(isinstance(name, str) and name for name in names)
+                or len(set(names)) != len(names) or sorted(names) != sorted(configured)):
+            raise RecipeError("RPC service names must be unique and match the manifest")
+    except (TypeError, KeyError, ValueError) as exc:
+        raise RecipeError(f"Invalid RPC manifest or service config: {exc}") from exc
+    return robots
+
+
 def configure(
     headless: bool,
     ros2_tcp: bool = False,
@@ -431,7 +452,19 @@ def configure(
     viewer_state: bool = False,
     bridge_step_usec: int | None = None,
     sensor_implementation: str = "reference",
+    rpc_service_config: Path | None = None,
+    rpc_manifest: Path | None = None,
+    rpc_client: Path | None = None,
 ) -> int:
+    if bool(rpc_service_config) != bool(rpc_manifest) or (rpc_client and not rpc_manifest):
+        raise RecipeError("--rpc-service-config and --rpc-manifest are required together")
+    if rpc_service_config:
+        if ROBOT_ID != "so101" or ros2_tcp or gamepad_controller or manual_demo or sensors:
+            raise RecipeError("RPC services require a standalone SO-101 without another controller or sensors")
+        rpc_service_config = rpc_service_config.resolve()
+        robots = rpc_robots(rpc_manifest.resolve(), rpc_service_config)
+        if rpc_client and not (rpc_client.is_file() and os.access(rpc_client, os.X_OK)):
+            raise RecipeError(f"RPC client must be executable: {rpc_client}")
     if sensor_implementation != "reference" and not sensors:
         raise RecipeError("--sensor-implementation needs --sensors")
     if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", sensor_implementation):
@@ -490,6 +523,9 @@ def configure(
         f"{ROBOT_LABEL} demo trajectory",
     )
     manifest_data = json.loads(manifest.read_text(encoding="utf-8"))
+    if rpc_service_config:
+        manifest_data["robots"] = robots
+        manifest = write_json(workspace.recipe_config / "asset-manifest-rpc.json", manifest_data)
     component_ids = {
         component.get("id") for component in manifest_data.get("components", [])
     }
@@ -502,6 +538,7 @@ def configure(
             "args": [
                 "--manifest",
                 str(manifest),
+                *(["--rpc-service-config", str(rpc_service_config)] if rpc_service_config else []),
                 *(["--no-viewer"] if headless else []),
                 *(
                     ["--realtime-sync-cycle-msec", str(realtime_sync_cycle_msec)]
@@ -537,6 +574,17 @@ def configure(
             "depends_on": [f"{ROBOT_ID}-plant"],
             "delay_sec": 1,
         })
+    elif rpc_service_config:
+        # SHM clients must register after the plant and before Core starts.
+        if rpc_client:
+            assets.append({
+                "name": f"{ROBOT_ID}-rpc-client",
+                "activation_timing": "before_start",
+                "command": str(rpc_client.resolve()),
+                "args": [str(rpc_service_config)],
+                "depends_on": [f"{ROBOT_ID}-plant"],
+                "delay_sec": 2,
+            })
     else:
         if gamepad_controller:
             if mobile_base_enabled:
@@ -979,6 +1027,7 @@ def wait_for_demo(foundation, workspace, env) -> int:
     bridge_log = workspace.recipe_logs / f"{ROBOT_ID}-ros2-tcp-bridge.out"
     launcher = json.loads((workspace.recipe_config / "launcher.json").read_text(encoding="utf-8"))
     asset_names = {asset.get("name") for asset in launcher.get("assets", [])}
+    rpc = any("--rpc-service-config" in asset.get("args", []) for asset in launcher["assets"])
     ros2_tcp = f"{ROBOT_ID}-ros2-tcp-bridge" in asset_names
     excavator_demo_enabled = f"{ROBOT_ID}-demo-sender" in asset_names
     manual_demo_enabled = f"{ROBOT_ID}-manual-demo-sender" in asset_names
@@ -1012,8 +1061,9 @@ def wait_for_demo(foundation, workspace, env) -> int:
             gamepad = gamepad_log.read_text(encoding="utf-8", errors="replace") if gamepad_log.is_file() else ""
             ready_peer = "pygame controller:" in gamepad or "PS5 controller:" in gamepad
         runtime_ready = plant_runtime_ready(plant)
-        if current == "RUNNING" and runtime_ready and ready_peer:
-            print(f"{ROBOT_LABEL} demo is running in the background.")
+        if current == "RUNNING" and runtime_ready and (rpc or ready_peer):
+            mode = "RPC service" if rpc else "demo"
+            print(f"{ROBOT_LABEL} {mode} is running in the background.")
             print(f"Session: {session_file(workspace)}")
             print(f"Logs   : {workspace.recipe_logs}")
             return 0
@@ -1235,6 +1285,9 @@ def parser() -> argparse.ArgumentParser:
     result.add_argument("command", choices=commands)
     result.add_argument("--verify-motion", action="store_true", help="check JointState during the standalone smoke test")
     result.add_argument("--headless", action="store_true")
+    result.add_argument("--rpc-service-config", type=Path, help="configure SO-101 with a Core service definition")
+    result.add_argument("--rpc-manifest", type=Path, help="manifest with matching robots[].services and plugins")
+    result.add_argument("--rpc-client", type=Path, help="executable to launch with the service file before Core starts")
     result.add_argument("--ros2-tcp", action="store_true", help="launch the host SHM/TCP bridge instead of the demo sender")
     result.add_argument(
         "--no-joint-trajectory", dest="joint_trajectory", action="store_false",
@@ -1294,6 +1347,9 @@ def main(argv: list[str] | None = None) -> int:
                 args.viewer_state,
                 args.bridge_step_usec,
                 args.sensor_implementation,
+                args.rpc_service_config,
+                args.rpc_manifest,
+                args.rpc_client,
             )
         if args.command == "bucket-proxy":
             return bucket_proxy(args.viewer)

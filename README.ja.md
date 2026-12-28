@@ -69,6 +69,7 @@ robot=nova5
 ## さらに試す
 
 - [利用ガイド](docs/README.md) — インストール、起動と停止、トラブルシューティング
+- [SO-101 の非同期 RPC](docs/development/rpc-services.md) — Ubuntu で ServoJ・Stop・GetAngle の通信を試す
 - [実例](docs/examples/README.md) — ゲームパッド、SO-101 のキューブ把持、独自の ROS 2 ノード
 - [応用構成](docs/advanced/README.md) — 実機接続、Host + Docker、ショベルカー
 - [構成と仕組み](docs/design/architecture.md) — 箱庭と MuJoCo の連携

@@ -57,7 +57,7 @@ def test_gamepad_uses_separate_workspace_and_rejects_demo(tmp_path, monkeypatch)
     launcher.parent.mkdir(parents=True)
     launcher.write_text(json.dumps({"assets": [{"name": "nova5-trajectory-sender"}]}))
     with pytest.raises(RuntimeError, match="Unexpected launcher"):
-        inst.validate_gamepad()
+        inst.validate_launcher()
     monkeypatch.setattr(standalone.platform, "release", lambda: "Microsoft-WSL2")
     with pytest.raises(SystemExit):
         standalone.arguments(["install", "--gamepad"])

@@ -31,6 +31,29 @@ def workspace(tmp_path, monkeypatch):
     return root
 
 
+def test_rpc_service_selection(tmp_path):
+    config = tmp_path / "service.json"
+    config.write_text("{}")
+    install = ["install", "--robot", "so101", "--rpc-service-config", str(config)]
+    with pytest.raises(SystemExit):
+        cli.arguments(install)
+    for extra in (["--gamepad"], ["--ros2", "jazzy"], ["--shared-root", str(tmp_path)]):
+        with pytest.raises(SystemExit):
+            cli.arguments([*install, "--rpc-manifest", "providers.json", *extra])
+    from install_state import files
+
+    report = {"robot": "so101", "rpc_service_config": str(config), "rpc_digest": files(config)}
+    args = ["run", "--robot", "so101"]
+    with pytest.raises(RuntimeError, match="rpc-service-config"):
+        cli.Installer(cli.arguments([*args, "start"])).check_identity(report)
+    runner = cli.Installer(cli.arguments([*args, "--rpc-service-config", str(config), "start"]))
+    runner.check_identity(report)
+    config.write_text("[]")
+    with pytest.raises(RuntimeError, match="definition changed"):
+        runner.check_identity(report)
+    cli.Installer(cli.arguments([*args, "stop"])).check_identity(report)
+
+
 @pytest.mark.parametrize("robot", cli.ROBOTS)
 def test_robot_inputs(robot):
     args = cli.arguments(["install", "--robot", robot])

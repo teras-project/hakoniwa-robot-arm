@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
@@ -17,6 +18,23 @@ from common import arm  # noqa: E402
 
 
 class StandaloneBuildTest(unittest.TestCase):
+    def test_rpc_requires_matching_provider_and_service_names(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest, config = root / "manifest.json", root / "service.json"
+            plugin = root / "plugin.so"
+            plugin.touch()
+            services = [{"name": "ServoJ"}]
+            manifest.write_text(json.dumps({"robots": [{"plugin": {"library": plugin.name}, "services": services}]}))
+            config.write_text(json.dumps({"services": services}))
+            self.assertEqual(arm.rpc_robots(manifest, config)[0]["plugin"]["library"], str(plugin.resolve()))
+            for names in ([], services * 2, [{"name": "Stop"}]):
+                config.write_text(json.dumps({"services": names}))
+                with self.assertRaises(arm.RecipeError):
+                    arm.rpc_robots(manifest, config)
+            with self.assertRaises(arm.RecipeError):
+                arm.configure(True, rpc_service_config=config)
+
     def test_host_profile_reopens_isolated_sources_and_honors_overrides(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             work = Path(directory) / "work with spaces"
