@@ -54,7 +54,7 @@ def test_robot_inputs(robot):
     assert all(len(p["positions"]) == len(joints) for p in demo["points"])
 
 
-@pytest.mark.parametrize("robot", cli.ROBOTS)
+@pytest.mark.parametrize("robot", (*cli.ROBOTS, "iiwa14"))
 def test_recipes_cover_the_standalone_pins(robot):
     installer = cli.Installer(cli.arguments(["install", "--robot", robot]))
     pins = json.loads((cli.ROOT / "versions/standalone.json").read_text())
@@ -1173,3 +1173,17 @@ def test_sensor_mode_and_restrictions():
         cli.Installer(cli.arguments([*args, "--sensors"])).check_identity(report)
         with pytest.raises(RuntimeError, match="Sensor mode mismatch"):
             cli.Installer(cli.arguments(args)).check_identity(report)
+
+
+def test_iiwa_only_supports_standalone():
+    for extra in (["--ros2", "jazzy"], ["--shared-root", "shared"], ["--gamepad"]):
+        with pytest.raises(SystemExit):
+            cli.arguments(["install", "--robot", "iiwa14", *extra])
+    assert "iiwa14" not in cli.ROBOTS
+    args = cli.arguments(["test", "--robot", "iiwa14", "--sensors", "--smoke"])
+    assert args.sensors and args.robot == "iiwa14"
+    recipe = cli.Installer(args).runtime.parent
+    assert json.loads((recipe / "asset-manifest.json").read_text())["model"] == "iiwa14.xml"
+    assert json.loads((recipe / "demo-trajectory.json").read_text())["joint_names"] == [
+        f"joint{i}" for i in range(1, 8)
+    ]

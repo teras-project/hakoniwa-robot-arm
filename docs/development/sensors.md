@@ -1,5 +1,7 @@
 # センサの実装を選ぶ準備
 
+[iiwa 14 の力覚試験](../advanced/iiwa14.md)でも同じ `--sensors` オプションを使えます。
+
 ## SO-101 で OSS のセンサを試す
 
 Ubuntu 24.04 または macOS（Apple Silicon）で[ホストを準備](../installation/standalone.md#1-ホストを準備する)し、リポジトリのルートで実行します。

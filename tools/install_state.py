@@ -54,6 +54,7 @@ def inputs(root, inst):
         recipe / "actuator.yaml",
         recipe / "contact-excludes.yaml",
         recipe / "config/actuator",
+        recipe / "config/model",
         recipe / "model-forge-requirements.txt",
         recipe / "bucket-proxy-requirements.txt",
         recipe / "bucket-collision.yaml",

@@ -14,7 +14,7 @@
 | [Ubuntu 22.04・ROS 2 Humble](ros2.md#ubuntu-2204humble) | `./install.sh` | `./run.sh`・`./test.sh`（3コマンドに `--ros2 humble` を指定） | `../work-ros2-humble/<robot>` |
 | [Linux・ローカル Docker Engine](docker.md) | `./docker/arm.bash install` | `./docker/arm.bash test` | `../work-docker-arms/<robot>/work` |
 
-Nova5（`nova5`）、FR5（`fr5`）、SO-101（`so101`）は上記の全構成で選べます。Ubuntu 24.04・macOS の箱庭単体では [Excavator の移動モデル](standalone.md#mathscavator9000-の移動モデル)も `--robot excavator` で構築できます。別の機種に切り替える前にシミュレータを停止してください。
+Nova5（`nova5`）、FR5（`fr5`）、SO-101（`so101`）は上記の全構成で選べます。Ubuntu 24.04・macOS の箱庭単体では [iiwa 14](../advanced/iiwa14.md)（`--robot iiwa14`）に加え、[Excavator の移動モデル](standalone.md#mathscavator9000-の移動モデル)も `--robot excavator` で構築できます。iiwa 14 と Excavator では `--shared-root` を使えません。別の機種に切り替える前にシミュレータを停止してください。
 
 ## ホスト用コマンドの指定
 
@@ -24,7 +24,7 @@ Nova5（`nova5`）、FR5（`fr5`）、SO-101（`so101`）は上記の全構成�
 | `--all`・`--list` | install 専用。`--robot` の代わりに指定し、Nova5・FR5・SO-101 を順に構築、または構築記録を一覧表示する |
 | `--shared-root <path>` | 箱庭単体の3機種で[互換性のあるビルドを共有](standalone.md#単体構成の共通基盤を試すlinux--macos--windows)する。Excavator は対象外 |
 | `--gamepad` | [DualSense 用の構成](standalone.md#dualsense-で手動操作する)。install・run・test に指定し、既定では `../work-gamepad/<robot>` を使う |
-| `--sensors` | SO-101 の箱庭単体で [OSS の力覚と LiDAR](../development/sensors.md)を有効化。install・run・test に指定 |
+| `--sensors` | 箱庭単体で [SO-101 の力覚と LiDAR](../development/sensors.md)または [iiwa 14 の力覚](../advanced/iiwa14.md)を有効化。install・run・test に指定 |
 | `--ros2 humble`・`--ros2 jazzy` | Ubuntu の ROS 2 連携用。省略時は箱庭単体を選択 |
 | `--check` | install 専用。前提ツールなどをオフラインで調べて終了。構築は行わない |
 | `--environment yes`・`--environment no` | install 専用。既定は `yes`。機種ごとの床や障害物とその衝突判定を有効にする。Excavator は指定にかかわらず `no` |

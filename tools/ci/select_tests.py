@@ -18,6 +18,12 @@ def targets(path):
         path.startswith("docs/") and path.endswith((".md", ".gif", ".png", ".jpg"))
     ):
         return (), (), "documentation"
+    if path.startswith(("recipes/iiwa14/", "sources/models/iiwa14/")) or path in (
+        "tools/recipe/iiwa14.py", "tools/configure_iiwa14_mjcf.py",
+    ):
+        return ("standalone",), ("iiwa14",), "iiwa 14 standalone"
+    if path == "tools/control/read_wrench.py":
+        return ("standalone",), ("so101", "iiwa14"), "reference sensors"
     if path.startswith(("recipes/excavator/", "sources/models/excavator/")) or path in (
         "tools/recipe/excavator.py", "tools/normalize_excavator_model.py",
         "tools/configure_excavator_mobile_base.py", "tools/control/ps5_excavator_manual.py",
@@ -66,7 +72,7 @@ def changed_paths(base, head):
 
 
 def robots_for(suite):
-    return (*ROBOTS, "excavator") if suite == "standalone" else ROBOTS
+    return (*ROBOTS, "excavator", "iiwa14") if suite == "standalone" else ROBOTS
 
 
 def select(paths):

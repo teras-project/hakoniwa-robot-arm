@@ -4,14 +4,15 @@
 
 | 対象 | 固定値や取得元の管理場所 |
 | --- | --- |
-| 単体構成の4機種で使う Business Pack、Foundation 4部品、MuJoCo Robots、MBody Registry | [versions/standalone.json](../../versions/standalone.json) に SHA を集約。Foundation の取得元は固定した Business Pack の `catalog/foundation-components.json`、その他の Recipe 依存の取得元は各 Recipe を参照 |
-| Robot Runtime | [versions/standalone.json](../../versions/standalone.json) の `runtime` に上流 URL と SHA を集約。4機種の単体構成と Nova5・FR5・SO-101 の ROS 2 構成で同じ版を使い、各 Recipe の URL も照合 |
+| 単体構成の5機種で使う Business Pack、Foundation 4部品、MuJoCo Robots、MBody Registry | [versions/standalone.json](../../versions/standalone.json) に SHA を集約。Foundation の取得元は固定した Business Pack の `catalog/foundation-components.json`、その他の Recipe 依存の取得元は各 Recipe を参照 |
+| Robot Runtime | [versions/standalone.json](../../versions/standalone.json) の `runtime` に上流 URL と SHA を集約。5機種の単体構成と Nova5・FR5・SO-101 の ROS 2 構成で同じ版を使い、各 Recipe の URL も照合 |
+| Sensor Adapter | [versions/standalone.json](../../versions/standalone.json) の `sensors` で固定。`--sensors` を選択した SO-101 と iiwa 14 で使用 |
 | モデル | [sources/models](../../sources/models) の各機種の `source.yaml`。FR5 は取得時に `model-forge/fr5/source.json` を保存。取得定義の変更時や、記録のない旧環境に原本・調整済み URDF が残っている場合は[新しい生成先を使用](../../sources/models/fr5/README.md) |
 | MuJoCo | 固定した MuJoCo Robots の `MUJOCO_VERSION.txt`。実行ファイルのリンク先を Ubuntu では `readelf -d`、macOS では `otool -L` で検査し、Nova5 と FR5 では `recipes/<robot>/model-forge-requirements.txt` で導入した Python 版も照合 |
 
 `install.sh` が Recipe の実行前に固定した checkout を用意するため、手動操作と共用の Recipe や Business Pack の `plan` には `main` や `unpinned` が残ります。構築後は各 checkout と Foundation のインストール記録（`source_revision`）を検査します。OS パッケージや Python の推移的依存までは固定しません。[tools/dobot/versions.json](../../tools/dobot/versions.json) は ROS 2 の Dobot サービス用で、Nova5 のモデル取得には使いません。
 
-Foundation の4部品は Nova5・FR5・SO-101・Excavator の `*-joint-trajectory-control.yaml` の `foundation_requirements.<部品>.source.revision` にも同じ SHA を指定します。週次更新では JSON と4つの Recipe を一緒に更新します。手動で版を試す際も5ファイルを揃えてください。インストーラは取得前に不一致を検出し、Business Pack は導入記録と照合します。単独で Recipe を実行する場合は [#304](https://github.com/hakoniwalab/hakoniwa-business-pack/pull/304) を含む版を使用してください。手動の configure ではクリーンな兄弟 checkout が切り替わることがあるため、別の版も使用する場合は取得先を分けます。
+Foundation の4部品は Nova5・FR5・SO-101・Excavator・iiwa 14 の `*-joint-trajectory-control.yaml` の `foundation_requirements.<部品>.source.revision` にも同じ SHA を指定します。週次更新では JSON と5つの Recipe を一緒に更新します。手動で版を試す際も6ファイルを揃えてください。インストーラは取得前に不一致を検出し、Business Pack は導入記録と照合します。単独で Recipe を実行する場合は [#304](https://github.com/hakoniwalab/hakoniwa-business-pack/pull/304) を含む版を使用してください。手動の configure ではクリーンな兄弟 checkout が切り替わることがあるため、別の版も使用する場合は取得先を分けます。
 
 ### Foundation の取得先と更新候補の照合
 
@@ -56,7 +57,7 @@ git ls-remote --exit-code https://github.com/hakoniwalab/hakoniwa-business-pack.
 
 ## 週次の更新 PR
 
-通常のインストールは引き続き固定 SHA を使います。更新処理ごとに対象が異なります。Foundation は上記の4機種、モデルの追跡と Dependabot の Python 更新は Nova5・FR5・SO-101 が対象です。iiwa 14 の Recipe は自動更新の対象外です。
+通常のインストールは引き続き固定 SHA を使います。更新処理ごとに対象が異なります。Foundation は上記の5機種、モデルの追跡と Dependabot の Python 更新は Nova5・FR5・SO-101 が対象です。iiwa 14 のモデルと Sensor Adapter は手動で更新します。
 
 - [Dependabot](../../.github/dependabot.yml) が火曜に GitHub Actions と Forge の Python パッケージを別グループで調べます。`mujoco-core` は除外します。手動確認は Insights → Dependency graph → Dependabot で対象の Check for updates を実行します。個別の保留は `ignore` に追加します。
 - [Propose asset updates](../../.github/workflows/update-assets.yml) が火曜 03:23 UTC に箱庭やモデルを調べます。Actions → Propose asset updates → Run workflow で main を選びます。既定では概要の表示だけです。Only show candidates を外すと差分のあるグループごとに PR を作成または更新します。
@@ -76,9 +77,9 @@ Excavator の[掘削用パッケージ](../../recipes/excavator/bucket-proxy-req
 
 週次・手動ともに、読み取り専用の `verify-foundation` ジョブで [Business Pack の固定版](https://github.com/hakoniwalab/hakoniwa-business-pack/tree/c74122e83d107c7061deedca59887e790ccfd95a) を使います。編集ツールの版はワークフロー内で管理し、更新候補の Business Pack は実行しません。ツールを更新する際は `ref` の変更を別途レビューしてください。
 
-1. [検証スクリプト](../../tools/ci/verify_foundation.py) が Nova5、FR5、SO-101、Excavator の Recipe を一時領域にコピーし、変更する各コンポーネントに対して `recipe.py update-revision` を実行します。
+1. [検証スクリプト](../../tools/ci/verify_foundation.py) が Nova5、FR5、SO-101、Excavator、iiwa 14 の Recipe を一時領域にコピーし、変更する各コンポーネントに対して `recipe.py update-revision` を実行します。
 2. 編集結果と自動更新の提案を比較し、`recipe.py outdated` で保留中のものも含めた全 Foundation の固定値を `versions/standalone.json` と照合します。
-3. 公開ジョブには検証した5ファイルの SHA-256 だけを渡します。公開ジョブが独立に計算した内容と一致する場合にだけ Foundation の PR を作成・更新できます。途中で上流の main が進んだ場合はワークフローを再実行します。検証に失敗しても他のグループは処理を継続します。
+3. 公開ジョブには検証した6ファイルの SHA-256 だけを渡します。公開ジョブが独立に計算した内容と一致する場合にだけ Foundation の PR を作成・更新できます。途中で上流の main が進んだ場合はワークフローを再実行します。検証に失敗しても他のグループは処理を継続します。
 
 ### 権限とレビュー
 

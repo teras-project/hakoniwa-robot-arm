@@ -8,8 +8,8 @@
 
 | 利用構成 | Nova5 | FR5 | SO-101 | Excavator | iiwa 14 |
 | --- | :---: | :---: | :---: | :---: | :---: |
-| [Ubuntu 24.04 単体](../installation/standalone.md#ubuntu-2404) | ✅ | ✅ | ✅ | ✅ | — |
-| [macOS 単体（Apple Silicon）](../installation/standalone.md#macosapple-silicon) | ✅ | ✅ | ✅ | ✅ | — |
+| [Ubuntu 24.04 単体](../installation/standalone.md#ubuntu-2404) | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [macOS 単体（Apple Silicon）](../installation/standalone.md#macosapple-silicon) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Windows 11 x64 単体](../installation/windows.md) | ✅ | ✅ | ✅ | — | — |
 | [Ubuntu 22.04・ROS 2 Humble](../installation/ros2.md#ubuntu-2204humble) | ✅ | ✅ | ✅ | — | — |
 | [Ubuntu 24.04・ROS 2 Jazzy](../installation/ros2.md#ubuntu-2404jazzy) | ✅ | ✅ | ✅ | — | — |
@@ -22,8 +22,8 @@
 
 | 機能 | Nova5 | FR5 | SO-101 | Excavator | iiwa 14 |
 | --- | :---: | :---: | :---: | :---: | :---: |
-| [箱庭単体の自動デモ](../operation/standalone.md) | ✅ | ✅ | ✅ | [✅](../installation/standalone.md#mathscavator9000-の移動モデル) | [手動構築](../advanced/iiwa14.md#アームを動かす) |
-| [OSS センサー](../development/sensors.md) | — | — | 力覚・LiDAR | — | [力覚（手動構築）](../advanced/iiwa14.md#力覚センサーを使う) |
+| [箱庭単体の自動デモ](../operation/standalone.md) | ✅ | ✅ | ✅ | [✅](../installation/standalone.md#mathscavator9000-の移動モデル) | [✅](../advanced/iiwa14.md) |
+| [OSS センサー](../development/sensors.md) | — | — | 力覚・LiDAR | — | [力覚](../advanced/iiwa14.md#力覚センサーを使う) |
 | [ゲームパッド操作](../installation/standalone.md#dualsense-で手動操作する) | ✅ | ✅ | ✅ | [手動構築](../../recipes/excavator/config/environment/README.md#再生成と実行) | — |
 | [デジタルツイン動作](dobot-services.md) | ✅ | — | — | — | — |
 
@@ -41,7 +41,7 @@
 | FAIRINO FR5 | `fr5` | `FR5WM.contact.xml` | 6軸。[URDF の不整合](../../sources/models/fr5/README.md)を初回に作業コピーで補正 |
 | SO-101 follower | `so101` | `so101.xml` | アーム5軸とグリッパー。[キューブ把持](../examples/so101-grasp.md)は専用の軌道を使用 |
 | MathScavator9000 Excavator | `excavator` | `excavator.mobile.xml` | 6輪の走行台車と4関節。[走行と実験的な掘削](../advanced/excavator/README.md)・[Windows 手動構築](../advanced/excavator/windows.md) |
-| KUKA LBR iiwa 14 | 対象外 | `iiwa14.xml` | 7軸と[手首の力覚センサー](../advanced/iiwa14.md#力覚センサーを使う)。Recipe で手動構築 |
+| KUKA LBR iiwa 14 | `iiwa14` | `iiwa14.xml` | 7軸と[手首の力覚センサー](../advanced/iiwa14.md)。力覚の試験は `--sensors` を指定 |
 
 FR5 と SO-101 の [ROS 2 操作](../operation/ros2.md#仮想アームに指令を送る)には `/joint_trajectory` と `/joint_states` を使います。
 

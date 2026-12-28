@@ -16,7 +16,7 @@ STANDALONE = Path("versions/standalone.json")
 ROS = Path("tools/dobot/versions.json")
 FOUNDATION_RECIPES = tuple(
     Path(f"recipes/{arm}/{arm}-joint-trajectory-control.yaml")
-    for arm in ("nova5", "fr5", "so101", "excavator")
+    for arm in ("nova5", "fr5", "so101", "excavator", "iiwa14")
 )
 
 

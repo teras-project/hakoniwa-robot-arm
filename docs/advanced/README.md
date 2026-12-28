@@ -14,7 +14,7 @@ CI では [Ubuntu ホストとコンテナの接続](../../.github/workflows/doc
 ## 機種別の手順
 
 - [Excavator の走行と掘削](excavator/README.md) — [Ubuntu・macOS の移動モデル](../installation/standalone.md#mathscavator9000-の移動モデル)は `install.sh` で構築できます。実験的な掘削と Windows native は手動です。
-- [KUKA iiwa 14 と手首の力覚センサー](iiwa14.md) — Recipe で手動構築します。
+- [KUKA iiwa 14 と手首の力覚センサー](iiwa14.md) — 箱庭単体のインストーラと手動の Recipe の両方を使えます。
 
 ## Nova5 の実機接続
 

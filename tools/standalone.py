@@ -48,7 +48,7 @@ def arguments(argv=None):
     run.set_defaults(non_interactive=True, check=False)
     for command in (install, test, run):
         selection = command.add_mutually_exclusive_group()
-        selection.add_argument("--robot", choices=(*ROBOTS, "excavator"), help="default: nova5")
+        selection.add_argument("--robot", choices=(*ROBOTS, "excavator", "iiwa14"), help="default: nova5")
         if command is install:
             selection.add_argument("--all", action="store_true", help="install the three standard arms")
             selection.add_argument("--list", action="store_true", help="list local installations")
@@ -91,7 +91,7 @@ def arguments(argv=None):
     if args.gamepad:
         from recipe.common.gamepad_profile import resolve_dualsense_profile
 
-        if args.ros2 or args.shared_root or args.robot == "excavator":
+        if args.ros2 or args.shared_root or args.robot not in ROBOTS:
             parser.error("--gamepad requires a standalone arm without --shared-root or --ros2")
         try:
             resolve_dualsense_profile(ROOT)
@@ -103,12 +103,14 @@ def arguments(argv=None):
         if args.list and any((args.check, args.doctor, args.dry_run, args.force, args.update)):
             parser.error("--list cannot be combined with another installation mode")
     if args.sensors:
-        if (args.robot != "so101" or args.ros2 or args.gamepad or args.shared_root
+        if (args.robot not in ("so101", "iiwa14") or args.ros2 or args.gamepad or args.shared_root
                 or getattr(args, "rpc_service_config", None)
                 or platform.system() not in ("Linux", "Darwin")):
-            parser.error("--sensors requires standalone SO-101 on Ubuntu or macOS")
+            parser.error("--sensors requires standalone SO-101 or iiwa 14 on Ubuntu or macOS")
         if args.action == "install" and args.environment == "no":
             parser.error("--sensors requires --environment yes")
+    if args.robot == "iiwa14" and (platform.system() not in ("Linux", "Darwin") or args.ros2 or args.shared_root):
+        parser.error("iiwa 14 requires standalone Ubuntu or macOS without --shared-root")
     if args.robot == "excavator":
         if platform.system() not in ("Linux", "Darwin") or args.ros2 or args.shared_root:
             parser.error("Excavator requires standalone Ubuntu or macOS without --shared-root")

@@ -100,7 +100,7 @@ def verify(manifest_path, trajectory_path):
         if manifest_path.name == "asset-manifest-sensors.json":
             from read_wrench import verify_sensors
 
-            verify_sensors(manager, manifest, manifest_path.parent)
+            verify_sensors(manager, manifest, manifest_path.parent, trajectory_path)
     finally:
         manager.stop_service_nowait()
 

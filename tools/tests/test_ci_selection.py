@@ -26,7 +26,7 @@ def test_only_documentation(tmp_path, monkeypatch):
 @pytest.mark.parametrize("paths", [[], ["CMakeLists.txt"], ["unknown"], ["docs/setup.sh"], [".github/workflows/ros2.yml"]])
 def test_default_to_all(paths):
     jobs, _ = select(paths)
-    assert jobs.pop("standalone") == [*ROBOTS, "excavator"]
+    assert jobs.pop("standalone") == [*ROBOTS, "excavator", "iiwa14"]
     assert all(jobs[suite] == list(ROBOTS) for suite in SUITES if suite != "standalone")
 
 
@@ -83,6 +83,18 @@ def test_excavator_only(path):
     assert jobs == dict(standalone=["excavator"], windows=[], ros2=[], docker=[])
 
 
+@pytest.mark.parametrize("path", ["recipes/iiwa14/config/model/wrist-payload.json", "sources/models/iiwa14/x",
+                                  "tools/recipe/iiwa14.py", "tools/configure_iiwa14_mjcf.py"])
+def test_iiwa_only(path):
+    jobs, _ = select([path])
+    assert jobs == dict(standalone=["iiwa14"], windows=[], ros2=[], docker=[])
+
+
+def test_sensor_reader_selection():
+    jobs, _ = select(["tools/control/read_wrench.py"])
+    assert jobs == dict(standalone=["so101", "iiwa14"], windows=[], ros2=[], docker=[])
+
+
 def test_representative_and_specific_changes_combine():
     jobs, _ = select(["run.sh", "tools/recipe/fr5.py", "tools/tests/test_ci_selection.py"])
     assert jobs["standalone"] == jobs["ros2"] == ["nova5", "fr5"]
@@ -107,5 +119,5 @@ def test_force_full(monkeypatch, tmp_path):
         monkeypatch.setenv(key, key)
     main()
     output = Path("GITHUB_OUTPUT").read_text()
-    assert "excavator" in output and output.count("so101") == 4
+    assert "excavator" in output and output.count("so101") == 4 and output.count("iiwa14") == 1
     assert "full-ci label" in Path("GITHUB_STEP_SUMMARY").read_text()

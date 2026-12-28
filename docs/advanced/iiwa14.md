@@ -1,6 +1,34 @@
 # KUKA iiwa 14 と手首の力覚センサーを動かす
 
-7軸アーム KUKA LBR iiwa 14 を、箱庭単体で動かす手順です。モデルは MuJoCo Menagerie から取得し、手首に力覚センサーと道具を付けます。現時点では Recipe による手動構築だけに対応し、インストーラの `--robot iiwa14` は使えません。
+7軸アーム KUKA LBR iiwa 14 を、箱庭単体で動かす手順です。モデルは MuJoCo Menagerie から取得し、手首に力覚センサーと道具を付けます。Ubuntu 24.04 と macOS（Apple Silicon）の箱庭単体では、インストーラで構築できます。
+
+## インストーラで動かす
+
+[ホストを準備](../installation/standalone.md#1-ホストを準備する)してから、リポジトリのルートで実行します。既定の作業先は `../work-standalone/iiwa14` です。
+
+```bash
+./install.sh --robot iiwa14 --headless --non-interactive
+./test.sh --robot iiwa14 --smoke
+./run.sh --robot iiwa14 start
+./run.sh --robot iiwa14 status
+./run.sh --robot iiwa14 stop
+./run.sh --robot iiwa14 status
+```
+
+`observed motion` に `joint1` から `joint7` が並び、起動後に `RUNNING`、停止後に `TERMINATED` が表示されることを確認します。Viewer を使う場合は停止後に `--headless` を外して再インストールします。
+
+### 静止時の力覚を試験する
+
+```bash
+./install.sh --robot iiwa14 --sensors --headless --non-interactive
+./test.sh --robot iiwa14 --sensors --smoke
+```
+
+[OSS の reference 実装](../development/sensors.md)だけを使います。7関節の動作を確認した後、最初の力覚サンプルから軌道全体の時間とさらに1秒を待ちます。異なる時刻の3点で、力の大きさが [`tool.mass_kg`](../../recipes/iiwa14/config/model/wrist-payload.json) × 9.81（既定で約 9.146 N）の ±0.05 N に収まることを確認します。センサー本体の質量は加えません。受信や時刻の更新が止まるとタイムアウトし、力が範囲を外れると実測値と期待値が表示されます。
+
+この構成で起動する場合は `./run.sh --robot iiwa14 --sensors start` を使い、status・stop にも `--sensors` を指定してください。センサーを外す場合は、停止後に最初の構築コマンドを実行します。iiwa 14 は `--all`、`--list`、共有構成、ゲームパッド、ROS 2、Windows の対象外です。
+
+## 手動の Recipe で構築する
 
 [準備](#準備) → [アームを動かす](#アームを動かす) → [力覚センサーを使う](#力覚センサーを使う) → [確認済みの範囲](#確認済みの範囲)
 
@@ -110,10 +138,10 @@ python tools/recipe/iiwa14.py status
 | 確認日 | 環境とセンサー実装 | 結果 |
 | --- | --- | --- |
 | 2026-12-24 | macOS arm64、MuJoCo 4.2.0、OSS の `reference`、画面なしで起動 | このページの手順を空のフォルダから実行。モデル取得、ビルド、7関節の動作、停止に成功。静止時の力は 9.146 N で、道具の重さと一致 |
-| 2026-12-24 | macOS arm64、MuJoCo 3.16.0（`versions/standalone.json` の固定版）、センサーなし | モデル取得、ビルド、7関節の動作、停止に成功 |
+| 2026-12-24 | macOS arm64、MuJoCo 3.16.0（当時の固定版）、センサーなし | モデル取得、ビルド、7関節の動作、停止に成功 |
 | 2026-11-19 | macOS arm64、hakoniwalab 版、Viewer あり、箱庭ラボの Sensor PRO のセンサー設定（このリポジトリには含まない） | 1 kHz の力覚出力を、箱庭を通さない計算と比較。重力による成分の差は6回の実行で 0.02 N RMS 以内 |
 
-`reference` の結果は1行目だけです。3行目は Sensor PRO を使った結果で、`reference` の精度を示すものではありません。2026-12-24 の Business Pack は `4b134bf`、Robot Runtime は `62a5dd4`、MuJoCo Robots は `fe88895` です（1行目）。
+Sensor PRO を使った結果は同製品の検証に限られます。2026-12-24 の Business Pack は `4b134bf`、Robot Runtime は `62a5dd4`、MuJoCo Robots は `fe88895` です。
 
 Linux、Windows、ROS 2、このリポジトリでの Viewer 表示は未確認です。
 
