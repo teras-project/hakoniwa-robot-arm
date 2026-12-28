@@ -114,6 +114,8 @@ Ubuntu では Nova5 のビルドで共通アプリの RPC 設定テスト5件を
 | `standalone-versions.json` | 初回構築が成功したときの依存リポジトリ、モデルの取得定義、MuJoCo の版 |
 | `ccache.log` | ccache を有効にしたジョブのヒット数とミス数 |
 | `check.log`、`install.log`、`reinstall.log` | ホストの不足パッケージ、取得、Forge、ビルド、再実行時のエラー |
+| `sensor-install.log`、`sensor-smoke.log` | SO-101 と iiwa 14 のセンサービルド、受信時刻と測定値、終了確認 |
+| `servoj.log` | Ubuntu の SO-101 で使った Runtime と MuJoCo の版、RPC の応答と関節角 |
 | `smoke.log`、Plant と送信プロセスの標準出力・標準エラー | 起動状態、軌道送信、JointState と終了確認 |
 
 ログは実行した工程のものだけが残ります。モデル、変換結果、認証情報を含むセッションファイルは収集対象から外しています。
