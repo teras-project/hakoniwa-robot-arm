@@ -61,9 +61,12 @@ def inputs(root, inst):
         *sorted((root / "tools").glob("*.py")),
     )
     forge = digest([base, scripts, model_inputs])
-    runtime = digest([base, scripts, inst.args.headless,
+    rpc = inst.args.rpc_service_config
+    runtime = digest([base, scripts, inst.args.headless, bool(rpc),
                       files(root / "CMakeLists.txt", root / "src", root / "apps")])
-    config = digest([forge, runtime, inst.args.environment, inst.args.gamepad, files(inst.runtime.parent,
+    config = digest([forge, runtime, inst.args.environment, inst.args.gamepad,
+                     files(rpc, inst.args.rpc_manifest) if rpc else None, inst.args.rpc_client,
+                     files(inst.runtime.parent,
                      root / "profiles", root / "tools/recipe")])
     return dict(foundation=base, forge=forge, configure=config, runtime=runtime)
 

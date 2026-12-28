@@ -69,6 +69,7 @@ To [control the arm with ROS 2](docs/operation/ros2.md) on Ubuntu, add `--ros2 h
 ## Explore further
 
 - [User guide](docs/README.md) — Installation, simulator controls and troubleshooting.
+- [SO-101 RPC services](docs/development/rpc-services.md) — Run the ServoJ, Stop and GetAngle example on Ubuntu.
 - [Examples](docs/examples/README.md) — Gamepad control, SO-101 pick and place and custom ROS 2 nodes.
 - [Advanced setups](docs/advanced/README.md) — Real robot integration, host + Docker and Excavator.
 - [Architecture](docs/design/architecture.en.md) — How Hakoniwa and MuJoCo work together.

@@ -7,7 +7,45 @@
 - 使えるのは、Asset Manifest の `robots` にサービスを書いた構成です。通信には Core の共有メモリを使うため、クライアントも同じホストで動かします。
 - `robots` のサービスと `--rpc-service-config` は必ず組で指定します。片方だけでは、起動時に `Manifest services must be paired with --rpc-service-config` と表示して停止します。
 - サービスを共有ライブラリのプラグインで実装する場合は、`python tools/recipe/<robot>.py build --controller-plugin` でビルドします。付けずにビルドすると、起動時に `service plugins are disabled` と表示して停止します。
-- 直接起動する場合のオプションです。Recipe の `configure`、`install.sh`、`run.sh` からは、まだ指定できません。
+- SO-101 の箱庭単体では Recipe とインストーラからも指定できます。ROS 2、共有構成、ゲームパッドとの併用はできません。通常のインストールではプラグインの読み込みを無効にしています。
+
+## SO-101 の実通信試験
+
+Ubuntu 24.04 で[ホストを準備](../installation/standalone.md#1-ホストを準備する)し、リポジトリのルートで次を実行します。既定の兄弟ディレクトリに固定版の Robot Runtime がある構成を使います。試験には専用の作業先を使い、シミュレーターを停止してから開始してください。
+
+```bash
+work="$PWD/../work-rpc/so101"
+./install.sh --work-dir "$work" --robot so101 --headless --non-interactive
+./test.sh --work-dir "$work" --robot so101 --smoke
+./tools/tests/so101_rpc.sh "$work"
+```
+
+[試験スクリプト](../../tools/tests/so101_rpc.sh)は `$work/servoj` に[固定版](../../tools/dobot/versions.json)の PDU Registry・PDU RPC と型生成用の仮想環境を用意します。Runtime のサンプルプラグインをビルドし、同じ `robots.json` からクライアント定義を含む `service.json` を生成して再インストールします。自動デモは起動しません。クライアントが `ServoJ`、`GetAngle`、`Stop` を呼び出し、関節の移動・停止後の保持・JointState との一致を確認します。S1〜S6 の結果、読み込んだ MuJoCo、停止後の `TERMINATED` を確認してください。
+
+## 自分のサービスを登録する
+
+下の使用例で作った Manifest とサービス定義を指定します。Manifest からは `robots` だけを読み、モデルと接続先は Recipe のものを使います。ライブラリの相対パスは Manifest が基準です。プラグインやクライアントは実行コードなので、信頼できるファイルだけを指定してください。
+
+```bash
+args=(--robot so101 --work-dir "$PWD/../work-rpc/so101" --rpc-service-config "$PWD/service.json")
+./install.sh "${args[@]}" --headless --non-interactive --rpc-manifest "$PWD/robots.json" \
+    --rpc-client "$PWD/client"
+./run.sh "${args[@]}" start
+./run.sh "${args[@]}" status
+./run.sh "${args[@]}" stop
+```
+
+`--rpc-client` は任意です。指定した実行ファイルはサービス定義の絶対パスを第1引数に受け取り、プラント起動後、Core 開始前に共有メモリに登録します。指定しなければクライアントは自分で用意してください。起動時にはインストール時と同じサービス定義を指定します。変更したら再インストールします。通常デモと `test.sh --smoke` に戻す場合も、RPC オプションを外して再インストールします。
+
+手動の Recipe ではワークスペース内で次を実行します。
+
+```bash
+python tools/recipe/so101.py configure --headless --realtime-sync-cycle-msec 2 \
+    --rpc-service-config "$PWD/service.json" --rpc-manifest "$PWD/robots.json" --rpc-client "$PWD/client"
+python tools/recipe/so101.py build --headless --controller-plugin
+python tools/recipe/so101.py start
+python tools/recipe/so101.py stop
+```
 
 ## Dobot 仮想サービスの設定との使い分け
 
