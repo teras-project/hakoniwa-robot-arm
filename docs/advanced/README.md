@@ -1,16 +1,20 @@
 # 応用構成
 
-Host + Docker ではホストでシミュレータを動かし、コンテナ内の ROS 2 と接続します。すべてをコンテナ内で動かす場合は [Linux の Docker-only インストーラ](../installation/docker.md)を使えます。
+## Host + Docker
 
-## インストーラの対象外
+ホストでシミュレータを動かし、Linux コンテナ内の ROS 2 Jazzy と接続します。Nova5・FR5・SO-101 は専用のコマンドで自動構築できます。すべてをコンテナ内で動かす場合は [Linux の Docker-only 手順](../installation/docker.md)を使います。
 
-| 構成 | 手動手順・状況 | 今後の対応 |
+| ホスト | 自動構築と動作試験（実験版） | Nova5 の手動構築 |
 | --- | --- | --- |
-| macOS Host + Docker | [ホストとコンテナの接続](host-docker/macos-linux.md)。Linux ホストの設定も併記 | [#44](https://github.com/teras-project/hakoniwa-robot-arm/issues/44) |
-| Windows Host + Docker | [PowerShell と Docker Desktop の手順](host-docker/windows.md)。Dobot 専用 Asset と RPC の結合は未検証 | [#45](https://github.com/teras-project/hakoniwa-robot-arm/issues/45) |
-| Excavator | [走行試験と実験的な掘削](excavator/README.md) | [#47](https://github.com/teras-project/hakoniwa-robot-arm/issues/47) |
+| macOS・Linux | [`tools/desktop.py`](host-docker/macos-linux.md#自動構築と仮想アームの試験実験版) | [ホストとコンテナの接続](host-docker/macos-linux.md#準備) |
+| Windows | [`desktop.ps1`](host-docker/windows.md#powershell-での自動構築実験版) | [PowerShell と Docker Desktop](host-docker/windows.md#準備) |
 
-[KUKA iiwa 14 と手首の力覚センサー](iiwa14.md)も、Recipe による手動構築だけに対応しています。
+CI では [Ubuntu ホストとコンテナの接続](../../.github/workflows/docker-only.yml)、[Windows 内の Nova5 の仮想 RPC](../../.github/workflows/windows-arm.yml) を試験します。macOS・Windows ホストと Docker Desktop 間の通信、Viewer 表示は未検証です。
+
+## 機種別の手順
+
+- [Excavator の走行と掘削](excavator/README.md) — [Ubuntu・macOS の移動モデル](../installation/standalone.md#mathscavator9000-の移動モデル)は `install.sh` で構築できます。実験的な掘削と Windows native は手動です。
+- [KUKA iiwa 14 と手首の力覚センサー](iiwa14.md) — Recipe で手動構築します。
 
 ## Nova5 の実機接続
 

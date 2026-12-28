@@ -2,6 +2,8 @@
 
 Nova5、FR5、SO-101 のうち1機種を選び、モデル生成から仮想環境での動作確認と停止までをホストの1つの端末から実行します。ホストには Git、Bash、ローカルの Docker Engine が必要です。ホスト側の ROS 2、Python、Foundation、実機は使いません。Viewer や個別の端末で操作する場合は[手動セットアップ](../development/docker.md#準備)を参照してください。
 
+ホストでシミュレータを動かし、コンテナで ROS 2 を使いたい場合は、[Host + Docker の自動構築（実験版）](../advanced/README.md#host--docker)を参照してください。下記の `docker/arm.bash` はシミュレータもコンテナ内で起動します。
+
 ## 構築と動作確認
 
 Ubuntu 24.04 x86_64 の通常ユーザーで、`docker version` にサーバーの情報が表示されることを確認します。次の例では新しいディレクトリに Robot Arm だけを clone します。既に clone している場合はリポジトリのルートからイメージ作成に進めます。
