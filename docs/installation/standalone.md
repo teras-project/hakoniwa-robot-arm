@@ -117,6 +117,19 @@ robot=nova5
 
 インストーラは固定した依存リポジトリを準備し、Business Pack の Workspace で Runtime Recipe の準備、Foundation の検査、Model Forge、Launcher 生成、ビルド、機種別の `doctor` を実行します。最後に依存バージョンを照合し、`[OK] Installed` と生成先が表示されれば構築完了です。`install.sh` はここまでで終了します。
 
+### 複数機種をまとめて構築する
+
+`--robot` の代わりに `--list` を指定すると、未構築の機種も含めて状態と作業先を表示します。作業先の作成や変更は行いません。同じ構成で `--all` を指定すると、表示された順に構築し、最初の失敗で停止します。
+
+```bash
+./install.sh --list
+./install.sh --all --headless --non-interactive
+```
+
+Ubuntu 24.04・macOS（Apple Silicon）の箱庭単体では、Nova5、FR5、SO-101、Excavator（移動モデル）、iiwa 14 の順です。従来の3機種に加えて2機種のモデル取得とビルドがあるため、初回は時間とディスク容量が余分に必要です。1機種だけ使う場合は `--robot` で指定してください。
+
+Windows native、`--shared-root`、`--ros2`、`--gamepad` の各対応環境では Nova5、FR5、SO-101 の3機種です。センサーや RPC を使う場合は `--robot` で対象機種を指定します。`--work-dir`、`--inherit-env`、`--clean` は `--list`、`--all` と併用できません。
+
 ## 3. シミュレータで動きを確認する
 
 構築時と同じ機種と生成先を使います。実行中のデモは先に停止し、同一ホストでは1機種ずつ実行してください。
@@ -218,7 +231,7 @@ root="$HOME/hako-shared"
 - `common/<id>/` が Business Pack の作業先です。Foundation、Python とネイティブ実行ファイルを共有します。互換性のある実行ファイルがあれば `[REUSE] Runtime` を表示します。viewer の有無やソース変更で実行ファイルは分かれます。実行時にも必要なので common は削除できません。
 - `robots/<robot>/<id>/` に構築記録を置き、Linux / macOS では機種ごとの Recipe およびモデルへのリンクを作ります。ログは `recipe/logs/` で確認できます。共有先は移動せず、同時に複数機種を起動しないでください。
 - `--shared-root` は ROS 2、`--inherit-env`、`--work-dir`、`--clean` と併用できません。全工程の再実行には `--force` を使います。
-- `--robot` の代わりに `--all` を指定すると Nova5、FR5、SO-101 の順で構築します。`--list` はこの3機種の構築記録の有無を表示します。動作確認には機種を指定して `--doctor` を使います。どちらも共有先の指定を省略すると機種ごとの既定の作業先を使います。
+- 共有先の3機種をまとめて構築するには `./install.sh --shared-root "$root" --all` を使います。`--shared-root` を省略すると[対象機種と作業先](#複数機種をまとめて構築する)が変わるので、一覧表示にも同じ共有先を指定してください。構築結果の診断には `--doctor` を使います。
 
 ### 共有先の削除（Linux / macOS）
 
@@ -260,6 +273,6 @@ Ubuntu 24.04・macOS（Apple Silicon）では[手順1](#1-ホストを準備す�
 
 起動後は `RUNNING`、停止後は `TERMINATED` を確認します。失敗時は作業先の `recipes/excavator-joint-trajectory-control/logs/` で `excavator-plant` と `excavator-demo-sender` の出力を確認してください。
 
-- `--all` と `--list` は Excavator を含みません。`--robot excavator` に `--shared-root`、`--ros2`、`--gamepad` は併用できません。
+- [`--all` と `--list`](#複数機種をまとめて構築する) もこの移動モデルを対象にします。`--robot excavator` に `--shared-root`、`--ros2`、`--gamepad` は併用できません。
 - `--environment yes` を付けても移動モデルを使います。[実験的な掘削と Windows native](../advanced/excavator/README.md)は手動で構築します。
 - [CI](../../.github/workflows/standalone.yml) は両 OS で画面なしの再構築、動作試験、起動・停止を確認します。移動モデルの Viewer 表示は未確認です。[手動構築の確認状況](../../recipes/excavator/README.md#確認状況)も参照してください。

@@ -22,9 +22,27 @@ INSTALL = ".\\install.ps1" if sys.platform == "win32" else "./install.sh"
 RUN = ".\\run.ps1" if sys.platform == "win32" else "./run.sh"
 TEST = ".\\test.ps1" if sys.platform == "win32" else "./test.sh"
 ROBOTS = ("nova5", "fr5", "so101")
+STANDALONE_ROBOTS = (*ROBOTS, "excavator", "iiwa14")
 SENSOR_ADAPTER = "hakoniwa-sensor-adapter"
 COMPOSER = "hakoniwa-business-pack"
 RUNTIME = "hakoniwa-robot-runtime"
+
+
+def robots_for(args):
+    if args.ros2 or args.shared_root or args.gamepad or platform.system() not in ("Linux", "Darwin"):
+        return ROBOTS
+    return STANDALONE_ROBOTS
+
+
+def install_options(args, robot):
+    selected = argparse.Namespace(**vars(args))
+    selected.robot = robot
+    selected.all = selected.list = False
+    if robot == "excavator":
+        selected.environment = "no"
+    if selected.doctor:
+        selected.action = "doctor"
+    return selected
 
 
 def arguments(argv=None):
@@ -32,7 +50,12 @@ def arguments(argv=None):
 
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
-    install = commands.add_parser("install", prog=INSTALL, help="install a robot arm")
+    install = commands.add_parser(
+        "install", prog=INSTALL, help="install a robot arm",
+        epilog="--list and --all select Nova5, FR5 and SO-101. Ubuntu 24.04 and Apple Silicon "
+               "macOS also include mobile Excavator and iiwa 14 unless --shared-root, --ros2 "
+               "or --gamepad is used. Sensors and RPC require --robot.",
+    )
     test = commands.add_parser("test", prog=TEST, help="check an installed arm")
     test.add_argument(
         "--smoke", action="store_true", required=True, help="check headless motion and shutdown"
@@ -53,10 +76,10 @@ def arguments(argv=None):
     install.add_argument("--rpc-client", type=Path, help="start this executable before Core with the service file")
     for command in (install, test, run):
         selection = command.add_mutually_exclusive_group()
-        selection.add_argument("--robot", choices=(*ROBOTS, "excavator", "iiwa14"), help="default: nova5")
+        selection.add_argument("--robot", choices=STANDALONE_ROBOTS, help="default: nova5")
         if command is install:
-            selection.add_argument("--all", action="store_true", help="install the three standard arms")
-            selection.add_argument("--list", action="store_true", help="list local installations")
+            selection.add_argument("--all", action="store_true", help="install robots in --list order")
+            selection.add_argument("--list", action="store_true", help="show status and paths, including missing robots")
         command.add_argument("--gamepad", action="store_true", help="use the standalone DualSense launcher")
         command.add_argument("--sensors", action="store_true", help="use standalone reference sensors")
         command.add_argument("--ros2", choices=ROS_HOSTS, help="use the host ROS 2 integration")
@@ -86,7 +109,9 @@ def arguments(argv=None):
     args = parser.parse_args(argv)
     if args.robot and getattr(args, "cleanup", None):
         parser.error("shared cleanup affects every robot, omit --robot")
-    args.robot = args.robot or "nova5"
+    multiple = args.action == "install" and (args.all or args.list)
+    if not multiple:
+        args.robot = args.robot or "nova5"
     if args.action == "install":
         if args.dry_run and (args.check or args.doctor or args.force or args.update or args.clean):
             parser.error("--dry-run supports install or shared cleanup")
@@ -106,17 +131,20 @@ def arguments(argv=None):
     if args.gamepad:
         from recipe.common.gamepad_profile import resolve_dualsense_profile
 
-        if args.ros2 or args.shared_root or args.robot not in ROBOTS:
+        if args.ros2 or args.shared_root or (not multiple and args.robot not in ROBOTS):
             parser.error("--gamepad requires a standalone arm without --shared-root or --ros2")
         try:
             resolve_dualsense_profile(ROOT)
         except ValueError as exc:
             parser.error(str(exc))
-    if args.action == "install" and (args.all or args.list):
+    if multiple:
         if args.work_dir or args.inherit_env or args.clean:
             parser.error("--all/--list require separate managed directories without --clean")
         if args.list and any((args.check, args.doctor, args.dry_run, args.force, args.update)):
             parser.error("--list cannot be combined with another installation mode")
+        if args.sensors:
+            parser.error("--sensors requires an individual --robot selection")
+        return args
     if args.sensors:
         if (args.robot not in ("so101", "iiwa14") or args.ros2 or args.gamepad or args.shared_root
                 or getattr(args, "rpc_service_config", None)
@@ -124,15 +152,10 @@ def arguments(argv=None):
             parser.error("--sensors requires standalone SO-101 or iiwa 14 on Ubuntu or macOS")
         if args.action == "install" and args.environment == "no":
             parser.error("--sensors requires --environment yes")
-    if args.robot == "iiwa14" and (platform.system() not in ("Linux", "Darwin") or args.ros2 or args.shared_root):
-        parser.error("iiwa 14 requires standalone Ubuntu or macOS without --shared-root")
-    if args.robot == "excavator":
-        if platform.system() not in ("Linux", "Darwin") or args.ros2 or args.shared_root:
-            parser.error("Excavator requires standalone Ubuntu or macOS without --shared-root")
-        if args.action == "install":
-            args.environment = "no"
-    if args.action == "install" and args.doctor:
-        args.action = "doctor"
+    if args.robot not in robots_for(args):
+        parser.error(f"{args.robot} requires standalone Ubuntu or macOS without --shared-root or --ros2")
+    if args.action == "install":
+        return install_options(args, args.robot)
     return args
 
 
@@ -949,6 +972,18 @@ class Installer:
         print(f"[OK] Installed {self.args.robot} in {self.work}")
 
 
+def list_installation(args):
+    try:
+        inst = Installer(args)
+        status = "missing"
+        if inst.report.is_file():
+            inst.check_identity_file(inst.report)
+            status = "recorded" if inst.python.is_file() else "incomplete"
+        print(f"{args.robot:<9} {status:<12} {inst.report.parent}")
+    except (OSError, RuntimeError, ValueError, KeyError) as exc:
+        print(f"{args.robot:<9} invalid      {exc}")
+
+
 def main(argv=None):
     args = arguments(argv)
     if getattr(args, "cleanup", None):
@@ -964,21 +999,12 @@ def main(argv=None):
         except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as exc:
             print(f"error: cleanup: {exc}", file=sys.stderr)
             return 1
-    if getattr(args, "list", False):
-        for robot in ROBOTS:
-            try:
-                inst = Installer(argparse.Namespace(**{**vars(args), "robot": robot}))
-                status = "missing"
-                if inst.report.is_file():
-                    inst.check_identity_file(inst.report)
-                    status = "recorded" if inst.python.is_file() else "incomplete"
-                print(f"{robot:<8} {status:<12} {inst.report.parent}")
-            except (OSError, RuntimeError, ValueError, KeyError) as exc:
-                print(f"{robot:<8} invalid      {exc}")
-        return 0
-    if getattr(args, "all", False):
-        for robot in ROBOTS:
-            if run_one(argparse.Namespace(**{**vars(args), "robot": robot, "all": False})):
+    if args.action == "install" and (args.list or args.all):
+        for robot in robots_for(args):
+            selected = install_options(args, robot)
+            if args.list:
+                list_installation(selected)
+            elif run_one(selected):
                 return 1
         return 0
     return run_one(args)

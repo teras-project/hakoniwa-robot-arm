@@ -26,7 +26,9 @@
 
 [OSS の reference 実装](../development/sensors.md)だけを使います。7関節の動作を確認した後、最初の力覚サンプルから軌道全体の時間とさらに1秒を待ちます。異なる時刻の3点で、力の大きさが [`tool.mass_kg`](../../recipes/iiwa14/config/model/wrist-payload.json) × 9.81（既定で約 9.146 N）の ±0.05 N に収まることを確認します。センサー本体の質量は加えません。受信や時刻の更新が止まるとタイムアウトし、力が範囲を外れると実測値と期待値が表示されます。
 
-この構成で起動する場合は `./run.sh --robot iiwa14 --sensors start` を使い、status・stop にも `--sensors` を指定してください。センサーを外す場合は、停止後に最初の構築コマンドを実行します。iiwa 14 は `--all`、`--list`、共有構成、ゲームパッド、ROS 2、Windows の対象外です。
+この構成で起動する場合は `./run.sh --robot iiwa14 --sensors start` を使い、status・stop にも `--sensors` を指定してください。センサーを外す場合は、停止後に最初の構築コマンドを実行します。
+
+箱庭単体の [`--list` と `--all`](../installation/standalone.md#複数機種をまとめて構築する) にも iiwa 14 が含まれます。`--all` ではセンサーを無効にして構築します。共有構成、ゲームパッド、ROS 2、Windows は対象外です。
 
 ## 手動の Recipe で構築する
 
