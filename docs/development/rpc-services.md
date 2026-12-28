@@ -53,6 +53,6 @@ SO-101 に `ServoJ`、`Stop`、`GetAngle` を追加する例です。プラグ�
      --realtime-sync-cycle-msec 20 --no-viewer
    ```
 
-オプションの解釈と、指定したパスが Robot Runtime に渡ることは CTest の `robot-arm-rpc-service-config-*` で確認します。実際の RPC 通信はこの試験の対象外です。
+オプションの解釈と、指定したパスが Robot Runtime に渡ることは CTest の `robot-arm-rpc-service-config-*` で確認します。Ubuntu 24.04 の Nova5 単体ビルドで共通アプリの5件を実行します。実際の RPC 通信はこの試験の対象外です。
 
 [開発ガイド](README.md)
