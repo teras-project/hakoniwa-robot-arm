@@ -5,7 +5,7 @@ The tool reads the environment MJCF (robot, collision pads and the object),
 solves inverse kinematics for a top-down grasp, and writes the joint targets
 as a trajectory JSON for ``tools/control/send_joint_trajectory.py``:
 
-    above the object -> descend with the jaws open -> close -> lift
+    above the object -> descend with the jaws open -> align -> close -> lift
     -> spin the wrist -> carry -> lower -> open -> retreat -> home
 
 ``--verify`` replays the written file in MuJoCo with the targets updated at
@@ -41,6 +41,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--open", type=float, default=1.2, help="gripper angle when open [rad]")
     parser.add_argument("--close", type=float, default=0.15,
                         help="gripper target when closed; below the contact angle so the jaws keep pressing [rad]")
+    parser.add_argument("--descent-clearance", type=float, default=0.003,
+                        help="extra clearance between the fixed jaw and the object during descent [m]")
     parser.add_argument("--grasp-depth", type=float, default=-0.004,
                         help="jaw tip height relative to the object centre at the grasp [m]")
     parser.add_argument("--approach", type=float, default=0.04, help="height above the object before descending [m]")
@@ -112,8 +114,10 @@ def build(model, args):
     home = np.zeros(len(arm.names))
     above, _, _ = arm.solve(center + [0, 0, args.approach], home)
     # Shift the tip so the object sits midway between the jaw pads.
-    offset = arm.closing_axis(above) * half_width
-    grasp_center = center - offset
+    axis = arm.closing_axis(above)
+    grasp_center = center - axis * half_width
+    # Keep the fixed pad off the top edge until it is alongside the cube.
+    entry = grasp_center - axis * args.descent_clearance
 
     def solve(name, target, seed):
         q, error, tilt = arm.solve(target, seed)
@@ -123,7 +127,8 @@ def build(model, args):
         return q
 
     print("inverse kinematics:")
-    above = solve("above", grasp_center + [0, 0, args.approach], above)
+    above = solve("above", entry + [0, 0, args.approach], above)
+    descend = solve("descend", entry + [0, 0, args.grasp_depth], above)
     grasp = solve("grasp", grasp_center + [0, 0, args.grasp_depth], above)
     lift = solve("lift", grasp_center + [0, 0, args.lift], above)
     angle = math.radians(args.place_angle_deg)
@@ -146,7 +151,7 @@ def build(model, args):
     keys = [
         (0.0, pose(home, 0.0)),
         (1.5, pose(above, args.open)),
-        (3.0, pose(grasp, args.open)),
+        (3.0, pose(descend, args.open)),
         (3.8, pose(grasp, args.open)),
         (4.6, pose(grasp, args.close)),
         (5.2, pose(grasp, args.close)),
