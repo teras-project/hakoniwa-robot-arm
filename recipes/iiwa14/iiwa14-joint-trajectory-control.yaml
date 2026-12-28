@@ -9,8 +9,11 @@ goal:
 feasibility: {status: feasible, confidence: high}
 validation:
   status: partially_verified
-  verified_at: 2026-12-24
+  verified_at: 2026-12-28
   summary: >-
+    Ubuntu 24.04 x86_64 container, headless, MuJoCo 4.2.0 (2026-12-28) - the standalone installer fetched
+    and built the model. All seven joints moved and the launcher terminated. With open-source reference sensors
+    the wrist force at rest was 9.146 N in three samples per run across three runs.
     macOS arm64, headless, open-source reference sensors only (2026-12-24, MuJoCo 4.2.0) - the documented steps ran
     from an empty folder, all seven joints followed the demo, and the wrist force at rest was 9.146 N, the weight of the
     0.9323 kg tool. Hakoniwa Lab edition with its Sensor PRO sensor set, which is not in this repository (2026-11-19,
@@ -84,5 +87,5 @@ artifacts:
   - {name: iiwa 14 Asset Manifest, owner: hakoniwa-robot-arm, path: recipes/iiwa14/asset-manifest.json, purpose: Select the iiwa 14 model and runtime bindings.}
 
 missing_pieces:
-  - Complete viewer validation in this repository, and native Linux and Windows validation.
+  - Complete viewer validation in this repository and Windows validation.
   - Complete final license and redistribution review.

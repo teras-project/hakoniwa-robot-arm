@@ -137,12 +137,13 @@ python tools/recipe/iiwa14.py status
 
 | 確認日 | 環境とセンサー実装 | 結果 |
 | --- | --- | --- |
+| 2026-12-28 | Ubuntu 24.04 x86_64 コンテナ、MuJoCo 4.2.0、画面なし | インストーラでモデル取得・生成、再インストール、7関節の動作と停止を確認。OSS の `reference` に切り替えた後、3回の試験で各3時刻の力はすべて 9.146 N |
 | 2026-12-24 | macOS arm64、MuJoCo 4.2.0、OSS の `reference`、画面なしで起動 | このページの手順を空のフォルダから実行。モデル取得、ビルド、7関節の動作、停止に成功。静止時の力は 9.146 N で、道具の重さと一致 |
 | 2026-12-24 | macOS arm64、MuJoCo 3.16.0（当時の固定版）、センサーなし | モデル取得、ビルド、7関節の動作、停止に成功 |
 | 2026-11-19 | macOS arm64、hakoniwalab 版、Viewer あり、箱庭ラボの Sensor PRO のセンサー設定（このリポジトリには含まない） | 1 kHz の力覚出力を、箱庭を通さない計算と比較。重力による成分の差は6回の実行で 0.02 N RMS 以内 |
 
 Sensor PRO を使った結果は同製品の検証に限られます。2026-12-24 の Business Pack は `4b134bf`、Robot Runtime は `62a5dd4`、MuJoCo Robots は `fe88895` です。
 
-Linux、Windows、ROS 2、このリポジトリでの Viewer 表示は未確認です。
+Windows、ROS 2、このリポジトリでの Viewer 表示は未確認です。
 
 [対応ロボット](../reference/robots.md) · [モデルのライセンス](../license/robot-models.md) · [応用構成](README.md)
