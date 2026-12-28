@@ -98,6 +98,8 @@ PR では軽量テストと影響先を選択し、`main` では Ubuntu の Nova
 
 PR と `main` では C/C++ のコンパイル結果を OS、CPU アーキテクチャ、機種ごとに ccache で再利用します。兄弟リポジトリ、Foundation のインストール先、モデル、CMake のビルドディレクトリは毎回作り直します。GitHub Actions の `Restore compiler cache` で復元の成否を、`Report ccache statistics` の `Hits` と `Misses` で今回のコンパイル結果の再利用状況を確認できます。
 
+SO-101 は通常構成で Sensor Adapter が取得されていないことを確認してから、Ubuntu・macOS で [`--sensors --headless` のビルドと受信試験](sensors.md)を行います。
+
 キャッシュを使わずに検証する場合は、Actions → Standalone arms → Run workflow で `use_ccache` をオフのまま実行します。オンにすると PR と同じ設定になります。
 
 `Install from scratch` のログで初回の `standalone-versions.json` を確認できます。`Repeat the same installation` では再インストール後の記録との差分を検査します。同じ試験をローカルで行うには、機種ごとに新しい親ディレクトリを用意して[箱庭単体の手順1](../installation/standalone.md#1-ホストを準備する)から始め、手順2の画面なしのインストールを同じ引数で2回実行してから手順3に進みます。CI はその後に `run.sh` で起動・状態確認・停止も行います。

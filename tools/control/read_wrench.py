@@ -10,15 +10,77 @@ import time
 from pathlib import Path
 
 
-def wrench_channel(manifest, manifest_dir):
-    """(PDU robot, PDU name) of the manifest's WrenchStamped output."""
+def sensor_channel(manifest, manifest_dir, message_type):
+    """(PDU robot, PDU name) of the requested sensor output."""
     for component in manifest["components"]:
         if component["type"] != "sensor_output":
             continue
         output = json.loads((manifest_dir / component["config"]).read_text())["pdu_config"]
-        if output["message_type"] == "geometry_msgs/WrenchStamped":
+        if output["message_type"] == message_type:
             return component.get("pdu_robot", manifest["name"]), output["pdu_name"]
-    raise ValueError("the manifest has no WrenchStamped output; configure with --sensors")
+    raise ValueError(f"the manifest has no {message_type} output. Configure with --sensors")
+
+
+def wrench_channel(manifest, manifest_dir):
+    return sensor_channel(manifest, manifest_dir, "geometry_msgs/WrenchStamped")
+
+
+def sample_time(sample):
+    return sample.header.stamp.sec + sample.header.stamp.nanosec * 1e-9
+
+
+def checked_force(sample):
+    f, t = sample.wrench.force, sample.wrench.torque
+    if not all(math.isfinite(value) for value in (f.x, f.y, f.z, t.x, t.y, t.z)):
+        raise ValueError("non-finite wrist force or torque")
+    return math.hypot(f.x, f.y, f.z)
+
+
+def check_cloud(cloud, points):
+    if (points <= 0 or cloud.width * cloud.height != points or cloud.point_step <= 0
+            or cloud.row_step < cloud.point_step * cloud.width
+            or len(cloud.data) != cloud.row_step * cloud.height):
+        raise ValueError(f"expected {points} LiDAR points, got {cloud.width} x {cloud.height}, "
+                         f"{len(cloud.data)} bytes")
+    # A ray without a return legitimately contains infinity.
+    return points
+
+
+def check_stream(manager, channel, decode, validate, count=2, timeout=5):
+    robot, name = channel
+    samples = []
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if not manager.run_nowait():
+            raise RuntimeError("cannot refresh shared-memory channels")
+        raw = manager.read_pdu_raw_data(robot, name)
+        if raw is not None and any(raw):
+            sample = decode(raw)
+            stamp = sample_time(sample)
+            if stamp > 0 and (not samples or stamp > samples[-1][0]):
+                samples.append((stamp, validate(sample)))
+                if len(samples) == count:
+                    print(f"[OK] {robot}/{name} (time, value): {samples}")
+                    return samples
+        time.sleep(0.05)
+    raise RuntimeError(f"{robot}/{name}: expected {count} advancing samples before timeout, got {samples}")
+
+
+def verify_sensors(manager, manifest, directory):
+    from hakoniwa_pdu.pdu_msgs.geometry_msgs.pdu_conv_WrenchStamped import pdu_to_py_WrenchStamped
+    from hakoniwa_pdu.pdu_msgs.sensor_msgs.pdu_conv_PointCloud2 import pdu_to_py_PointCloud2
+
+    instances = next(c for c in manifest["components"] if c["type"] == "sensor_instances")
+    path = directory / instances["config"]
+    sensors = json.loads(path.read_text())["sensors"]
+    if any(sensor["implementation"] != "reference" for sensor in sensors):
+        raise ValueError("standalone smoke requires reference sensors")
+    check_stream(manager, wrench_channel(manifest, directory), pdu_to_py_WrenchStamped, checked_force)
+    lidar = next(sensor for sensor in sensors if sensor["type"] == "lidar")
+    scan = json.loads((path.parent / lidar["definition"]).read_text())["scan"]
+    points = scan["horizontal"]["samples"] * scan["vertical"]["samples"]
+    check_stream(manager, sensor_channel(manifest, directory, "sensor_msgs/PointCloud2"),
+                 pdu_to_py_PointCloud2, lambda sample: check_cloud(sample, points))
 
 
 def read(manifest_path, duration):
@@ -47,7 +109,7 @@ def read(manifest_path, duration):
             raw = manager.read_pdu_raw_data(robot, channel)
             if raw is not None and any(raw):  # zero-filled before the first publication
                 sample = pdu_to_py_WrenchStamped(raw)
-                stamp = sample.header.stamp.sec + sample.header.stamp.nanosec * 1e-9
+                stamp = sample_time(sample)
                 if stamp != last:
                     last = stamp
                     f, t = sample.wrench.force, sample.wrench.torque

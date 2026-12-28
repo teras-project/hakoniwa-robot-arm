@@ -97,6 +97,10 @@ def verify(manifest_path, trajectory_path):
         if not hakopy.init_for_external():
             raise RuntimeError("cannot connect to the simulated arm")
         wait_for_motion(manager, robot, channel, pdu_to_py_JointState, check)
+        if manifest_path.name == "asset-manifest-sensors.json":
+            from read_wrench import verify_sensors
+
+            verify_sensors(manager, manifest, manifest_path.parent)
     finally:
         manager.stop_service_nowait()
 

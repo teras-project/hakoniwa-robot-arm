@@ -326,10 +326,10 @@ if(HAKO_ROBOT_ARM_ENABLE_SENSOR)
     target_compile_definitions(hako-robot-arm-mujoco-adapter PRIVATE
         HAKO_MUJOCO_ROBOTS_ENABLE_RAY_CASTER
         HAKO_MUJOCO_ROBOTS_ENABLE_IMAGE_RENDERER)
-    # The image renderer draws with OpenGL through GLFW: the GLFW headers of the
-    # viewer library (the application already links that library).
-    target_include_directories(hako-robot-arm-mujoco-adapter SYSTEM PRIVATE
-        $<TARGET_PROPERTY:mujoco-common,INTERFACE_INCLUDE_DIRECTORIES>)
+    # The image renderer is compiled even when the interactive viewer is disabled.
+    find_package(OpenGL REQUIRED)
+    find_package(glfw3 REQUIRED)
+    target_link_libraries(hako-robot-arm-mujoco-adapter PRIVATE glfw OpenGL::GL)
 endif()
 target_compile_features(hako-robot-arm-mujoco-adapter PUBLIC cxx_std_20)
 target_include_directories(hako-robot-arm-mujoco-adapter PUBLIC

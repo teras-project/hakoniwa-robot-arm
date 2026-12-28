@@ -184,3 +184,35 @@ def test_excavator_timeout_reports_last_samples():
     log.read_text.return_value = "base_velocity=[0.4, 0, 0] ctrl=[1, 1, 1, 1, 1, 1]\n"
     with pytest.raises(arm.RecipeError, match="Last samples: .*0.4"):
         arm.wait_for_excavator_stop(log, timeout=0)
+
+
+def test_sensor_values_and_size():
+    from tools.control import read_wrench as sensors
+
+    force = SimpleNamespace(x=3.0, y=4.0, z=0.0)
+    torque = SimpleNamespace(x=0.0, y=0.0, z=0.0)
+    message = SimpleNamespace(wrench=SimpleNamespace(force=force, torque=torque))
+    assert sensors.checked_force(message) == 5
+    torque.y = float("inf")
+    with pytest.raises(ValueError, match="non-finite"):
+        sensors.checked_force(message)
+    cloud = SimpleNamespace(width=4, height=2, point_step=4, row_step=16, data=bytes(32))
+    assert sensors.check_cloud(cloud, 8) == 8
+    with pytest.raises(ValueError, match="LiDAR"):
+        sensors.check_cloud(cloud, 9)
+    cloud.data = bytes(31)
+    with pytest.raises(ValueError, match="LiDAR"):
+        sensors.check_cloud(cloud, 8)
+
+
+def test_sensor_requires_new_publications(monkeypatch):
+    from tools.control import read_wrench as sensors
+
+    manager = Mock()
+    manager.read_pdu_raw_data.side_effect = [bytes(3), b'1', b'1', b'2']
+    monkeypatch.setattr(sensors.time, "sleep", lambda _: None)
+    monkeypatch.setattr(sensors, "sample_time", float)
+    channel = ("robot", "wrist")
+    assert sensors.check_stream(manager, channel, int, int) == [(1, 1), (2, 2)]
+    with pytest.raises(RuntimeError, match="advancing samples"):
+        sensors.check_stream(manager, channel, int, int, timeout=0)

@@ -1160,3 +1160,16 @@ def test_mobile_excavator_uses_separate_standalone_workspace(workspace, monkeypa
     for options in (["--shared-root", "shared"], ["--ros2", "jazzy"]):
         with pytest.raises(SystemExit):
             cli.arguments(["install", "--robot", "excavator", *options])
+
+
+def test_sensor_mode_and_restrictions():
+    for extra in (["--robot", "fr5"], ["--robot", "so101", "--gamepad"], ["--all"],
+                  ["--robot", "so101", "--ros2", "jazzy"], ["--robot", "so101", "--environment", "no"]):
+        with pytest.raises(SystemExit):
+            cli.arguments(["install", "--sensors", *extra])
+    report = {"robot": "so101", "sensors": True}
+    for command in (["run", "start"], ["test", "--smoke"]):
+        args = [*command, "--robot", "so101"]
+        cli.Installer(cli.arguments([*args, "--sensors"])).check_identity(report)
+        with pytest.raises(RuntimeError, match="Sensor mode mismatch"):
+            cli.Installer(cli.arguments(args)).check_identity(report)

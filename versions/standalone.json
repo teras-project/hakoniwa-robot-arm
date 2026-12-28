@@ -10,6 +10,10 @@
     "url": "https://github.com/hakoniwalab/hakoniwa-robot-runtime.git",
     "revision": "ebf07a1c07810d8855f02b9f6f9ff82a40ab1b24"
   },
+  "sensors": {
+    "url": "https://github.com/hakoniwalab/hakoniwa-sensor-adapter.git",
+    "revision": "be1940d6334b78531bcbdaa021fcde722c53d230"
+  },
   "recipe": {
     "hakoniwa-mujoco-robots": "fe88895e88eef89a5f89330375bf856954731e8a",
     "hakoniwa-mbody-registry": "c43a36e47477eebd5666be037332ceaa9e6a1d7e"
