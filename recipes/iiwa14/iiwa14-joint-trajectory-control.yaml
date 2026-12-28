@@ -14,6 +14,8 @@ validation:
     Ubuntu 24.04 x86_64 container, headless, MuJoCo 4.2.0 (2026-12-28) - the standalone installer fetched
     and built the model. All seven joints moved and the launcher terminated. With open-source reference sensors
     the wrist force at rest was 9.146 N in three samples per run across three runs.
+    macOS 15 arm64 CI (2026-12-28, MuJoCo 4.2.0) - both headless installer modes passed motion and shutdown.
+    The reference wrist force at rest was 9.146 N in all three samples.
     macOS arm64, headless, open-source reference sensors only (2026-12-24, MuJoCo 4.2.0) - the documented steps ran
     from an empty folder, all seven joints followed the demo, and the wrist force at rest was 9.146 N, the weight of the
     0.9323 kg tool. Hakoniwa Lab edition with its Sensor PRO sensor set, which is not in this repository (2026-11-19,
