@@ -15,7 +15,7 @@
     "revision": "be1940d6334b78531bcbdaa021fcde722c53d230"
   },
   "recipe": {
-    "hakoniwa-mujoco-robots": "fe88895e88eef89a5f89330375bf856954731e8a",
-    "hakoniwa-mbody-registry": "c43a36e47477eebd5666be037332ceaa9e6a1d7e"
+    "hakoniwa-mujoco-robots": "609185a6355a4ffae5482de0cbda042d23a4605c",
+    "hakoniwa-mbody-registry": "d7be09ea452be956f8590f442ca882a11b6f3826"
   }
 }
