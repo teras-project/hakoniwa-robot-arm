@@ -22,7 +22,7 @@ foundation_contract:
 foundation_requirements:
   hakoniwa-core-pro:
     source:
-      revision: 2cedb9e68aef323f65f392c777fee824d13e1122
+      revision: ae511704f558699a454bb8cf3e31ec9265391779
     capabilities:
       shared_memory: true
       hako_cmd: true
@@ -31,14 +31,14 @@ foundation_requirements:
       core_shared: true
   hakoniwa-pdu-endpoint:
     source:
-      revision: 881d9aeec63ba67d44f8dfadcef85228da16d96d
+      revision: ae07b0a19a49743c30a902cbbdb0fb30f4763c8c
     capabilities:
       hakoniwa_core: true
       core_callback: true
       python_binding: true
   hakoniwa-pdu-bridge-core:
     source:
-      revision: e07190258c1790b37c3b3974fef1930340d8fce0
+      revision: becb7111116f15fe9ee9509772bf5f61f3ba3d1f
     capabilities:
       hakoniwa_app: true
       web_bridge: true
