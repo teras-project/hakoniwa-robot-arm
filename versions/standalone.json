@@ -1,9 +1,9 @@
 {
-  "hakoniwa-business-pack": "3a2958280d2c95865d1fb20d89de73134bf234e2",
+  "hakoniwa-business-pack": "f7d18e0962fbe57dbeffa24934931e1d6df62076",
   "foundation": {
-    "hakoniwa-core-pro": "2cedb9e68aef323f65f392c777fee824d13e1122",
-    "hakoniwa-pdu-endpoint": "881d9aeec63ba67d44f8dfadcef85228da16d96d",
-    "hakoniwa-pdu-bridge-core": "e07190258c1790b37c3b3974fef1930340d8fce0",
+    "hakoniwa-core-pro": "ae511704f558699a454bb8cf3e31ec9265391779",
+    "hakoniwa-pdu-endpoint": "ae07b0a19a49743c30a902cbbdb0fb30f4763c8c",
+    "hakoniwa-pdu-bridge-core": "becb7111116f15fe9ee9509772bf5f61f3ba3d1f",
     "hakoniwa-pdu-python": "d248c82ed6c274bd1b422d2ec3674ef90407f50c"
   },
   "runtime": {
