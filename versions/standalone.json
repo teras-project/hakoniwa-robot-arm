@@ -8,7 +8,7 @@
   },
   "runtime": {
     "url": "https://github.com/hakoniwalab/hakoniwa-robot-runtime.git",
-    "revision": "ebf07a1c07810d8855f02b9f6f9ff82a40ab1b24"
+    "revision": "63c682af643171d9082f00c0ba79168eaeefdbf3"
   },
   "sensors": {
     "url": "https://github.com/hakoniwalab/hakoniwa-sensor-adapter.git",
